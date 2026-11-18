@@ -1,0 +1,19 @@
+{
+    "theme_color":  "#0096C7",
+    "name":  "Strivara",
+    "background_color":  "#070B19",
+    "display":  "standalone",
+    "short_name":  "Strivara",
+    "icons":  [
+                  {
+                      "type":  "image/png",
+                      "sizes":  "192x192",
+                      "src":  "/android-chrome-192x192.png"
+                  },
+                  {
+                      "type":  "image/png",
+                      "sizes":  "512x512",
+                      "src":  "/android-chrome-512x512.png"
+                  }
+              ]
+}

@@ -1,0 +1,10 @@
+{
+  "repository": "Saugykla",
+  "documentation": "Dokumentacija",
+  "mastodon": "Strivara Mastodon paskyra",
+  "bluesky": "Strivara Bluesky profilis",
+  "discord": "Strivara Discord serveris",
+  "linkedin": "Strivara LinkedIn puslapis",
+  "compatibleStrava": "Suderinama su Strava",
+  "worksGarmin": "Veikia su Garmin Connect"
+}

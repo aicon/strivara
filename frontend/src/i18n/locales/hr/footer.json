@@ -1,0 +1,10 @@
+{
+  "repository": "Repozitorij",
+  "documentation": "Dokumentacija",
+  "mastodon": "Strivara Mastodon račun",
+  "bluesky": "Strivara Bluesky profil",
+  "discord": "Strivara Discord poslužitelj",
+  "linkedin": "Strivara LinkedIn stranica",
+  "compatibleStrava": "Kompatibilno sa Strava",
+  "worksGarmin": "Radi s Garmin Connect"
+}

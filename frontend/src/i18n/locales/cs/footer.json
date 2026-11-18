@@ -1,0 +1,10 @@
+{
+  "repository": "Repozitář",
+  "documentation": "Dokumentace",
+  "mastodon": "Účet Strivara na Mastodonu",
+  "bluesky": "Profil Strivara na Bluesky",
+  "discord": "Discord server Strivara",
+  "linkedin": "Stránka Strivara na LinkedInu",
+  "compatibleStrava": "Kompatibilní se službou Strava",
+  "worksGarmin": "Funguje s Garmin Connect"
+}

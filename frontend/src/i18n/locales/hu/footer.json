@@ -1,0 +1,10 @@
+{
+  "repository": "Tárhely",
+  "documentation": "Dokumentáció",
+  "mastodon": "Az Strivara Mastodon-fiókja",
+  "bluesky": "Az Strivara Bluesky-profilja",
+  "discord": "Az Strivara Discord-szervere",
+  "linkedin": "Az Strivara LinkedIn-oldala",
+  "compatibleStrava": "Strava-kompatibilis",
+  "worksGarmin": "Működik a Garmin Connecttel"
+}

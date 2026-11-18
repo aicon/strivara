@@ -1,0 +1,10 @@
+{
+  "repository": "Repositorio",
+  "documentation": "Documentación",
+  "mastodon": "Cuenta de Mastodon de Strivara",
+  "bluesky": "Perfil de Bluesky de Strivara",
+  "discord": "Servidor de Discord de Strivara",
+  "linkedin": "Página de LinkedIn de Strivara",
+  "compatibleStrava": "Compatible con Strava",
+  "worksGarmin": "Funciona con Garmin Connect"
+}

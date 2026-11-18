@@ -1,0 +1,10 @@
+{
+  "repository": "Αποθετήριο",
+  "documentation": "Τεκμηρίωση",
+  "mastodon": "Λογαριασμός Mastodon του Strivara",
+  "bluesky": "Προφίλ Bluesky του Strivara",
+  "discord": "Διακομιστής Discord του Strivara",
+  "linkedin": "Σελίδα LinkedIn του Strivara",
+  "compatibleStrava": "Συμβατό με το Strava",
+  "worksGarmin": "Λειτουργεί με το Garmin Connect"
+}

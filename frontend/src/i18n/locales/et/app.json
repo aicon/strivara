@@ -1,0 +1,39 @@
+{
+  "logoAlt": "Strivara logo",
+  "notFound": {
+    "title": "Lehte ei leitud",
+    "message": "Otsitavat lehte ei ole olemas või see on teisaldatud",
+    "action": "Avalehele"
+  },
+  "error": {
+    "title": "Midagi läks valesti",
+    "message": "Selle jaotise laadimine ebaõnnestus. Võid uuesti proovida.",
+    "retry": "Proovi uuesti",
+    "toast": "Midagi läks valesti. Palun proovi uuesti."
+  },
+  "configError": {
+    "title": "Seadistusviga",
+    "message": "Rakendus ei saanud Strivarai backendiga ühendust. Tavaliselt põhjustab seda puuduv või valesti seadistatud keskkonnamuutuja STRIVARA_HOST või see, et backend ei tööta.",
+    "notSet": "(määramata)",
+    "help": "Kontrolli, et STRIVARA_HOST viitaks aadressile, kus sinu Strivarai eksemplar on kättesaadav (näiteks https://strivara.example.com) ja et backend töötab, seejärel laadi leht uuesti.",
+    "reload": "Laadi uuesti"
+  },
+  "dismiss": "Sulge",
+  "language": "Keel",
+  "theme": {
+    "toLight": "Hele režiim",
+    "toDark": "Tume režiim"
+  },
+  "pagination": {
+    "label": "Lehekülgede sirvimine",
+    "previous": "Eelmine leht",
+    "next": "Järgmine leht",
+    "goToPage": "Mine lehele {page}"
+  },
+  "markdownEditor": {
+    "preview": "Eelvaade",
+    "edit": "Muuda",
+    "supported": "Markdown on toetatud",
+    "empty": "Pole midagi näidata"
+  }
+}

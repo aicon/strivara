@@ -1,0 +1,39 @@
+{
+  "logoAlt": "Strivara logotips",
+  "notFound": {
+    "title": "Lapa nav atrasta",
+    "message": "Meklētā lapa neeksistē vai ir pārvietota",
+    "action": "Doties uz sākumu"
+  },
+  "error": {
+    "title": "Kaut kas nogāja greizi",
+    "message": "Šo sadaļu neizdevās ielādēt. Varat mēģināt vēlreiz.",
+    "retry": "Mēģināt vēlreiz",
+    "toast": "Kaut kas nogāja greizi. Lūdzu, mēģiniet vēlreiz."
+  },
+  "configError": {
+    "title": "Konfigurācijas kļūda",
+    "message": "Lietotne nevarēja sasniegt Strivara aizmugursistēmu. To parasti izraisa trūkstošs vai nepareizi konfigurēts STRIVARA_HOST vides mainīgais vai tas, ka aizmugursistēma nedarbojas.",
+    "notSet": "(nav iestatīts)",
+    "help": "Pārbaudiet, vai STRIVARA_HOST norāda uz URL, kurā ir sasniedzama jūsu Strivara instance (piemēram, https://strivara.example.com) un vai aizmugursistēma darbojas, pēc tam pārlādējiet lapu.",
+    "reload": "Pārlādēt"
+  },
+  "dismiss": "Aizvērt",
+  "language": "Valoda",
+  "theme": {
+    "toLight": "Gaišais režīms",
+    "toDark": "Tumšais režīms"
+  },
+  "pagination": {
+    "label": "Lapošana",
+    "previous": "Iepriekšējā lapa",
+    "next": "Nākamā lapa",
+    "goToPage": "Doties uz lapu {page}"
+  },
+  "markdownEditor": {
+    "preview": "Priekšskatījums",
+    "edit": "Rediģēt",
+    "supported": "Markdown tiek atbalstīts",
+    "empty": "Nav ko priekšskatīt"
+  }
+}

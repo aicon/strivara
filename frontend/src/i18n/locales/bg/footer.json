@@ -1,0 +1,10 @@
+{
+  "repository": "Хранилище",
+  "documentation": "Документация",
+  "mastodon": "Mastodon акаунт на Strivara",
+  "bluesky": "Bluesky профил на Strivara",
+  "discord": "Discord сървър на Strivara",
+  "linkedin": "LinkedIn страница на Strivara",
+  "compatibleStrava": "Съвместимо със Strava",
+  "worksGarmin": "Работи с Garmin Connect"
+}

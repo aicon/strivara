@@ -1,0 +1,80 @@
+from unittest.mock import MagicMock, patch
+
+from tests._helpers.db import setup_mock_execute
+from tests._helpers.models import mock_model
+
+
+class TestCreateActivitySets:
+    @patch("modules.activities.activity_sets.crud.activity_sets_models.ActivitySets")
+    def test_success(self, mock_sets_model, mock_db):
+        import modules.activities.activity_sets.crud as crud
+        from modules.activities.activity_sets.contracts import ActivitySetsCreate
+
+        mock_sets_model.return_value = MagicMock()
+        sets = [
+            ActivitySetsCreate(activity_id=1, duration=300.0, set_type="interval", start_time="2024-01-15T08:00:00")
+        ]
+        crud.create_activity_sets(sets, 1, mock_db)
+        mock_db.add_all.assert_called_once()
+        mock_db.flush.assert_called_once()
+        mock_db.commit.assert_not_called()
+
+    def test_empty(self, mock_db):
+        import modules.activities.activity_sets.crud as crud
+
+        crud.create_activity_sets([], 1, mock_db)
+        mock_db.flush.assert_called_once()
+        mock_db.commit.assert_not_called()
+
+
+class TestGetActivitySets:
+    """Persistence only — the access decision lives in ``activity_sets.service``."""
+
+    @patch("modules.activities.activity_sets.crud.activity_sets_schema.ActivitySetsRead.model_validate")
+    def test_success(self, mock_validate, mock_db):
+        import modules.activities.activity_sets.crud as crud
+        import modules.activities.activity_sets.models as m
+        from modules.activities.activity_sets.schema import ActivitySetsRead
+
+        mock_validate.return_value = ActivitySetsRead(
+            id=1,
+            activity_id=1,
+            duration=300.0,
+            set_type="interval",
+            start_time=MagicMock(),
+        )
+        setup_mock_execute(mock_db, return_scalars_all=[mock_model(m.ActivitySets, id=1, activity_id=1)])
+        assert len(crud.get_activity_sets(activity_id=1, db=mock_db)) == 1
+
+    def test_empty(self, mock_db):
+        import modules.activities.activity_sets.crud as crud
+
+        setup_mock_execute(mock_db, return_scalars_all=[])
+        assert crud.get_activity_sets(activity_id=1, db=mock_db) == []
+
+
+class TestGetActivitiesSets:
+    """The batch read no longer joins the parent: it is handed scoped ids."""
+
+    @patch("modules.activities.activity_sets.serializers.to_read_schema")
+    def test_success(self, mock_to_read, mock_db):
+        import modules.activities.activity_sets.crud as crud
+        import modules.activities.activity_sets.models as m
+
+        mock_to_read.return_value = MagicMock()
+        mock_db.scalars.return_value.all.return_value = [MagicMock(spec=m.ActivitySets, id=1, activity_id=1)]
+
+        assert len(crud.get_activities_sets(activity_ids=[1], db=mock_db)) == 1
+
+    def test_empty_ids_short_circuits(self, mock_db):
+        import modules.activities.activity_sets.crud as crud
+
+        assert crud.get_activities_sets(activity_ids=[], db=mock_db) == []
+        mock_db.scalars.assert_not_called()
+
+    def test_no_rows(self, mock_db):
+        import modules.activities.activity_sets.crud as crud
+
+        mock_db.scalars.return_value.all.return_value = []
+
+        assert crud.get_activities_sets(activity_ids=[1], db=mock_db) == []

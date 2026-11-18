@@ -1,0 +1,10 @@
+{
+  "repository": "Koodivarasto",
+  "documentation": "Dokumentaatio",
+  "mastodon": "Strivarain Mastodon-tili",
+  "bluesky": "Strivarain Bluesky-profiili",
+  "discord": "Strivarain Discord-palvelin",
+  "linkedin": "Strivarain LinkedIn-sivu",
+  "compatibleStrava": "Yhteensopiva Stravan kanssa",
+  "worksGarmin": "Toimii Garmin Connectin kanssa"
+}

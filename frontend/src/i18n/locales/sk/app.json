@@ -1,0 +1,39 @@
+{
+  "logoAlt": "Logo Strivara",
+  "notFound": {
+    "title": "Stránka sa nenašla",
+    "message": "Stránka, ktorú hľadáte, neexistuje alebo bola presunutá",
+    "action": "Prejsť na domovskú stránku"
+  },
+  "error": {
+    "title": "Niečo sa pokazilo",
+    "message": "Túto sekciu sa nepodarilo načítať. Môžete to skúsiť znova.",
+    "retry": "Skúsiť znova",
+    "toast": "Niečo sa pokazilo. Skúste to znova."
+  },
+  "configError": {
+    "title": "Chyba konfigurácie",
+    "message": "Aplikácia sa nedokázala spojiť s backendom Strivara. Zvyčajne to spôsobuje chýbajúca alebo nesprávne nakonfigurovaná premenná prostredia STRIVARA_HOST alebo nespustený backend.",
+    "notSet": "(nenastavené)",
+    "help": "Skontrolujte, či STRIVARA_HOST smeruje na URL, kde je vaša inštancia Strivara dostupná (napríklad https://strivara.example.com) a či backend beží, potom znova načítajte stránku.",
+    "reload": "Znova načítať"
+  },
+  "dismiss": "Zavrieť",
+  "language": "Jazyk",
+  "theme": {
+    "toLight": "Svetlý režim",
+    "toDark": "Tmavý režim"
+  },
+  "pagination": {
+    "label": "Stránkovanie",
+    "previous": "Predchádzajúca stránka",
+    "next": "Ďalšia stránka",
+    "goToPage": "Prejsť na stránku {page}"
+  },
+  "markdownEditor": {
+    "preview": "Náhľad",
+    "edit": "Upraviť",
+    "supported": "Markdown je podporovaný",
+    "empty": "Nie je čo zobraziť"
+  }
+}

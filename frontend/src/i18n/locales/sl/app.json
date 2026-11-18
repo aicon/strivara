@@ -1,0 +1,39 @@
+{
+  "logoAlt": "Strivara logotip",
+  "notFound": {
+    "title": "Stran ni najdena",
+    "message": "Stran, ki jo iščeš, ne obstaja ali je bila premaknjena",
+    "action": "Pojdi domov"
+  },
+  "error": {
+    "title": "Nekaj je šlo narobe",
+    "message": "Ta razdelek se ni uspel naložiti. Poskusi znova.",
+    "retry": "Poskusi znova",
+    "toast": "Nekaj je šlo narobe. Prosim, poskusi znova."
+  },
+  "configError": {
+    "title": "Napaka konfiguracije",
+    "message": "Aplikacija ni mogla doseči zaledja Strivara. To je običajno posledica manjkajoče ali napačno nastavljene okoljske spremenljivke STRIVARA_HOST ali pa zaledje ne deluje.",
+    "notSet": "(ni nastavljeno)",
+    "help": "Preverite, ali STRIVARA_HOST kaže na URL, kjer je vaša instanca Strivara dosegljiva (na primer https://strivara.example.com), in ali zaledje deluje, nato pa znova naložite stran.",
+    "reload": "Znova naloži"
+  },
+  "dismiss": "Zapri",
+  "language": "Jezik",
+  "theme": {
+    "toLight": "Svetli način",
+    "toDark": "Temni način"
+  },
+  "pagination": {
+    "label": "Strani",
+    "previous": "Prejšnja stran",
+    "next": "Naslednja stran",
+    "goToPage": "Pojdi na stran {page}"
+  },
+  "markdownEditor": {
+    "preview": "Predogled",
+    "edit": "Uredi",
+    "supported": "Markdown podprt",
+    "empty": "Ni ničesar za predogled"
+  }
+}

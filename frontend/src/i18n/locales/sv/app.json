@@ -1,0 +1,39 @@
+{
+  "logoAlt": "Strivara logotyp",
+  "notFound": {
+    "title": "Sidan hittades inte",
+    "message": "Sidan du söker finns inte eller har flyttats",
+    "action": "Gå till startsidan"
+  },
+  "error": {
+    "title": "Något gick fel",
+    "message": "Det här avsnittet kunde inte laddas. Du kan försöka igen.",
+    "retry": "Försök igen",
+    "toast": "Något gick fel. Försök igen."
+  },
+  "configError": {
+    "title": "Konfigurationsfel",
+    "message": "Appen kunde inte nå Strivara-backend. Detta beror oftast på en saknad eller felkonfigurerad miljövariabel STRIVARA_HOST, eller på att backend inte körs.",
+    "notSet": "(inte angivet)",
+    "help": "Kontrollera att STRIVARA_HOST pekar på den URL där din Strivara-instans är nåbar (till exempel https://strivara.example.com) och att backend körs, och ladda sedan om sidan.",
+    "reload": "Ladda om"
+  },
+  "dismiss": "Stäng",
+  "language": "Språk",
+  "theme": {
+    "toLight": "Ljust läge",
+    "toDark": "Mörkt läge"
+  },
+  "pagination": {
+    "label": "Sidnavigering",
+    "previous": "Föregående sida",
+    "next": "Nästa sida",
+    "goToPage": "Gå till sida {page}"
+  },
+  "markdownEditor": {
+    "preview": "Förhandsgranskning",
+    "edit": "Redigera",
+    "supported": "Markdown stöds",
+    "empty": "Inget att förhandsgranska"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "repository": "程式碼儲存庫",
+  "documentation": "說明文件",
+  "mastodon": "Strivara 的 Mastodon 帳號",
+  "bluesky": "Strivara 的 Bluesky 個人檔案",
+  "discord": "Strivara 的 Discord 伺服器",
+  "linkedin": "Strivara 的 LinkedIn 頁面",
+  "compatibleStrava": "與 Strava 相容",
+  "worksGarmin": "支援 Garmin Connect"
+}
