@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" fill="none">
+  <defs>
+    <linearGradient id="sv-hl-bg" x1="15%" y1="90%" x2="88%" y2="10%">
+      <stop offset="0%" stop-color="#007AB8"/>
+      <stop offset="50%" stop-color="#0096C7"/>
+      <stop offset="100%" stop-color="#00D8EE"/>
+    </linearGradient>
+    <linearGradient id="sv-hl-ice" x1="256" y1="434" x2="412" y2="78" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D4F6FF"/>
+      <stop offset="55%" stop-color="#C4F1FF"/>
+      <stop offset="100%" stop-color="#E2FAFF"/>
+    </linearGradient>
+    <filter id="sv-hl-sh" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#00507A" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <g transform="translate(16, 6.4) scale(0.6)">
+    <rect x="16" y="16" width="480" height="480" rx="112" ry="112" fill="url(#sv-hl-bg)"/>
+    <g filter="url(#sv-hl-sh)">
+      <g transform="translate(256, 256) scale(1.09) translate(-256, -256)">
+        <path fill="#FFFFFF" d="M 256 78 Q 186 120, 98 134 C 96 208, 106 268, 128 314 L 163 290 C 146 254, 139 208, 141 166 Q 201 154, 256 119 Z"/>
+        <path fill="url(#sv-hl-ice)" d="M 256 78 Q 290 99, 322 108 L 292 137 Q 275 131, 256 119 Z"/>
+        <path fill="#FFFFFF" d="M 182 380 C 204 401, 229 418, 256 434 L 256 391 C 239 380, 224 370, 212 360 Z"/>
+        <path fill="url(#sv-hl-ice)" d="M 256 434 C 368 362, 416 250, 412 162 L 370 194 C 370 272, 330 344, 256 391 Z"/>
+        <path fill="#FFFFFF" d="M 404 118 Q 312 150, 216 186 C 162 206, 158 262, 216 274 L 268 270 C 292 268, 294 290, 264 298 Q 222 308, 186 318 Q 198 304, 204 292 Q 154 316, 116 368 Q 200 342, 272 326 C 336 310, 340 230, 276 234 L 234 240 C 206 242, 206 218, 240 208 Q 284 196, 322 184 Q 312 196, 306 206 Q 358 180, 404 118 Z"/>
+      </g>
+    </g>
+  </g>
+
+  <text x="352" y="198"
+        font-family="Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+        font-size="112"
+        font-weight="800"
+        letter-spacing="6"
+        fill="#070B19">STRIVARA</text>
+</svg>

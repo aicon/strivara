@@ -151,27 +151,48 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
-   * Restores a session after page reload using the HTTP-only refresh cookie.
+   * Restores a session after page reload using the HTTP-only refresh cookie,
+   * or tokens injected by Strivara Mobile (`window.__strivaraNativeBootstrap`).
    */
   async function restoreSession(): Promise<void> {
     if (isReady.value) {
       return
     }
 
-    restorePromise ??= refreshSession()
-      .then(async (response) => {
-        await completeTokenLogin(response)
-      })
-      .catch((error: unknown) => {
+    restorePromise ??= (async () => {
+      const boot = window.__strivaraNativeBootstrap
+      if (boot?.access_token && boot.csrf_token && boot.session_id) {
+        delete window.__strivaraNativeBootstrap
+        try {
+          await completeTokenLogin({
+            access_token: boot.access_token,
+            csrf_token: boot.csrf_token,
+            session_id: boot.session_id,
+            token_type: 'bearer',
+            expires_in: boot.expires_in ?? 900,
+            refresh_token_expires_in: boot.refresh_token_expires_in ?? 604800,
+          })
+          return
+        } catch (error: unknown) {
+          if (!isExpectedAuthError(error)) {
+            useTelemetry().captureError(error, { scope: 'restoreSession.nativeBootstrap' })
+          }
+          // Fall through to cookie refresh.
+        }
+      }
+
+      try {
+        await completeTokenLogin(await refreshSession())
+      } catch (error: unknown) {
         clearLocalSession()
         if (!isExpectedAuthError(error)) {
           useTelemetry().captureError(error, { scope: 'restoreSession' })
         }
-      })
-      .finally(() => {
-        isReady.value = true
-        restorePromise = null
-      })
+      }
+    })().finally(() => {
+      isReady.value = true
+      restorePromise = null
+    })
 
     await restorePromise
   }

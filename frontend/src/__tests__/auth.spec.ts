@@ -119,6 +119,26 @@ describe('auth store', () => {
     expect(auth.isReady).toBe(true)
   })
 
+  it('restores from window.__strivaraNativeBootstrap without cookie refresh', async () => {
+    window.__strivaraNativeBootstrap = {
+      access_token: 'access-token',
+      csrf_token: 'csrf-token',
+      session_id: 'session-1',
+      expires_in: 900,
+      refresh_token_expires_in: 604_800,
+    }
+    vi.mocked(fetchCurrentUser).mockResolvedValue(authUser)
+
+    const auth = useAuthStore()
+    await auth.restoreSession()
+
+    expect(refreshSession).not.toHaveBeenCalled()
+    expect(setAuthTokens).toHaveBeenCalledWith('access-token', 'csrf-token')
+    expect(auth.isAuthenticated).toBe(true)
+    expect(auth.sessionId).toBe('session-1')
+    expect(window.__strivaraNativeBootstrap).toBeUndefined()
+  })
+
   it('logs out remotely and clears local auth state', async () => {
     vi.mocked(loginWithPassword).mockResolvedValue(tokenResponse)
     vi.mocked(fetchCurrentUser).mockResolvedValue(authUser)
