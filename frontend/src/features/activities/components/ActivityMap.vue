@@ -558,24 +558,39 @@ onBeforeUnmount(() => {
 
 .replay-host :deep(.maplibregl-ctrl-attrib.maplibregl-compact-show) {
   margin: 0;
-  background: rgb(255 255 255 / 0.88);
+  background: rgb(255 255 255 / 88%);
   color: #333;
 }
 
-.replay-host :deep(.maplibregl-ctrl-attrib-button) {
+/* Same box as the Leaflet copyright button: a flex-centred ©, not MapLibre's
+   left-aligned info glyph. The compact rule is more specific than the button
+   alone, so display and the icon image have to be reset here. */
+.replay-host :deep(.maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  top: 0;
+  left: 0;
   width: 22px;
   height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
   border-radius: 4px;
   background-image: none;
-  background-color: rgb(255 255 255 / 0.88);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12);
+  background-color: rgb(255 255 255 / 88%);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 12%);
+  color: #333;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1;
 }
 
 .replay-host :deep(.maplibregl-ctrl-attrib-button)::before {
   content: '©';
-  color: #333;
-  font-size: 12px;
-  line-height: 22px;
+  display: block;
+  line-height: 1;
 }
 
 .replay-range {
