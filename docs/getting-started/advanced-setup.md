@@ -41,7 +41,7 @@ Table below shows supported environment variables. Variables marked with optiona
 | FERNET_KEY | No default set | `No` | Run `openssl rand -base64 32` on a terminal or use the base64 tool in the [Secret Generators](../tools.md#secret-generators). Example output is `7NfMMRSCWcoNDSjqBX8WoYH9nTFk1VdQOdZY13po53Y=`. Alternatively, use `FERNET_KEY_FILE` for Docker secrets |
 | ALGORITHM | HS256 | Yes | Currently only HS256 is supported |
 | ACCESS_TOKEN_EXPIRE_MINUTES | 15 | Yes | Time in minutes |
-| REFRESH_TOKEN_EXPIRE_DAYS | 7 | Yes | Time in days |
+| REFRESH_TOKEN_EXPIRE_DAYS | 30 | Yes | Time in days |
 | SESSION_IDLE_TIMEOUT_ENABLED | false | Yes | Enforce idle timeouts (supported values are `true` and `false`) |
 | SESSION_IDLE_TIMEOUT_HOURS | 1 | Yes | Time in hours |
 | SESSION_ABSOLUTE_TIMEOUT_HOURS | 24 | Yes | Time in hours |

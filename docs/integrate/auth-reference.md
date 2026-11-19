@@ -13,7 +13,7 @@ The following environment variables control authentication behavior:
 | `SECRET_KEY` | Secret key for JWT signing (min 32 characters recommended) | - | Yes |
 | `ALGORITHM` | JWT signing algorithm | `HS256` | No |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime in minutes | `15` | No |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh token lifetime in days | `7` | No |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh token lifetime in days | `30` | No |
 
 #### Session Configuration
 

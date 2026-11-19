@@ -29,7 +29,7 @@ JWT_ALGORITHM: Final[str] = os.environ.get("ALGORITHM", "HS256")
 if JWT_ALGORITHM not in JWT_ALLOWED_ALGORITHMS:
     raise ValueError(f"ALGORITHM={JWT_ALGORITHM!r} is not in the allow-list {sorted(JWT_ALLOWED_ALGORITHMS)}.")
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES: Final[int] = int(os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", 15))
-JWT_REFRESH_TOKEN_EXPIRE_DAYS: Final[int] = int(os.environ.get("REFRESH_TOKEN_EXPIRE_DAYS", 7))
+JWT_REFRESH_TOKEN_EXPIRE_DAYS: Final[int] = int(os.environ.get("REFRESH_TOKEN_EXPIRE_DAYS", 30))
 JWT_SECRET_KEY: Final[str | None] = core_config.read_secret("SECRET_KEY")
 SESSION_IDLE_TIMEOUT_ENABLED: Final[bool] = os.getenv("SESSION_IDLE_TIMEOUT_ENABLED", "false").lower() == "true"
 SESSION_IDLE_TIMEOUT_HOURS: Final[int] = int(os.environ.get("SESSION_IDLE_TIMEOUT_HOURS", 1))
