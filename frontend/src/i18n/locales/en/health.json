@@ -648,6 +648,7 @@
     "logButton": "Log reading",
     "pulseToggle": "Pulse",
     "arrhythmia": "Irregular beat",
+    "rowLabel": "{when}. {pressure}, {category}. Pulse {pulse}.",
     "interval": {
       "label": "Time range",
       "last_7_days": "Last 7 days",

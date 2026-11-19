@@ -648,6 +648,7 @@
     "logButton": "Mérés rögzítése",
     "pulseToggle": "Pulzus",
     "arrhythmia": "Szabálytalan ritmus",
+    "rowLabel": "{when}. {pressure}, {category}. Pulzus {pulse}.",
     "interval": {
       "label": "Időtartomány",
       "last_7_days": "Utolsó 7 nap",

@@ -63,6 +63,50 @@ export function formatSkinTempDeviation(celsius: number): string {
 }
 
 /**
+ * Formats a cuff reading's time the way the phone log does: short weekday,
+ * `MM.dd`, then `HH:mm`. Sunday is flagged so the row can draw that day in red.
+ *
+ * @param iso - The measurement time.
+ * @param locale - The active UI locale, used for the weekday name.
+ * @returns The label and whether the local day is Sunday.
+ */
+export function formatBloodPressureWhen(
+  iso: string,
+  locale: string,
+): { label: string; sunday: boolean } {
+  const date = new Date(iso)
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' })
+    .format(date)
+    .replace(/\.$/, '')
+  const name = weekday.charAt(0).toLocaleUpperCase(locale) + weekday.slice(1)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return {
+    label: `${name}, ${month}.${day} ${hours}:${minutes}`,
+    sunday: date.getDay() === 0,
+  }
+}
+
+/**
+ * Formats the weight shown beside a cuff reading. Whole kilograms drop the
+ * decimal, matching the phone log (`106 kg`, `106.5 kg`).
+ *
+ * @param weightKg - Weight in kilograms.
+ * @param units - The user's unit system.
+ * @returns The formatted weight.
+ */
+export function formatBloodPressureWeight(weightKg: number, units: Units): string {
+  if (units === 'imperial') {
+    return formatWeight(weightKg, units)
+  }
+  const rounded = Math.round(weightKg * 10) / 10
+  const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
+  return `${text} kg`
+}
+
+/**
  * Formats a weight, converting to pounds for imperial users.
  *
  * @param weightKg - Weight in kilograms.

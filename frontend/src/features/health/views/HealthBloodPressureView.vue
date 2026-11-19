@@ -73,6 +73,17 @@ function openDelete(entry: BloodPressureEntry): void {
   isDeleteOpen.value = true
 }
 
+/** True when two measurement times fall on the same local calendar day. */
+function sameLocalDay(left: string, right: string): boolean {
+  const first = new Date(left)
+  const second = new Date(right)
+  return (
+    first.getFullYear() === second.getFullYear() &&
+    first.getMonth() === second.getMonth() &&
+    first.getDate() === second.getDate()
+  )
+}
+
 function confirmDelete(): void {
   const entry = entryToDelete.value
   if (!entry) {
@@ -111,7 +122,7 @@ function confirmDelete(): void {
       </div>
     </div>
 
-    <div class="grid items-start gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(18rem,1fr)]">
+    <div class="grid items-start gap-3 lg:grid-cols-[minmax(0,1.4fr)_26rem]">
       <HealthBloodPressureChart :entries="series" :bands="bands" />
       <ListPanel
         v-model:page="page"
@@ -128,10 +139,9 @@ function confirmDelete(): void {
         @retry="listQuery.refetch()"
       >
         <template #loading>
-          <div class="divide-y divide-border" aria-busy="true">
-            <div v-for="n in 6" :key="n" class="px-4 py-3">
-              <Skeleton class="h-4 w-1/3" />
-              <Skeleton class="mt-2 h-3 w-1/2" />
+          <div aria-busy="true">
+            <div v-for="n in 6" :key="n" class="px-3 py-2">
+              <Skeleton class="h-6 w-full" />
             </div>
           </div>
         </template>
@@ -152,8 +162,12 @@ function confirmDelete(): void {
             </template>
           </EmptyState>
         </template>
-        <ul class="divide-y divide-border">
-          <li v-for="entry in entries" :key="entry.id">
+        <ul>
+          <li v-for="(entry, index) in entries" :key="entry.id">
+            <div
+              v-if="index > 0 && !sameLocalDay(entries[index - 1]!.measuredAt, entry.measuredAt)"
+              class="mx-3 my-1.5 border-t border-foreground/20"
+            />
             <HealthBloodPressureListItem
               :entry="entry"
               :units="units"

@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Pencil, Trash2 } from '@lucide/vue'
+import { Heart, HeartCrack, HeartPulse, Scale, Trash2 } from '@lucide/vue'
 
 import type { Schemas } from '@/types'
 import type { BloodPressureCategory, BloodPressureEntry } from '@/features/health/types'
 
 import { Button } from '@/components/ui/button'
-import { formatWeight } from '@/features/health/utils/healthFormat'
+import {
+  formatBloodPressureWeight,
+  formatBloodPressureWhen,
+} from '@/features/health/utils/healthFormat'
 
 const props = defineProps<{
   /** The reading to render. */
@@ -23,57 +26,77 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 
-const when = computed(() =>
-  new Date(props.entry.measuredAt).toLocaleString(locale.value, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }),
-)
+const when = computed(() => formatBloodPressureWhen(props.entry.measuredAt, locale.value))
 
-const pressureClass = computed(() => {
-  const tone: Record<BloodPressureCategory, string> = {
-    low: 'text-brand',
-    normal: 'text-foreground',
-    elevated: 'text-warning',
-    high: 'text-destructive',
+const tone = computed(() => {
+  const tones: Record<BloodPressureCategory, { icon: string; badge: string }> = {
+    low: { icon: 'text-bp-dia', badge: 'bg-bp-dia/10 text-bp-dia' },
+    normal: { icon: 'text-bp-pulse', badge: 'bg-bp-pulse/10 text-bp-pulse' },
+    elevated: {
+      icon: 'text-bp-zone-elevated',
+      badge: 'bg-bp-zone-elevated/10 text-bp-zone-elevated',
+    },
+    high: { icon: 'text-bp-sys', badge: 'bg-bp-sys/10 text-bp-sys' },
   }
-  return tone[props.entry.category]
+  return tones[props.entry.category]
 })
 
 const weightLabel = computed(() =>
-  props.entry.weightKg === null ? '' : formatWeight(props.entry.weightKg, props.units),
+  props.entry.weightKg === null ? '' : formatBloodPressureWeight(props.entry.weightKg, props.units),
 )
+
+const rowLabel = computed(() => {
+  const label = t('health.bloodPressure.rowLabel', {
+    when: when.value.label,
+    pressure: `${props.entry.systolic}/${props.entry.diastolic}`,
+    category: t(`health.bloodPressure.category.${props.entry.category}`),
+    pulse: props.entry.pulse,
+  })
+  return props.entry.arrhythmia ? `${label} ${t('health.bloodPressure.arrhythmia')}` : label
+})
 </script>
 
 <template>
-  <div class="flex items-center gap-3 px-4 py-3">
-    <div class="min-w-0 flex-1">
-      <p class="text-caption text-muted-foreground">{{ when }}</p>
-      <p class="text-card-heading" :class="pressureClass">
-        {{ entry.systolic }}/{{ entry.diastolic }}
-        <span class="text-caption font-normal text-muted-foreground">
-          {{ t(`health.bloodPressure.category.${entry.category}`) }}
-        </span>
-      </p>
-      <p class="text-caption text-muted-foreground">
-        {{ entry.pulse }} bpm
-        <template v-if="weightLabel"> · {{ weightLabel }}</template>
-        <template v-if="entry.arrhythmia"> · {{ t('health.bloodPressure.arrhythmia') }}</template>
-      </p>
-    </div>
-    <Button
-      variant="ghost"
-      size="icon"
-      :aria-label="t('health.bloodPressure.form.editTitle')"
+  <div class="flex items-center gap-1 px-2 py-1.5">
+    <button
+      type="button"
+      class="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-1 text-start hover:bg-muted/60"
+      :aria-label="rowLabel"
       @click="emit('edit', entry)"
     >
-      <Pencil class="size-4" aria-hidden="true" />
-    </Button>
+      <span
+        class="w-[6.75rem] shrink-0 text-[12px] font-medium tabular-nums"
+        :class="when.sunday ? 'text-bp-sys' : 'text-muted-foreground'"
+      >
+        {{ when.label }}
+      </span>
+      <HeartPulse class="size-4 shrink-0" :class="tone.icon" aria-hidden="true" />
+      <span
+        class="shrink-0 rounded-md px-2 py-0.5 text-center text-[15px] font-bold tabular-nums"
+        :class="tone.badge"
+      >
+        {{ entry.systolic }}/{{ entry.diastolic }}
+      </span>
+      <HeartCrack
+        v-if="entry.arrhythmia"
+        class="size-3.5 shrink-0 text-bp-arrhythmia"
+        aria-hidden="true"
+      />
+      <Heart v-else class="size-3.5 shrink-0 text-bp-sys" aria-hidden="true" />
+      <span class="shrink-0 text-sm font-medium tabular-nums text-foreground">{{
+        entry.pulse
+      }}</span>
+      <template v-if="weightLabel">
+        <Scale class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span class="truncate text-[11px] text-muted-foreground tabular-nums">{{
+          weightLabel
+        }}</span>
+      </template>
+    </button>
     <Button
       variant="ghost"
       size="icon"
+      class="size-8 shrink-0 text-destructive"
       :aria-label="t('health.bloodPressure.delete.title')"
       @click="emit('delete', entry)"
     >
