@@ -16,9 +16,13 @@ const props = defineProps<{
 
 const { t, locale } = useI18n()
 const showPulse = ref(false)
+const plot = ref<SVGSVGElement | null>(null)
+const hoverIndex = ref<number | null>(null)
 
 const Y_MIN = 40
 const Y_MAX = 200
+const Y_TICKS = [200, 180, 160, 140, 120, 100, 80, 60, 40]
+const MAX_X_LABELS = 8
 
 const points = computed(() =>
   [...props.entries].sort((left, right) => left.measuredAt.localeCompare(right.measuredAt)),
@@ -30,43 +34,159 @@ function y(value: number): number {
   return ((Y_MAX - clamped) / (Y_MAX - Y_MIN)) * 100
 }
 
+/** Horizontal position of one reading, in percent of the plot width. */
+function xOf(index: number, count: number): number {
+  if (count <= 1) {
+    return 50
+  }
+  return (index / (count - 1)) * 100
+}
+
 /** Builds a polyline across the readings. */
 function line(pick: (entry: BloodPressureEntry) => number): string {
   const rows = points.value
   if (rows.length === 0) {
     return ''
   }
-  return rows
-    .map((entry, index) => {
-      const x = rows.length === 1 ? 50 : (index / (rows.length - 1)) * 100
-      return `${x},${y(pick(entry))}`
-    })
-    .join(' ')
+  return rows.map((entry, index) => `${xOf(index, rows.length)},${y(pick(entry))}`).join(' ')
 }
 
 const systolicLine = computed(() => line((entry) => entry.systolic))
 const diastolicLine = computed(() => line((entry) => entry.diastolic))
 const pulseLine = computed(() => line((entry) => entry.pulse))
 
-const rangeLabel = computed(() => {
-  const rows = points.value
-  const first = rows[0]
-  const last = rows[rows.length - 1]
-  if (!first || !last) {
+interface Zone {
+  key: string
+  y: number
+  height: number
+  className: string
+}
+
+/** Four systolic bands, high at the top, each filled at the OmroLog tint. */
+const zones = computed((): Zone[] => {
+  const edges = props.bands
+  if (!edges) {
+    return []
+  }
+  const spans = [
+    { key: 'high', top: Y_MAX, bottom: edges.highSystolic, className: 'fill-bp-zone-high/10' },
+    {
+      key: 'elevated',
+      top: edges.highSystolic,
+      bottom: edges.elevatedSystolic,
+      className: 'fill-bp-zone-elevated/10',
+    },
+    {
+      key: 'normal',
+      top: edges.elevatedSystolic,
+      bottom: edges.lowSystolic,
+      className: 'fill-bp-zone-normal/10',
+    },
+    { key: 'low', top: edges.lowSystolic, bottom: Y_MIN, className: 'fill-bp-zone-low/10' },
+  ]
+  return spans
+    .filter((span) => span.top > span.bottom)
+    .map((span) => ({
+      key: span.key,
+      y: y(span.top),
+      height: y(span.bottom) - y(span.top),
+      className: span.className,
+    }))
+})
+
+const diaLimit = computed(() => (props.bands ? y(props.bands.highDiastolic) : null))
+
+const bandCaption = computed(() => {
+  const edges = props.bands
+  if (!edges) {
     return ''
   }
-  const format = (iso: string) =>
-    new Date(iso).toLocaleString(locale.value, {
+  const name =
+    edges.highSystolic >= 150
+      ? t('health.bloodPressure.chart.bandSenior')
+      : edges.highSystolic >= 140
+        ? t('health.bloodPressure.chart.bandMiddle')
+        : t('health.bloodPressure.chart.bandUnder40')
+  return t('health.bloodPressure.chart.hint', { band: name })
+})
+
+interface XLabel {
+  key: string
+  label: string
+  x: number
+}
+
+/** One `MM.dd` label per day, thinned so the dates do not collide. */
+const xLabels = computed((): XLabel[] => {
+  const rows = points.value
+  const days: { index: number; key: string; label: string }[] = []
+  let previous = ''
+  rows.forEach((row, index) => {
+    const date = new Date(row.measuredAt)
+    const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+    if (key === previous) {
+      return
+    }
+    previous = key
+    days.push({
+      index,
+      key,
+      label: `${date.getMonth() + 1}.${String(date.getDate()).padStart(2, '0')}`,
+    })
+  })
+  const last = days.length - 1
+  const picked =
+    days.length <= MAX_X_LABELS
+      ? days
+      : [
+          ...new Set(
+            Array.from({ length: MAX_X_LABELS }, (_, step) =>
+              Math.round((step * last) / (MAX_X_LABELS - 1)),
+            ),
+          ),
+        ]
+          .sort((left, right) => left - right)
+          .map((index) => days[index]!)
+  return picked.map((day) => ({
+    key: day.key,
+    label: day.label,
+    x: xOf(day.index, rows.length),
+  }))
+})
+
+const hover = computed(() => {
+  const index = hoverIndex.value
+  const row = index === null ? undefined : points.value[index]
+  if (!row || index === null) {
+    return null
+  }
+  return {
+    row,
+    x: xOf(index, points.value.length),
+    y: y(row.systolic),
+    when: new Date(row.measuredAt).toLocaleString(locale.value, {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
-    })
-  if (first === last) {
-    return format(first.measuredAt)
+    }),
   }
-  return `${format(first.measuredAt)} – ${format(last.measuredAt)}`
 })
+
+/** Snaps the pointer to the nearest reading anywhere across the plot. */
+function onPlotMove(event: PointerEvent): void {
+  const element = plot.value
+  const rows = points.value
+  if (!element || rows.length === 0) {
+    return
+  }
+  const rect = element.getBoundingClientRect()
+  if (rect.width <= 0) {
+    return
+  }
+  const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
+  hoverIndex.value = rows.length === 1 ? 0 : Math.round(ratio * (rows.length - 1))
+}
 </script>
 
 <template>
@@ -85,74 +205,153 @@ const rangeLabel = computed(() => {
     </div>
     <p v-if="points.length === 0" class="text-body">{{ t('health.bloodPressure.chart.empty') }}</p>
     <template v-else>
-      <svg
-        class="h-64 w-full"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        role="img"
-        :aria-label="t('health.bloodPressure.chart.title')"
-      >
-        <template v-if="bands">
-          <rect
-            x="0"
-            :y="y(Y_MAX)"
-            width="100"
-            :height="y(bands.highSystolic) - y(Y_MAX)"
-            class="fill-destructive/15"
-          />
-          <rect
-            x="0"
-            :y="y(bands.highSystolic)"
-            width="100"
-            :height="y(bands.elevatedSystolic) - y(bands.highSystolic)"
-            class="fill-warning/20"
-          />
-          <rect
-            x="0"
-            :y="y(bands.elevatedSystolic)"
-            width="100"
-            :height="y(bands.lowSystolic) - y(bands.elevatedSystolic)"
-            class="fill-brand/10"
-          />
-          <rect
-            x="0"
-            :y="y(bands.lowSystolic)"
-            width="100"
-            :height="y(Y_MIN) - y(bands.lowSystolic)"
-            class="fill-brand/25"
-          />
-        </template>
-        <polyline
-          :points="systolicLine"
-          class="fill-none stroke-destructive"
-          stroke-width="2"
-          vector-effect="non-scaling-stroke"
-          stroke-linejoin="round"
-        />
-        <polyline
-          :points="diastolicLine"
-          class="fill-none stroke-brand"
-          stroke-width="2"
-          vector-effect="non-scaling-stroke"
-          stroke-linejoin="round"
-        />
-        <polyline
-          v-if="showPulse"
-          :points="pulseLine"
-          class="fill-none stroke-warning"
-          stroke-width="1.5"
-          stroke-dasharray="4 3"
-          vector-effect="non-scaling-stroke"
-        />
-      </svg>
-      <div class="flex flex-wrap gap-3 text-caption text-muted-foreground">
-        <span class="text-destructive">{{ t('health.bloodPressure.chart.systolic') }}</span>
-        <span class="text-brand">{{ t('health.bloodPressure.chart.diastolic') }}</span>
-        <span v-if="showPulse" class="text-warning">{{
-          t('health.bloodPressure.chart.pulse')
-        }}</span>
-        <span class="ms-auto">{{ rangeLabel }}</span>
+      <div class="flex flex-wrap gap-3 text-caption">
+        <span class="inline-flex items-center gap-1.5 text-bp-sys">
+          <span class="inline-block h-0.5 w-4 rounded-full bg-bp-sys" />
+          {{ t('health.bloodPressure.chart.sys') }}
+        </span>
+        <span class="inline-flex items-center gap-1.5 text-bp-dia">
+          <span class="inline-block h-0.5 w-4 rounded-full bg-bp-dia" />
+          {{ t('health.bloodPressure.chart.dia') }}
+        </span>
+        <span v-if="showPulse" class="inline-flex items-center gap-1.5 text-bp-pulse">
+          <span class="inline-block h-0.5 w-4 rounded-full bg-bp-pulse" />
+          {{ t('health.bloodPressure.chart.pulse') }}
+        </span>
       </div>
+      <div class="flex pt-3">
+        <div class="relative h-64 w-16 shrink-0">
+          <span
+            v-for="tick in Y_TICKS"
+            :key="tick"
+            class="absolute right-1 -translate-y-1/2 whitespace-nowrap text-caption tabular-nums text-muted-foreground"
+            :style="{ top: `${y(tick)}%` }"
+          >
+            {{ tick === Y_MAX ? `${tick} ${t('health.bloodPressure.chart.unit')}` : tick }}
+          </span>
+        </div>
+        <div class="relative min-w-0 flex-1">
+          <svg
+            ref="plot"
+            class="h-64 w-full touch-none"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            role="img"
+            :aria-label="t('health.bloodPressure.chart.title')"
+            @pointermove="onPlotMove"
+            @pointerleave="hoverIndex = null"
+          >
+            <rect
+              v-for="zone in zones"
+              :key="zone.key"
+              x="0"
+              :y="zone.y"
+              width="100"
+              :height="zone.height"
+              :class="zone.className"
+            />
+            <line
+              v-for="tick in Y_TICKS"
+              :key="tick"
+              x1="0"
+              x2="100"
+              :y1="y(tick)"
+              :y2="y(tick)"
+              class="stroke-muted-foreground/20"
+              stroke-width="1"
+              vector-effect="non-scaling-stroke"
+            />
+            <line
+              v-for="label in xLabels"
+              :key="label.key"
+              :x1="label.x"
+              :x2="label.x"
+              y1="0"
+              y2="100"
+              class="stroke-muted-foreground/15"
+              stroke-width="1"
+              vector-effect="non-scaling-stroke"
+            />
+            <line
+              v-if="diaLimit !== null"
+              x1="0"
+              x2="100"
+              :y1="diaLimit"
+              :y2="diaLimit"
+              class="stroke-bp-dia-limit"
+              stroke-width="1.5"
+              vector-effect="non-scaling-stroke"
+            />
+            <polyline
+              :points="systolicLine"
+              class="fill-none stroke-bp-sys"
+              stroke-width="2"
+              vector-effect="non-scaling-stroke"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+            <polyline
+              :points="diastolicLine"
+              class="fill-none stroke-bp-dia"
+              stroke-width="2"
+              vector-effect="non-scaling-stroke"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+            <polyline
+              v-if="showPulse"
+              :points="pulseLine"
+              class="fill-none stroke-bp-pulse"
+              stroke-width="2"
+              vector-effect="non-scaling-stroke"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+            <line
+              v-if="hover"
+              :x1="hover.x"
+              :x2="hover.x"
+              y1="0"
+              y2="100"
+              class="stroke-foreground/35"
+              stroke-width="1"
+              vector-effect="non-scaling-stroke"
+            />
+          </svg>
+          <div
+            v-if="hover"
+            class="pointer-events-none absolute z-10 w-max rounded-md border bg-card px-2.5 py-1.5 text-caption shadow-md"
+            :style="{
+              left: `${hover.x}%`,
+              top: `${hover.y}%`,
+              transform:
+                hover.x > 72 ? 'translate(calc(-100% - 8px), -50%)' : 'translate(8px, -50%)',
+            }"
+          >
+            <p class="text-muted-foreground">{{ hover.when }}</p>
+            <p class="text-bp-sys">
+              {{ t('health.bloodPressure.chart.sys') }} {{ hover.row.systolic }}
+            </p>
+            <p class="text-bp-dia">
+              {{ t('health.bloodPressure.chart.dia') }} {{ hover.row.diastolic }}
+            </p>
+            <p class="text-bp-pulse">
+              {{ t('health.bloodPressure.chart.pulse') }} {{ hover.row.pulse }}
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="relative ms-16 h-5">
+        <span
+          v-for="label in xLabels"
+          :key="label.key"
+          class="absolute -translate-x-1/2 text-caption tabular-nums text-muted-foreground"
+          :style="{ left: `${label.x}%` }"
+        >
+          {{ label.label }}
+        </span>
+      </div>
+      <p v-if="bandCaption" class="text-caption text-muted-foreground">{{ bandCaption }}</p>
     </template>
   </Card>
 </template>

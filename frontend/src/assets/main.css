@@ -17,6 +17,16 @@
   --color-brand-dark-foreground: #00b4d8;
   --color-brand-dark-surface: #070b19;
 
+  /* Blood-pressure chart, matching the OmroLog trend colours. */
+  --color-bp-sys: #d32f2f;
+  --color-bp-dia: #1976d2;
+  --color-bp-pulse: #388e3c;
+  --color-bp-dia-limit: #aa00ff;
+  --color-bp-zone-low: #1976d2;
+  --color-bp-zone-normal: #388e3c;
+  --color-bp-zone-elevated: #f9a825;
+  --color-bp-zone-high: #d32f2f;
+
   /* Semantic accents */
   --color-effort: #ef9f27;
   --color-hr: #e24b4a;

@@ -659,7 +659,14 @@
       "systolic": "Systolic",
       "diastolic": "Diastolic",
       "pulse": "Pulse",
-      "empty": "No readings in this range"
+      "empty": "No readings in this range",
+      "unit": "mmHg",
+      "sys": "SYS",
+      "dia": "DIA",
+      "hint": "Background: systolic bands ({band}). Purple line: high diastolic limit.",
+      "bandUnder40": "under 40",
+      "bandMiddle": "age 40–59",
+      "bandSenior": "age 60 and over"
     },
     "category": {
       "low": "Low",

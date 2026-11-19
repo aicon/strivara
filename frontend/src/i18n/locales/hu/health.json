@@ -659,7 +659,14 @@
       "systolic": "Szisztolés",
       "diastolic": "Diasztolés",
       "pulse": "Pulzus",
-      "empty": "Nincs mérés ebben az időszakban"
+      "empty": "Nincs mérés ebben az időszakban",
+      "unit": "mmHg",
+      "sys": "SYS",
+      "dia": "DIA",
+      "hint": "Háttér: SYS trend küszöbei ({band}). Lila vonal: magas DIA határ.",
+      "bandUnder40": "40 év alatt",
+      "bandMiddle": "40–59 év",
+      "bandSenior": "idősebb kor (60 év felett)"
     },
     "category": {
       "low": "Alacsony",
