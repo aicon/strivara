@@ -8,6 +8,7 @@
  */
 import {
   circleMarker,
+  control,
   divIcon,
   map as createMap,
   type Map,
@@ -19,6 +20,7 @@ import {
   type LeafletMouseEvent,
 } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import '@/providers/leafletAttribution.css'
 
 import type {
   GeoPoint,
@@ -107,6 +109,47 @@ export function boundsOf(track: MapTrack): [LatLngTuple, LatLngTuple] | null {
   ]
 }
 
+/**
+ * Hides the tile credit behind a copyright button in the bottom-left corner.
+ * The credit stays next to the button once the viewer opens it.
+ *
+ * @param leafletMap - The map whose attribution control should collapse.
+ */
+function collapseAttribution(leafletMap: Map): void {
+  const container = leafletMap.attributionControl?.getContainer()
+  if (!container) {
+    return
+  }
+  const apply = (): void => {
+    if (container.querySelector('.map-attrib-toggle')) {
+      return
+    }
+    const body = document.createElement('span')
+    body.className = 'map-attrib-body'
+    while (container.firstChild) {
+      body.appendChild(container.firstChild)
+    }
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'map-attrib-toggle'
+    button.textContent = '©'
+    const open = container.classList.contains('map-attrib-open')
+    button.setAttribute('aria-expanded', open ? 'true' : 'false')
+    button.addEventListener('click', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      const expanded = container.classList.toggle('map-attrib-open')
+      button.setAttribute('aria-expanded', expanded ? 'true' : 'false')
+    })
+    container.classList.add('map-attrib')
+    container.append(button, body)
+  }
+  apply()
+  const observer = new MutationObserver(apply)
+  observer.observe(container, { childList: true })
+  leafletMap.on('unload', () => observer.disconnect())
+}
+
 /** Puts the hover dot above the start and finish icons. */
 function ensureCursorPane(leafletMap: Map): void {
   if (leafletMap.getPane(CURSOR_PANE)) {
@@ -188,14 +231,16 @@ export function createLeafletMapProvider(config: LeafletMapProviderConfig = {}):
     mount(target: HTMLElement, options: MapRenderOptions): MapInstance {
       const interactive = options.interactive ?? true
       const map = createMap(target, {
-        attributionControl: true,
+        attributionControl: false,
         zoomControl: interactive,
         dragging: interactive,
         scrollWheelZoom: interactive,
         keyboard: interactive,
       })
+      control.attribution({ position: 'bottomleft' }).addTo(map)
 
       tileLayer(tileUrl, { attribution, maxZoom }).addTo(map)
+      collapseAttribution(map)
       ensureCursorPane(map)
 
       let overlays: Layer[] = []

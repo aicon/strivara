@@ -401,7 +401,7 @@ export async function mountReplayMap(
     },
   })
   map.getCanvas().style.backgroundColor = FOG_COLOR
-  map.addControl(new AttributionControl({ compact: true }), 'bottom-right')
+  map.addControl(new AttributionControl({ compact: true }), 'bottom-left')
 
   const marker = new Marker({
     element: headingArrow(),

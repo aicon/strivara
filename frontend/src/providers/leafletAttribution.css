@@ -1,0 +1,39 @@
+.leaflet-bottom.leaflet-left .map-attrib {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: min(70vw, 28rem);
+  margin: 0 0 6px 6px;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.map-attrib-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 88%);
+  color: #333;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
+.map-attrib-body {
+  display: none;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 88%);
+  color: #333;
+}
+
+.map-attrib-open .map-attrib-body {
+  display: inline;
+}

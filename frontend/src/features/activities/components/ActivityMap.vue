@@ -69,7 +69,7 @@ const speed = ref<ReplaySpeed>(1)
 let replayMap: ReplayMap | null = null
 let replayMount = 0
 
-/** Labeled rate times fifteen, so 1x plays the recording at fifteen times its pace. */
+/** Labeled rate times thirty, so 1x plays the recording at thirty times its pace. */
 function clockSpeed(): number {
   return speed.value * REPLAY_SPEED_SCALE
 }
@@ -543,21 +543,39 @@ onBeforeUnmount(() => {
   z-index: 2;
 }
 
-.replay-host :deep(.maplibregl-ctrl-bottom-right) {
-  right: 3.35rem;
-  bottom: 0.7rem;
+.replay-host :deep(.maplibregl-ctrl-bottom-left) {
+  left: 0.35rem;
+  bottom: 0.35rem;
 }
 
-.replay-host :deep(.maplibregl-ctrl-attrib) {
+.replay-host :deep(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)) {
+  width: 22px;
+  min-height: 22px;
   margin: 0;
-  min-height: 24px;
-  background: rgb(255 255 255 / 0.78);
+  padding: 0;
+  background: transparent;
+}
+
+.replay-host :deep(.maplibregl-ctrl-attrib.maplibregl-compact-show) {
+  margin: 0;
+  background: rgb(255 255 255 / 0.88);
+  color: #333;
 }
 
 .replay-host :deep(.maplibregl-ctrl-attrib-button) {
-  width: 24px;
-  height: 24px;
-  cursor: pointer;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background-image: none;
+  background-color: rgb(255 255 255 / 0.88);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12);
+}
+
+.replay-host :deep(.maplibregl-ctrl-attrib-button)::before {
+  content: '©';
+  color: #333;
+  font-size: 12px;
+  line-height: 22px;
 }
 
 .replay-range {
