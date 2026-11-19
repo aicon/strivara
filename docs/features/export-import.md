@@ -25,7 +25,7 @@ The archive does **not** include your password, MFA configuration, or other secu
 Choose **Import data** and select a `.zip` archive created by an export. The import:
 
 - **adds** the data to your current account. It does not replace or delete what you already have.
-- creates new gear and activities, and relinks activities to the imported gear.
+- creates new gear and relinks activities to the imported gear. An activity is added once: importing the same archive again keeps the activity already stored and does not insert another copy. Its laps and other detail are not imported a second time. The original files and photos are written again onto that same activity.
 - updates your profile fields, goals and privacy settings from the archive.
 - finishes with a count of what was imported. An archive with nothing importable is rejected with an error.
 

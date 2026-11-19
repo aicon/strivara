@@ -595,6 +595,96 @@ class TestCrossSourceDuplicate:
         mock_pub.publish_activity_created.assert_called_once()
 
 
+class TestProfileRestore:
+    def _activity(self, **updates):
+        import modules.activities.activity.contracts as schema
+
+        fields = {
+            "user_id": 3,
+            "name": "Walk",
+            "distance": 4000,
+            "activity_type": 11,
+            "start_time": "2026-11-18T19:01:00Z",
+            "end_time": "2026-11-18T19:28:00Z",
+            "total_elapsed_time": 1620.0,
+            "total_timer_time": 1600.0,
+        }
+        fields.update(updates)
+        return schema.ActivityCore(**fields)
+
+    @patch("modules.activities.activity.ingestion_service.activity_event_publishers")
+    @patch("modules.activities.activity.ingestion_service.activity_crud")
+    def test_an_archived_key_that_is_already_stored_inserts_nothing(self, mock_crud, mock_pub):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        existing = MagicMock(id=9)
+        mock_crud.get_activity_by_dedup_key.return_value = existing
+        db = MagicMock()
+
+        result = ingestion_service.restore_activity(
+            self._activity(strava_activity_id=5),
+            db,
+            original_activity_id=4,
+            archived_dedup_key="file:abc:1",
+        )
+
+        assert result.created is False
+        assert result.activity is existing
+        mock_crud.get_activity_by_dedup_key.assert_called_once_with("file:abc:1", 3, db)
+        mock_crud.create_activity.assert_not_called()
+        mock_pub.publish_activity_created.assert_not_called()
+
+    @patch("modules.activities.activity.ingestion_service.activity_event_publishers")
+    @patch("modules.activities.activity.ingestion_service.activity_crud")
+    def test_a_new_archive_activity_is_stored_under_its_archive_id(self, mock_crud, mock_pub):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        created = MagicMock(id=8, user_id=3)
+        mock_crud.get_activity_by_dedup_key.return_value = None
+        mock_crud.create_activity.return_value = created
+
+        result = ingestion_service.restore_activity(self._activity(), MagicMock(), original_activity_id=4)
+
+        assert result.created is True
+        assert result.activity is created
+        assert mock_crud.create_activity.call_args.kwargs["dedup_key"] == "profile:4"
+        mock_pub.publish_activity_created.assert_not_called()
+
+    @patch("modules.activities.activity.ingestion_service.activity_event_publishers")
+    @patch("modules.activities.activity.ingestion_service.activity_crud")
+    def test_a_strava_id_is_the_key_when_the_archive_has_none(self, mock_crud, mock_pub):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        mock_crud.get_activity_by_dedup_key.return_value = None
+        mock_crud.create_activity.return_value = MagicMock(id=8, user_id=3)
+        db = MagicMock()
+
+        ingestion_service.restore_activity(self._activity(strava_activity_id=5), db, original_activity_id=4)
+
+        mock_crud.get_activity_by_dedup_key.assert_called_once_with("strava:5", 3, db)
+        assert mock_crud.create_activity.call_args.kwargs["dedup_key"] == "strava:5"
+        mock_pub.publish_activity_created.assert_not_called()
+
+    @patch("modules.activities.activity.ingestion_service.activity_event_publishers")
+    @patch("modules.activities.activity.ingestion_service.activity_crud")
+    def test_losing_the_insert_race_returns_the_stored_row(self, mock_crud, mock_pub):
+        import sqlalchemy.exc
+
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        winner = MagicMock(id=42)
+        mock_crud.get_activity_by_dedup_key.side_effect = [None, winner]
+        mock_crud.create_activity.side_effect = sqlalchemy.exc.IntegrityError("INSERT", {}, Exception("duplicate key"))
+        db = MagicMock()
+
+        result = ingestion_service.restore_activity(self._activity(), db, original_activity_id=4)
+
+        assert result.created is False
+        assert result.activity is winner
+        db.rollback.assert_called_once()
+        mock_pub.publish_activity_created.assert_not_called()
+
+
 class TestDeriveDedupKey:
     def test_prefers_strava_over_garmin(self):
         import modules.activities.activity.ingestion_service as ingestion_service

@@ -149,10 +149,10 @@ def _dedup_key_kind(dedup_key: str) -> str:
         dedup_key: Stable idempotency key.
 
     Returns:
-        ``strava``, ``garmin``, ``file``, or ``source`` for an explicit key.
+        ``strava``, ``garmin``, ``file``, ``profile``, or ``source`` for another explicit key.
     """
     kind, separator, _rest = dedup_key.partition(":")
-    if separator and kind in {"strava", "garmin", "file"}:
+    if separator and kind in {"strava", "garmin", "file", "profile"}:
         return kind
     return "source"
 
@@ -231,6 +231,129 @@ def _matching_stored_activity(
         if recorded_activity_matches(activity, candidate):
             return candidate
     return None
+
+
+def _restore_dedup_key(
+    activity: activity_contracts.ActivityCore,
+    *,
+    original_activity_id: object,
+    archived_dedup_key: object,
+) -> str | None:
+    """Return the identity a profile archive can be recognised by.
+
+    The key stored in the archive wins: that is the row's identity at export
+    time, and a later export of the restored row carries it again. Without one,
+    a Strava or Garmin id is the same identity the file import uses. An activity
+    with neither is keyed by the id it had in that archive, which stays stable
+    when the same archive is imported again.
+
+    Args:
+        activity: The activity parsed from the archive.
+        original_activity_id: The activity id recorded in the archive.
+        archived_dedup_key: The dedup key recorded in the archive, if it had one.
+
+    Returns:
+        The key, or None when the archive activity has no stable identity.
+    """
+    if isinstance(archived_dedup_key, str) and archived_dedup_key:
+        return archived_dedup_key
+    derived = _derive_dedup_key(activity, None)
+    if derived is not None:
+        return derived
+    if isinstance(original_activity_id, bool) or not isinstance(original_activity_id, int):
+        return None
+    if original_activity_id < 1:
+        return None
+    return f"profile:{original_activity_id}"
+
+
+def restore_activity(
+    activity: activity_contracts.ActivityCore,
+    db: Session,
+    *,
+    original_activity_id: int | None = None,
+    archived_dedup_key: str | None = None,
+) -> activity_contracts.RestoredActivity:
+    """Stage one profile-restore activity, or return the row already stored for it.
+
+    Nothing is committed and ``activity.created`` is not published: a bulk
+    restore must not notify, render thumbnails or geocode inside the import
+    loop. The caller commits. A second import of the same archive finds the key
+    stored on the first one and inserts nothing.
+
+    Args:
+        activity: The activity parsed from the archive.
+        db: Database session.
+        original_activity_id: The activity id recorded in the archive.
+        archived_dedup_key: The dedup key recorded in the archive, if it had one.
+
+    Returns:
+        The stored activity and whether this call inserted it.
+
+    Raises:
+        ProcessingError: When the activity could not be created and no stored
+            row explains the conflict.
+    """
+    dedup_key = _restore_dedup_key(
+        activity,
+        original_activity_id=original_activity_id,
+        archived_dedup_key=archived_dedup_key,
+    )
+    try:
+        if isinstance(activity.user_id, int):
+            activity_crud.lock_user_activity_import(activity.user_id, db)
+
+        if dedup_key is not None and activity.user_id is not None:
+            existing = activity_crud.get_activity_by_dedup_key(dedup_key, activity.user_id, db)
+            if existing is not None:
+                logger.info(
+                    "Skipped profile restore because the activity is already stored",
+                    extra=core_logger.context(
+                        match="dedup_key",
+                        key_kind=_dedup_key_kind(dedup_key),
+                        activity_id=existing.id,
+                    ),
+                )
+                return activity_contracts.RestoredActivity(activity=existing, created=False)
+
+        created_activity = activity_crud.create_activity(activity, db, dedup_key=dedup_key)
+        if created_activity is None or created_activity.user_id is None:
+            raise core_exceptions.ProcessingError("Error creating activity")
+        return activity_contracts.RestoredActivity(activity=created_activity, created=True)
+    except IntegrityError as err:
+        # The unique (user_id, dedup_key) index, or the global Strava id, lost a
+        # race with another restore. The other transaction stored the row.
+        db.rollback()
+        winner = (
+            activity_crud.get_activity_by_dedup_key(dedup_key, activity.user_id, db)
+            if dedup_key is not None and activity.user_id is not None
+            else None
+        )
+        if winner is None and activity.strava_activity_id is not None and activity.user_id is not None:
+            winner = activity_crud.get_activity_by_strava_id_from_user_id(
+                activity.strava_activity_id,
+                activity.user_id,
+                db,
+            )
+        if winner is None:
+            logger.error(
+                "Integrity error in restore_activity: no stored row explains the conflict",
+                exc_info=err,
+                extra=core_logger.context(dedup_key=dedup_key),
+            )
+            raise core_exceptions.ProcessingError("Error creating activity") from err
+        logger.info(
+            "Skipped profile restore because the activity was stored concurrently",
+            extra=core_logger.context(
+                match="dedup_key",
+                key_kind=_dedup_key_kind(dedup_key) if dedup_key is not None else "strava",
+                activity_id=winner.id,
+            ),
+        )
+        return activity_contracts.RestoredActivity(activity=winner, created=False)
+    except core_exceptions.DomainError:
+        db.rollback()
+        raise
 
 
 def store_parsed_activity(

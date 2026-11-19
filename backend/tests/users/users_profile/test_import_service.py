@@ -1216,6 +1216,9 @@ class TestImportServiceActivitiesDataBatched:
                         "activity_type": 1,
                         "start_time": "2024-01-01T08:00:00",
                         "end_time": "2024-01-01T09:00:00",
+                        "dedup_key": "file:abc:1",
+                        "version": 3,
+                        "map_thumbnail_path": "maps/1.webp",
                     },
                 ],
                 "data/activity_laps_000.json": [{"activity_id": 1, "lap_index": 1}],
@@ -1229,16 +1232,17 @@ class TestImportServiceActivitiesDataBatched:
             }
         )
 
-        mock_new_activity = MagicMock()
-        mock_new_activity.id = 10
+        mock_restored = MagicMock()
+        mock_restored.activity.id = 10
+        mock_restored.created = True
 
         import time
 
         with (
             patch(
                 "modules.users.users_profile.import_service.activity_integration.restore_activity",
-                return_value=mock_new_activity,
-            ),
+                return_value=mock_restored,
+            ) as mock_restore,
             patch.object(service, "collect_and_import_activity_components", new_callable=AsyncMock),
             zipfile.ZipFile(BytesIO(zip_data)) as z,
         ):
@@ -1253,6 +1257,8 @@ class TestImportServiceActivitiesDataBatched:
 
         assert mapping == {1: 10}
         assert service.counts["activities"] == 1
+        assert mock_restore.call_args.kwargs["original_activity_id"] == 1
+        assert mock_restore.call_args.kwargs["archived_dedup_key"] == "file:abc:1"
         # The restore functions only stage; the importer commits each activity
         # together with its components.
         mock_db.commit.assert_called_once()
@@ -1288,15 +1294,16 @@ class TestImportServiceActivitiesDataBatched:
             }
         )
 
-        mock_new_activity = MagicMock()
-        mock_new_activity.id = 10
+        mock_restored = MagicMock()
+        mock_restored.activity.id = 10
+        mock_restored.created = True
 
         import time
 
         with (
             patch(
                 "modules.users.users_profile.import_service.activity_integration.restore_activity",
-                return_value=mock_new_activity,
+                return_value=mock_restored,
             ),
             patch.object(service, "collect_and_import_activity_components", new_callable=AsyncMock) as mock_components,
             zipfile.ZipFile(BytesIO(zip_data)) as z,
@@ -1313,6 +1320,65 @@ class TestImportServiceActivitiesDataBatched:
         assert mapping == {}
         assert service.counts["activities"] == 1
         mock_components.assert_not_called()
+
+    async def test_a_repeat_restore_maps_the_archive_id_onto_the_stored_row(self) -> None:
+        mock_db = MagicMock(spec=Session)
+        mock_ws = MagicMock()
+        service = profile_import_service.ImportService(
+            user_id=1,
+            db=mock_db,
+            websocket_manager=mock_ws,
+        )
+        service.performance_config.enable_memory_monitoring = False
+
+        zip_data = _make_zip_with_json(
+            {
+                "data/activities.json": [
+                    {
+                        "id": 1,
+                        "gear_id": 5,
+                        "distance": 1000,
+                        "name": "Morning Run",
+                        "activity_type": 1,
+                        "start_time": "2024-01-01T08:00:00",
+                        "end_time": "2024-01-01T09:00:00",
+                    },
+                ],
+                "data/activity_laps_000.json": [{"activity_id": 1, "lap_index": 1}],
+                "data/activity_sets_000.json": [],
+                "data/activity_streams_000.json": [],
+                "data/activity_workout_steps.json": [],
+                "data/activity_media.json": [],
+                "data/activity_exercise_titles.json": [],
+            }
+        )
+
+        mock_restored = MagicMock()
+        mock_restored.activity.id = 10
+        mock_restored.created = False
+
+        import time
+
+        with (
+            patch(
+                "modules.users.users_profile.import_service.activity_integration.restore_activity",
+                return_value=mock_restored,
+            ),
+            patch.object(service, "collect_and_import_activity_components", new_callable=AsyncMock) as mock_components,
+            zipfile.ZipFile(BytesIO(zip_data)) as z,
+        ):
+            mapping = await service.collect_and_import_activities_data_batched(
+                z,
+                set(z.namelist()),
+                {5: 20},
+                time.time(),
+                3600,
+            )
+
+        assert mapping == {1: 10}
+        assert service.counts["activities"] == 0
+        mock_components.assert_not_called()
+        mock_db.commit.assert_called_once()
 
 
 class TestImportServiceAddActivityFiles:

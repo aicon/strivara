@@ -741,27 +741,48 @@ class ImportService:
                 )
 
                 original_activity_id = activity_data.get("id")
+                archived_dedup_key = activity_data.get("dedup_key")
                 activity_data.pop("id", None)
-
-                activity = activity_contracts.ActivityCore(**activity_data)
+                # The archive is a full activity row. Server columns such as
+                # version and the thumbnail path are not ingestion input.
+                activity = activity_contracts.ActivityCore(
+                    **{
+                        key: value
+                        for key, value in activity_data.items()
+                        if key in activity_contracts.ActivityCore.model_fields
+                    }
+                )
                 # Bulk restore deliberately does not publish activity.created;
                 # see integration_service.restore_activity for why.
-                new_activity = activity_integration.restore_activity(activity, self.db)
+                restored = activity_integration.restore_activity(
+                    activity,
+                    self.db,
+                    original_activity_id=(
+                        original_activity_id
+                        if isinstance(original_activity_id, int) and not isinstance(original_activity_id, bool)
+                        else None
+                    ),
+                    archived_dedup_key=archived_dedup_key if isinstance(archived_dedup_key, str) else None,
+                )
+                new_activity = restored.activity
 
                 if original_activity_id is not None and new_activity.id is not None:
+                    # A skipped repeat still names the row that is already stored,
+                    # so files and media keep a real activity id.
                     activities_id_mapping[original_activity_id] = new_activity.id
 
-                    # Import activity components using batch-loaded data
-                    await self.collect_and_import_activity_components(
-                        batch_components,
-                        original_activity_id,
-                        new_activity,
-                    )
+                    if restored.created:
+                        await self.collect_and_import_activity_components(
+                            batch_components,
+                            original_activity_id,
+                            new_activity,
+                        )
 
                 # The activity and its components are one unit: the restore
                 # functions stage, and the importer commits them together.
                 self.db.commit()
-                self.counts["activities"] += 1
+                if restored.created:
+                    self.counts["activities"] += 1
 
             # Clear batch data from memory
             del batch_components

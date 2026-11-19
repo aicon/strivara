@@ -225,7 +225,10 @@ def list_user_activities_in_timeframe_by_types(
 def restore_activity(
     activity: activity_contracts.ActivityCore,
     db: Session,
-) -> activity_schema.ActivityRead:
+    *,
+    original_activity_id: int | None = None,
+    archived_dedup_key: str | None = None,
+) -> activity_contracts.RestoredActivity:
     """Persist an activity from a profile restore **without** publishing events.
 
     Deliberately not the ``store_parsed_activity`` ingestion seam: a bulk restore
@@ -236,6 +239,10 @@ def restore_activity(
     thumbnail, HR-zone, and geocoding backfills — the reconciliation nets that
     exist for exactly this case.
 
+    A repeat of the same archive returns the row already stored for that
+    activity's identity. The caller maps the archive id onto that row and does
+    not insert its children again.
+
     The row is staged and flushed, not committed: the importer restores the
     activity's components against the returned id and commits the whole activity
     as one unit.
@@ -243,11 +250,18 @@ def restore_activity(
     Args:
         activity: The activity to persist.
         db: Database session.
+        original_activity_id: The activity id recorded in the archive.
+        archived_dedup_key: The dedup key recorded in the archive, if it had one.
 
     Returns:
-        The staged activity, with its generated id.
+        The stored activity, and whether this call inserted it.
     """
-    return activity_crud.create_activity(activity, db)
+    return activity_ingestion_service.restore_activity(
+        activity,
+        db,
+        original_activity_id=original_activity_id,
+        archived_dedup_key=archived_dedup_key,
+    )
 
 
 def store_parsed_activity(

@@ -238,6 +238,23 @@ class ParsedActivity:
     source: ImportSource | None = None
 
 
+@dataclass(frozen=True)
+class RestoredActivity:
+    """The activity a profile restore kept.
+
+    A repeat of the same archive returns the row already stored. ``created`` is
+    false then, so the importer can point the archive's old id at that row and
+    skip the child records it already restored.
+
+    Attributes:
+        activity: The stored activity. Its id is the row child records belong to.
+        created: True when this call inserted the row.
+    """
+
+    activity: activity_schema.ActivityRead
+    created: bool
+
+
 @dataclass
 class ParsedFile:
     """Everything one activity file yielded — the file parsers' return contract.
