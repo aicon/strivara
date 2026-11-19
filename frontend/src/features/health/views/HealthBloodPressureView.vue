@@ -122,11 +122,11 @@ function confirmDelete(): void {
       </div>
     </div>
 
-    <div class="grid items-start gap-3 lg:grid-cols-[minmax(0,1.4fr)_26rem]">
-      <HealthBloodPressureChart :entries="series" :bands="bands" />
+    <div class="flex flex-col gap-3">
+      <HealthBloodPressureChart class="w-full" :entries="series" :bands="bands" />
       <ListPanel
         v-model:page="page"
-        class="lg:max-h-[36rem] lg:overflow-y-auto"
+        class="w-[26rem] max-w-full"
         :is-loading="isPending"
         :is-error="isError"
         :is-empty="isEmpty"
@@ -140,8 +140,8 @@ function confirmDelete(): void {
       >
         <template #loading>
           <div aria-busy="true">
-            <div v-for="n in 6" :key="n" class="px-3 py-2">
-              <Skeleton class="h-6 w-full" />
+            <div v-for="n in 12" :key="n" class="h-11 px-3 py-2">
+              <Skeleton class="h-full w-full" />
             </div>
           </div>
         </template>
@@ -162,13 +162,19 @@ function confirmDelete(): void {
             </template>
           </EmptyState>
         </template>
-        <ul>
-          <li v-for="(entry, index) in entries" :key="entry.id">
-            <div
-              v-if="index > 0 && !sameLocalDay(entries[index - 1]!.measuredAt, entry.measuredAt)"
-              class="mx-3 my-1.5 border-t border-foreground/20"
-            />
+        <ul class="max-h-[calc(12*2.75rem)] overflow-y-auto">
+          <li
+            v-for="(entry, index) in entries"
+            :key="entry.id"
+            class="h-11"
+            :class="
+              index > 0 && !sameLocalDay(entries[index - 1]!.measuredAt, entry.measuredAt)
+                ? 'border-t border-foreground/20'
+                : ''
+            "
+          >
             <HealthBloodPressureListItem
+              class="h-full"
               :entry="entry"
               :units="units"
               @edit="openEdit"
