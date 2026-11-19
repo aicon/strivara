@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { BookOpen, GitBranch } from '@lucide/vue'
+import { BookOpen, Coffee } from '@lucide/vue'
 
 import { useAppConfig, useFeatureFlags } from '@/features/config/composables/useAppConfig'
 import { INTEGRATION_LOGOS } from '@/constants/integrationLogos'
@@ -25,14 +25,21 @@ const yearRange = computed(() => {
       >
         <span>© {{ yearRange }} {{ config.branding.appName }}</span>
         <span aria-hidden="true">•</span>
+        <span>v0.20.2</span>
+        <span aria-hidden="true">•</span>
         <a
           class="inline-flex items-center hover:text-foreground"
-          href="https://github.com/strivara-project"
+          href="https://github.com/aicon/strivara"
           target="_blank"
           rel="noopener noreferrer"
           :aria-label="t('footer.repository')"
         >
-          <GitBranch class="size-4" />
+          <svg class="size-4" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"
+            />
+          </svg>
         </a>
         <span aria-hidden="true">•</span>
         <a
@@ -46,52 +53,17 @@ const yearRange = computed(() => {
         </a>
         <span aria-hidden="true">•</span>
         <a
-          class="inline-flex items-center hover:text-foreground"
-          href="https://fosstodon.org/@strivara"
+          class="inline-flex items-center gap-1.5 rounded-lg bg-[#FFDD00] px-2 py-1 text-sm font-semibold text-[#1A1A1A]"
+          href="https://ko-fi.com/aiconwg"
           target="_blank"
           rel="noopener noreferrer"
-          :aria-label="t('footer.mastodon')"
         >
-          Mastodon
+          <Coffee class="size-4" />
+          {{ t('footer.buyMeACoffee') }}
         </a>
-        <span aria-hidden="true">•</span>
-        <a
-          class="inline-flex items-center hover:text-foreground"
-          href="https://bsky.app/profile/strivara.bsky.social"
-          target="_blank"
-          rel="noopener noreferrer"
-          :aria-label="t('footer.bluesky')"
-        >
-          Bluesky
-        </a>
-        <span aria-hidden="true">•</span>
-        <a
-          class="inline-flex items-center hover:text-foreground"
-          href="https://discord.gg/6VUjUq2uZR"
-          target="_blank"
-          rel="noopener noreferrer"
-          :aria-label="t('footer.discord')"
-        >
-          Discord
-        </a>
-        <span aria-hidden="true">•</span>
-        <a
-          class="inline-flex items-center hover:text-foreground"
-          href="https://www.linkedin.com/company/strivara"
-          target="_blank"
-          rel="noopener noreferrer"
-          :aria-label="t('footer.linkedin')"
-        >
-          LinkedIn
-        </a>
-        <span aria-hidden="true">•</span>
-        <span>v0.20.2</span>
       </p>
 
-      <p
-        v-if="isEnabled('strava') || isEnabled('garmin')"
-        class="flex flex-wrap items-center justify-center gap-3"
-      >
+      <p class="flex flex-wrap items-center justify-center gap-3">
         <img
           v-if="isEnabled('strava')"
           :src="INTEGRATION_LOGOS.strava"
@@ -106,6 +78,16 @@ const yearRange = computed(() => {
           height="25"
           class="h-[25px] w-auto"
         />
+        <span class="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+          <img
+            :src="INTEGRATION_LOGOS.googleHealth"
+            alt=""
+            height="25"
+            class="size-[25px]"
+            aria-hidden="true"
+          />
+          {{ t('footer.googleHealth') }}
+        </span>
       </p>
     </div>
   </footer>

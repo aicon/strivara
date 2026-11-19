@@ -139,8 +139,7 @@ function barWidth(percentage: number): string {
 
         <div class="h-2 w-full overflow-hidden rounded-full bg-muted">
           <div
-            class="h-full rounded-full transition-all"
-            :class="row.reached ? 'bg-goal' : 'bg-brand'"
+            class="h-full rounded-full bg-brand-dark-foreground transition-all"
             :style="{ width: barWidth(row.percentage) }"
           />
         </div>
