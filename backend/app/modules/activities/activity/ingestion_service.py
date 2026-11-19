@@ -295,7 +295,6 @@ def store_parsed_activity(
                         match="dedup_key",
                         key_kind=_dedup_key_kind(dedup_key),
                         activity_id=existing.id,
-                        user_id=parsed.activity.user_id,
                     ),
                 )
                 return existing
@@ -310,7 +309,6 @@ def store_parsed_activity(
                 extra=core_logger.context(
                     match="similarity",
                     activity_id=existing_recording.id,
-                    user_id=parsed.activity.user_id,
                 ),
             )
             return existing_recording
@@ -402,7 +400,6 @@ def store_parsed_activity(
                 match="dedup_key",
                 key_kind=_dedup_key_kind(dedup_key),
                 activity_id=winner.id,
-                user_id=parsed.activity.user_id,
             ),
         )
         return winner
