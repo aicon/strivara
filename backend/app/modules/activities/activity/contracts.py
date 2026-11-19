@@ -203,7 +203,8 @@ class ImportSource:
             an activity with the same key already exists for the owner,
             re-ingestion is a no-op instead of creating a duplicate. When absent,
             the ingestion service derives one (provider id, else file
-            ``content_hash`` + start time), falling back to start-time dedup.
+            ``content_hash`` + start time). A different source of the same outing
+            is skipped when sport, start, duration and distance all agree.
         content_hash: SHA-256 of the parsed file's contents, set by the file
             ingestion path for provider-less sources (upload / bulk import). The
             ingestion service turns it into a ``file:{hash}:{start}`` dedup key so

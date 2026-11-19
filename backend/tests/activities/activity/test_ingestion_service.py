@@ -360,6 +360,148 @@ class TestStoreParsedActivity:
         mock_pub.publish_activity_created.assert_not_called()
 
 
+class TestRecordedActivityMatches:
+    def _activity(self, **overrides):
+        import modules.activities.activity.contracts as schema
+
+        data = {
+            "user_id": 1,
+            "name": "Walk",
+            "distance": 0,
+            "activity_type": 11,
+            "start_time": "2026-11-18T19:01:00Z",
+            "end_time": "2026-11-18T19:01:27Z",
+            "total_elapsed_time": 27.0,
+            "total_timer_time": 6.0,
+        }
+        data.update(overrides)
+        return schema.ActivityCore(**data)
+
+    def test_the_same_outing_matches(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        assert ingestion_service.recorded_activity_matches(self._activity(), self._activity(name="Other file"))
+
+    def test_a_start_inside_the_window_matches(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        shifted = self._activity(start_time="2026-11-18T19:01:45Z", end_time="2026-11-18T19:02:12Z")
+        assert ingestion_service.recorded_activity_matches(self._activity(), shifted)
+
+    def test_a_start_outside_the_window_does_not_match(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        shifted = self._activity(start_time="2026-11-18T19:02:01Z", end_time="2026-11-18T19:02:28Z")
+        assert not ingestion_service.recorded_activity_matches(self._activity(), shifted)
+
+    def test_a_different_sport_does_not_match(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        assert not ingestion_service.recorded_activity_matches(self._activity(), self._activity(activity_type=1))
+
+    def test_a_different_duration_does_not_match(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        longer = self._activity(total_elapsed_time=80.0, end_time="2026-11-18T19:02:20Z")
+        assert not ingestion_service.recorded_activity_matches(self._activity(), longer)
+
+    def test_a_long_activity_matches_within_ten_percent(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        close = self._activity(total_elapsed_time=3900.0, distance=10000, end_time="2026-11-18T20:06:00Z")
+        original = self._activity(total_elapsed_time=3600.0, distance=10000, end_time="2026-11-18T20:01:00Z")
+        assert ingestion_service.recorded_activity_matches(original, close)
+
+    def test_a_long_activity_outside_ten_percent_does_not_match(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        far = self._activity(total_elapsed_time=4200.0, distance=10000, end_time="2026-11-18T20:11:00Z")
+        original = self._activity(total_elapsed_time=3600.0, distance=10000, end_time="2026-11-18T20:01:00Z")
+        assert not ingestion_service.recorded_activity_matches(original, far)
+
+    def test_distance_within_five_percent_matches(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        original = self._activity(distance=10000, total_elapsed_time=3600.0)
+        close = self._activity(distance=10400, total_elapsed_time=3600.0)
+        assert ingestion_service.recorded_activity_matches(original, close)
+
+    def test_distance_outside_both_bands_does_not_match(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        original = self._activity(distance=10000, total_elapsed_time=3600.0)
+        far = self._activity(distance=10600, total_elapsed_time=3600.0)
+        assert not ingestion_service.recorded_activity_matches(original, far)
+
+    def test_timer_time_is_used_when_elapsed_time_is_missing(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        left = self._activity(total_elapsed_time=None, total_timer_time=27.0)
+        right = self._activity(total_elapsed_time=None, total_timer_time=27.0)
+        assert ingestion_service.recorded_activity_matches(left, right)
+
+    def test_a_missing_duration_does_not_match(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        left = self._activity(total_elapsed_time=None, total_timer_time=None)
+        assert not ingestion_service.recorded_activity_matches(left, self._activity())
+
+
+class TestCrossSourceDuplicate:
+    def _parsed(self):
+        import modules.activities.activity.contracts as schema
+
+        activity = schema.ActivityCore(
+            user_id=3,
+            name="Walk",
+            distance=0,
+            activity_type=11,
+            start_time="2026-11-18T19:01:00Z",
+            end_time="2026-11-18T19:01:27Z",
+            total_elapsed_time=27.0,
+            total_timer_time=6.0,
+        )
+        return schema.ParsedActivity(activity=activity, source=schema.ImportSource(kind="upload"))
+
+    @patch("modules.activities.activity.ingestion_service.activity_event_publishers")
+    @patch("modules.activities.activity.ingestion_service.activity_crud")
+    def test_a_matching_recording_is_not_stored(self, mock_crud, mock_pub):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        parsed = self._parsed()
+        existing = MagicMock(
+            id=5,
+            activity_type=parsed.activity.activity_type,
+            start_time=parsed.activity.start_time,
+            distance=parsed.activity.distance,
+            total_elapsed_time=parsed.activity.total_elapsed_time,
+            total_timer_time=parsed.activity.total_timer_time,
+        )
+        mock_crud.list_user_activities_starting_near.return_value = [existing]
+        mock_crud.create_activity = MagicMock()
+
+        result = ingestion_service.store_parsed_activity(parsed, MagicMock())
+
+        assert result is existing
+        mock_crud.create_activity.assert_not_called()
+        mock_pub.publish_activity_created.assert_not_called()
+
+    @patch("modules.activities.activity.ingestion_service.activity_event_publishers")
+    @patch("modules.activities.activity.ingestion_service.activity_crud")
+    def test_a_different_sport_is_stored(self, mock_crud, mock_pub):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        existing = self._parsed().activity.model_copy(update={"activity_type": 1})
+        mock_crud.list_user_activities_starting_near.return_value = [existing]
+        created = MagicMock(id=8, user_id=3, is_hidden=False)
+        mock_crud.create_activity = MagicMock(return_value=created)
+
+        result = ingestion_service.store_parsed_activity(self._parsed(), MagicMock())
+
+        assert result is created
+        mock_pub.publish_activity_created.assert_called_once()
+
+
 class TestDeriveDedupKey:
     def test_prefers_strava_over_garmin(self):
         import modules.activities.activity.ingestion_service as ingestion_service

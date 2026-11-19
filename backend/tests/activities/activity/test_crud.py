@@ -182,12 +182,10 @@ class TestGetActivityByID:
 
 class TestCreateActivity:
     @patch("modules.activities.activity.crud.activity_serializers.to_read_schema")
-    @patch("modules.activities.activity.crud.get_activity_by_start_time")
     @patch("modules.activities.activity.crud.activity_serializers.to_orm")
-    def test_success(self, mock_transform, mock_check, mock_serialize, mock_db):
+    def test_success(self, mock_transform, mock_serialize, mock_db):
         import modules.activities.activity.crud as crud
 
-        mock_check.return_value = None
         m = MagicMock()
         m.id = 1
         mock_transform.return_value = m
@@ -202,9 +200,8 @@ class TestCreateActivity:
         mock_db.add.assert_called_once()
 
     @patch("modules.activities.activity.crud.activity_serializers.to_read_schema")
-    @patch("modules.activities.activity.crud.get_activity_by_start_time")
     @patch("modules.activities.activity.crud.activity_serializers.to_orm")
-    def test_does_not_mutate_the_ingestion_contract(self, mock_transform, mock_check, mock_serialize, mock_db):
+    def test_does_not_mutate_the_ingestion_contract(self, mock_transform, mock_serialize, mock_db):
         """The input is the write contract and must come back untouched.
 
         Regression guard: this used to do ``activity.id = new_activity.id``,
@@ -215,7 +212,6 @@ class TestCreateActivity:
         import modules.activities.activity.contracts as contracts
         import modules.activities.activity.crud as crud
 
-        mock_check.return_value = None
         mock_transform.return_value = MagicMock(id=7)
         activity = contracts.ActivityCore(
             user_id=1,
@@ -260,33 +256,28 @@ class TestCreateActivity:
         mock_db.add.assert_not_called()
 
     @patch("modules.activities.activity.crud.activity_serializers.to_read_schema")
-    @patch("modules.activities.activity.crud.get_activity_by_start_time")
     @patch("modules.activities.activity.crud.activity_serializers.to_orm")
-    def test_duplicate_start_time(self, mock_transform, mock_check, mock_serialize, mock_db):
+    def test_same_start_time_does_not_hide_the_row(self, mock_transform, mock_serialize, mock_db):
         import modules.activities.activity.crud as crud
 
-        mock_check.return_value = MagicMock()
         m = MagicMock()
         m.id = 1
+        m.is_hidden = False
         mock_transform.return_value = m
         a = MagicMock()
         a.user_id = 1
         a.start_time = datetime.now(UTC)
         a.is_hidden = False
         crud.create_activity(activity=a, db=mock_db)
-        # A duplicate start time marks the activity hidden; the caller forwards
-        # this (via publish_activity_created) to the notification subscriber,
-        # which raises the duplicate variant. No notification is emitted inline.
-        # The flag lands on the ORM row, not on the caller's write contract.
-        assert m.is_hidden is True
+        # Duplicate detection skips the insert in the ingestion service. Persistence
+        # stores the row the caller handed it, including a visible one.
+        assert m.is_hidden is False
 
     @patch("modules.activities.activity.crud.activity_serializers.to_read_schema")
-    @patch("modules.activities.activity.crud.get_activity_by_start_time")
     @patch("modules.activities.activity.crud.activity_serializers.to_orm")
-    def test_persists_dedup_key(self, mock_transform, mock_check, mock_serialize, mock_db):
+    def test_persists_dedup_key(self, mock_transform, mock_serialize, mock_db):
         import modules.activities.activity.crud as crud
 
-        mock_check.return_value = None
         m = MagicMock()
         m.id = 1
         mock_transform.return_value = m
@@ -1196,38 +1187,6 @@ class TestStravaApiVisibilityPolicy:
         )
 
         assert result is not None
-
-
-class TestGetActivityByStartTime:
-    @patch("modules.activities.activity.crud.activity_serializers.to_read_schema")
-    def test_success_with_str(self, mock_ser, mock_db):
-        import modules.activities.activity.crud as crud
-        import modules.activities.activity.models as am
-
-        a = mock_model(am.Activity, id=1, user_id=1)
-        setup_mock_execute(mock_db, return_one_or_none=a)
-        mock_ser.return_value = MagicMock()
-        r = crud.get_activity_by_start_time(start_time="2024-01-01T10:00:00+00:00", user_id=1, db=mock_db)
-        assert r is not None
-
-    @patch("modules.activities.activity.crud.activity_serializers.to_read_schema")
-    def test_success_with_datetime_naive(self, mock_ser, mock_db):
-        from datetime import datetime
-
-        import modules.activities.activity.crud as crud
-        import modules.activities.activity.models as am
-
-        a = mock_model(am.Activity, id=1, user_id=1)
-        setup_mock_execute(mock_db, return_one_or_none=a)
-        mock_ser.return_value = MagicMock()
-        r = crud.get_activity_by_start_time(start_time=datetime(2024, 1, 1, 10, 0), user_id=1, db=mock_db)
-        assert r is not None
-
-    def test_not_found(self, mock_db):
-        import modules.activities.activity.crud as crud
-
-        setup_mock_execute(mock_db, return_one_or_none=None)
-        assert crud.get_activity_by_start_time(start_time="2024-01-01T10:00:00+00:00", user_id=1, db=mock_db) is None
 
 
 class TestGetActivityByDedupKey:

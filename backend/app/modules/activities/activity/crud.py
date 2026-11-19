@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 
 from sqlalchemy import (
@@ -971,38 +971,45 @@ def get_activity_by_id(activity_id: int, db: Session) -> activity_schema.Activit
     return activity_serializers.to_read_schema(activity)
 
 
-def get_activity_by_start_time(
-    start_time: str | datetime, user_id: int, db: Session
-) -> activity_schema.ActivityRead | None:
-    """Get a user's activity matching a specific start time.
+def list_user_activities_starting_near(
+    user_id: int,
+    activity_type: int,
+    start_time: datetime,
+    window_seconds: int,
+    db: Session,
+) -> list[activity_schema.ActivityRead]:
+    """List a user's activities of one sport whose start falls in a window.
+
+    Includes hidden rows. Visible rows come first, then the oldest id, so a
+    caller that keeps the first match keeps the activity the user already sees.
 
     Args:
-        start_time: ISO-format string or datetime.
         user_id: Owner user ID.
+        activity_type: Sport type code the candidates must share.
+        start_time: Centre of the window, timezone-aware UTC.
+        window_seconds: Half-width of the window in seconds.
         db: Database session.
 
     Returns:
-        Activity schema or None when not found.
+        Matching activities, visible ones first. Empty when none start in the window.
     """
-    if isinstance(start_time, str):
-        start_time = datetime.fromisoformat(start_time)
     if start_time.tzinfo is None:
         start_time = start_time.replace(tzinfo=UTC)
-    # ``first`` rather than ``scalar_one_or_none``: a start-time duplicate is
-    # stored (hidden), not rejected, so several rows can share the instant and
-    # the lookup would otherwise raise on the third import.
+    window = timedelta(seconds=window_seconds)
     stmt = (
         select(activity_models.Activity)
         .where(
             activity_models.Activity.user_id == user_id,
-            activity_models.Activity.start_time == start_time,
+            activity_models.Activity.activity_type == activity_type,
+            activity_models.Activity.start_time >= start_time - window,
+            activity_models.Activity.start_time <= start_time + window,
         )
-        .order_by(activity_models.Activity.id)
+        .order_by(activity_models.Activity.is_hidden.asc(), activity_models.Activity.id.asc())
     )
-    activity = db.scalars(stmt).first()
-    if not activity:
-        return None
-    return activity_serializers.to_read_schema(activity)
+    activities = db.scalars(stmt).all()
+    if not activities:
+        return []
+    return [activity_serializers.to_read_schema(activity) for activity in activities]
 
 
 def get_activity_by_dedup_key(dedup_key: str, user_id: int, db: Session) -> activity_schema.ActivityRead | None:
@@ -1102,12 +1109,13 @@ def create_activity(
     *,
     dedup_key: str | None = None,
 ) -> activity_schema.ActivityRead:
-    """Stage a new activity; duplicate start-times are marked hidden.
+    """Stage a new activity.
 
     Pure persistence: notifications and derived work (thumbnails, HR zones) are
     decoupled to ``activity.created`` subscribers. The caller publishes
     the event after the activity's children are stored; this function only stages
-    the row (flushed, not committed) and flags start-time duplicates as hidden.
+    the row (flushed, not committed). Cross-source duplicate detection lives in
+    the ingestion service, which skips the call instead of storing a hidden row.
 
     Args:
         activity: Strict ``ActivityCore`` ingestion schema to persist.
@@ -1117,9 +1125,7 @@ def create_activity(
 
     Returns:
         The stored activity as the read schema, with the generated ``id`` and
-        ``created_at`` populated from the row. ``is_hidden`` is ``True`` when the
-        start time duplicates an existing activity — the signal the caller
-        forwards to the ``activity.created`` notification subscriber.
+        ``created_at`` populated from the row.
     """
     if activity.user_id is None:
         raise core_exceptions.InvalidInputError("Activity user_id is required")
@@ -1127,25 +1133,12 @@ def create_activity(
     # Normalize the start time to a UTC-aware datetime at the persistence
     # boundary. Parsers emit naive UTC wall-clock values and providers emit
     # ISO strings; to_utc_aware coerces both to aware UTC and returns None for
-    # a missing value, so we never persist or compare a naive/absent start
-    # time (this is also what keeps get_activity_by_start_time from being
-    # handed a None).
+    # a missing value, so we never persist a naive or absent start time.
     normalized_start_time = core_timezone.to_utc_aware(activity.start_time)
     if normalized_start_time is None:
         raise core_exceptions.InvalidInputError("Activity start_time is required and must be a valid datetime")
 
-    # Best-effort: this check and the insert below are not atomic, so two concurrent
-    # imports with the same start time can both stay visible. Idempotency does not
-    # rest on it; ``dedup_key`` and its unique index do.
-    activity_start_time_exists = get_activity_by_start_time(normalized_start_time, activity.user_id, db)
-
     new_activity = activity_serializers.to_orm(activity)
-    # Flagged on the ORM row rather than on the caller's input: ``create_activity``
-    # takes the write contract and must not mutate it (nor could it set the read
-    # model's ``id``/``created_at`` there — those fields do not exist on the
-    # ingestion shape at all).
-    if activity_start_time_exists:
-        new_activity.is_hidden = True
     # Persist the idempotency key alongside the row so future re-imports of
     # the same source can be recognised as duplicates.
     new_activity.dedup_key = dedup_key

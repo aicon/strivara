@@ -410,8 +410,8 @@ def save_activity_streams_laps(
         ),
     )
 
-    # Persist + publish ``activity.created`` via the canonical seam. The seam marks
-    # duplicate start times hidden and forwards that to the notification subscriber.
+    # Persist + publish ``activity.created`` via the canonical seam. A recording
+    # that matches an activity this user already has is returned without a new row.
     stored = activity_integration.store_parsed_activity(parsed, db)
     db.commit()
     return stored

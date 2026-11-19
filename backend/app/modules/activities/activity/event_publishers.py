@@ -41,8 +41,7 @@ def publish_activity_created(
             durable jobs are enabled.
         source: Where the activity came from (e.g. ``ingest:upload``), for event-log
             correlation.
-        duplicate_start_time: Whether the activity duplicates an existing
-            activity's start time (marked hidden on store). Carried in the
+        duplicate_start_time: Whether the stored activity is hidden. Carried in the
             payload so the notification subscriber can raise the duplicate
             variant instead of the new-activity notification.
     """

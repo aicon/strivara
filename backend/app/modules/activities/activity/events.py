@@ -50,8 +50,7 @@ class ActivityCreatedPayload(VersionedPayload):
     Attributes:
         activity_id: The stored activity's ID.
         user_id: The owning user's ID (subscribers load the owner's data).
-        duplicate_start_time: Whether the activity duplicated an existing
-            activity's start time (marked hidden on store).
+        duplicate_start_time: Whether the stored activity is hidden.
     """
 
     model_config = ConfigDict(extra="ignore")

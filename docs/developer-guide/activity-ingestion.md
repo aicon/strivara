@@ -40,7 +40,7 @@ Parsers are pure functions. They return a canonical `ParsedFile` and know nothin
     | Strava activity id | `strava:<id>` |
     | Garmin activity id | `garmin:<id>:<start time>` (a multi-activity `.fit` shares one Garmin id) |
     | File content | `file:<sha256>:<start time>` |
-    | None of these | Falls back to start-time matching: the activity is stored but hidden, with a notification |
+    | None of these | Skipped when the same sport, a start within 60 seconds, a duration within 30 seconds or 10%, and a distance within 100 metres or 5% already exist. Otherwise stored. |
 
     A unique index on `(user_id, dedup_key)` settles concurrent imports of the same activity. The loser rolls back and returns the winner.
 4. **Persist components:** the activity row and its children (laps, sets, streams, workout steps and so on) are staged through contributors registered in `contributor_registry`. A parsed component with no registered contributor fails the import instead of being dropped silently.

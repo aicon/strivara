@@ -13,6 +13,7 @@ So these exercise the actual schema objects and a real session.
 """
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 from tests._helpers.db import create_sqlite_session
@@ -117,38 +118,67 @@ class TestCreateActivityReturnsTheReadModel:
 
 
 class TestDuplicateStartTime:
-    def test_second_activity_with_the_same_start_is_hidden(self, db):
+    def test_a_second_activity_with_the_same_start_stays_visible(self, db):
         first = activity_crud.create_activity(_core(), db)
         second = activity_crud.create_activity(_core(name="Same start"), db)
 
         assert first.is_hidden is False
-        # The flag is what the caller forwards to the notification subscriber so
-        # it raises the duplicate variant instead of "new activity".
-        assert second.is_hidden is True
+        # Persistence does not hide a shared start. The ingestion service skips
+        # a real duplicate before it ever reaches this insert.
+        assert second.is_hidden is False
+        assert second.id != first.id
 
-    def test_the_flag_lands_on_the_row_not_the_input(self, db):
+    def test_create_does_not_mutate_the_input_hidden_flag(self, db):
         activity_crud.create_activity(_core(), db)
         duplicate = _core(name="Same start")
 
         created = activity_crud.create_activity(duplicate, db)
 
-        assert created.is_hidden is True
-        # The write contract is not mutated on the way through.
+        assert created.is_hidden is False
         assert duplicate.is_hidden is False
 
-    def test_a_third_activity_with_the_same_start_is_still_imported(self, db):
-        """Duplicates are stored hidden, so the lookup sees several matching rows.
 
-        ``scalar_one_or_none`` raised ``MultipleResultsFound`` on the third import,
-        failing it with a 500 instead of storing another hidden duplicate.
-        """
-        activity_crud.create_activity(_core(), db)
-        activity_crud.create_activity(_core(name="Second"), db)
+class TestCrossSourceDuplicate:
+    def test_visible_rows_come_before_hidden_ones(self, db):
+        hidden = activity_crud.create_activity(_core(name="Hidden", is_hidden=True), db)
+        visible = activity_crud.create_activity(
+            _core(name="Visible", start_time="2026-07-28T09:00:20", end_time="2026-07-28T10:00:20"),
+            db,
+        )
 
-        third = activity_crud.create_activity(_core(name="Third"), db)
+        found = activity_crud.list_user_activities_starting_near(1, 1, visible.start_time, 60, db)
 
-        assert third.is_hidden is True
-        assert third.id is not None
+        assert [item.id for item in found] == [visible.id, hidden.id]
+
+    def test_a_matching_upload_stores_nothing(self, db):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        first = activity_crud.create_activity(_core(), db)
+        parsed = activity_contracts.ParsedActivity(
+            activity=_core(name="From the phone"),
+            source=activity_contracts.ImportSource(kind="upload"),
+        )
+
+        result = ingestion_service.store_parsed_activity(parsed, db)
+
+        assert result.id == first.id
+        found = activity_crud.list_user_activities_starting_near(1, 1, first.start_time, 60, db)
+        assert [item.id for item in found] == [first.id]
+
+    @patch("modules.activities.activity.ingestion_service.activity_event_publishers")
+    def test_a_different_duration_is_stored_visible(self, _publishers, db):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        first = activity_crud.create_activity(_core(), db)
+        parsed = activity_contracts.ParsedActivity(
+            activity=_core(name="A different outing", total_elapsed_time=120.0),
+            source=activity_contracts.ImportSource(kind="upload"),
+        )
+
+        stored = ingestion_service.store_parsed_activity(parsed, db)
+
+        assert stored.id != first.id
+        assert stored.is_hidden is False
 
 
 class TestLocationLookupSchedule:

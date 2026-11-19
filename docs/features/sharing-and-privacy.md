@@ -20,7 +20,7 @@ For activities that others can see, you can hide individual details: start time,
 
 Hidden details are removed from what followers and public viewers receive. You always see your own activities in full.
 
-An activity can also be hidden from everyone with **Hide this activity from everyone**. Strivara uses this itself when an import looks like a duplicate (see [Duplicate detection](importing.md#duplicate-detection)); you can switch it off in the activity's edit dialog if the activity is not a duplicate.
+An activity can also be hidden from everyone with **Hide this activity from everyone** in the activity's edit dialog. An import that matches an activity you already have is skipped instead of stored (see [Duplicate detection](importing.md#duplicate-detection)).
 
 ## Public links
 
