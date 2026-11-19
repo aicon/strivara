@@ -223,11 +223,12 @@ router.include_router(
     tags=["health_weight"],
     dependencies=[Depends(auth_dependencies.validate_access_token)],
 )
+# Writes accept an OmroLog API key. The shared session dependency would reject
+# that key before the route runs: it requires X-Client-Type and a bearer token.
 router.include_router(
     health_blood_pressure_router.router,
     prefix=core_config.ROOT_PATH + "/health/blood-pressure",
     tags=["health_blood_pressure"],
-    dependencies=[Depends(auth_dependencies.validate_access_token)],
 )
 router.include_router(
     health_steps_router.router,
