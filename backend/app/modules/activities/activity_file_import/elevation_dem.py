@@ -1,8 +1,8 @@
 """Replace a wandering GPS altitude with a DEM sample when a tile is installed.
 
-Tiles are 1° SRTM ``.hgt`` files dropped in ``DEM_TILE_DIR``. Whichever squares
-are in that folder (one country, a range, a continent) are the ones that can
-be sampled. A coordinate with no tile keeps the recorded altitude. A quiet
+Tiles are 1° SRTM ``.hgt`` files in ``DEM_TILE_DIR``. The container entrypoint
+fills that directory from the configured region pack and skips files that are
+already there. A coordinate with no tile keeps the recorded altitude. A quiet
 barometric series is not a wander and is never replaced.
 """
 

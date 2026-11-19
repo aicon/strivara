@@ -20,6 +20,9 @@ BACKEND_FOLDER="${BACKEND_DIR:-/app/backend}"
 DATA_FOLDER="${DATA_DIR:-$BACKEND_FOLDER/data}"
 LOGS_FOLDER="${LOGS_DIR:-$BACKEND_FOLDER/logs}"
 FRONTEND_FOLDER="${FRONTEND_DIR:-/app/frontend/dist}"
+# Tiles stay on the host because this directory is inside the data volume.
+DEM_TILE_DIR="${DEM_TILE_DIR:-$DATA_FOLDER/dem}"
+export DEM_TILE_DIR
 
 # Pre-created so a fresh data volume has the full layout visible from boot.
 # Most of these are also asserted by config.check_required_dirs(); the
@@ -44,6 +47,7 @@ $DATA_FOLDER/activity_files/strava_import/activities
 $DATA_FOLDER/activity_files/strava_import/media
 $DATA_FOLDER/activity_files/strava_import/import_errors
 $LOGS_FOLDER
+$DEM_TILE_DIR
 "
 
 for dir in $REQUIRED_DIRS; do
@@ -69,6 +73,16 @@ for dir in $REQUIRED_DIRS; do
         fi
     fi
 done
+
+# Same idea as the nginx GeoIP init: create the mounted directory, download
+# what is missing, and leave files that are already there. A failed download
+# does not stop the server; the altitude smoother still runs.
+if [ -f "$BACKEND_FOLDER/modules/activities/activity_file_import/dem_bootstrap.py" ]; then
+    echo_info_log "Checking DEM tiles in $DEM_TILE_DIR"
+    if ! ( cd "$BACKEND_FOLDER" && python -c "from modules.activities.activity_file_import.dem_bootstrap import ensure_dem_tiles; ensure_dem_tiles()" ); then
+        echo_error_log "DEM tile download failed; the server will start without new tiles."
+    fi
+fi
 
 if [ -n "$STRIVARA_HOST" ]; then
     echo "window.env = { STRIVARA_HOST: \"$STRIVARA_HOST\" };" > "$FRONTEND_FOLDER/env.js"

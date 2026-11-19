@@ -22,6 +22,9 @@ Table below shows supported environment variables. Variables marked with optiona
 | FRONTEND_DIR | `/app/frontend/dist` | Yes | You will only need to change this value if installing using bare metal method |
 | BACKEND_DIR | `/app/backend` | Yes | You will only need to change this value if installing using bare metal method |
 | DATA_DIR | `/app/backend/data` | Yes | You will only need to change this value if installing using bare metal method |
+| DEM_TILE_DIR | `<DATA_DIR>/dem` | Yes | Directory of 1° SRTM `.hgt` tiles. The entrypoint creates it inside the data volume, downloads missing tiles, and skips files that are already present. |
+| DEM_REGIONS | hungary | Yes | Comma-separated packs to download: `hungary`, `austria`, `slovakia`, `slovenia`, `croatia`, `czechia`, `switzerland`, `romania`, `serbia`, `germany`, `poland`, `italy`, `france`, `spain`, `ukraine`, `central-europe`. `none` creates the directory and downloads nothing. At most 400 tiles. |
+| DEM_TILES | *(empty)* | Yes | Extra tile names, for example `N46E017`, downloaded in addition to `DEM_REGIONS`. |
 | LOGS_DIR | `/app/backend/logs` | Yes | You will only need to change this value if installing using bare metal method |
 | STRIVARA_HOST | No default set | `No` | Required for internal communication and Strava. For Strava https must be used. Host or local ip (example: http://192.168.1.10:8080 or https://strivara.com) |
 | REVERSE_GEO_PROVIDER | nominatim | Yes | Defines reverse geo provider. Expects <a href="https://geocode.maps.co/">geocode</a>, photon or nominatim. photon can be the <a href="https://photon.komoot.io">SaaS by komoot</a> or a self hosted version like a <a href="https://github.com/rtuszik/photon-docker">self hosted version</a>. Like photon, Nominatim can be the <a href="https://nominatim.openstreetmap.org/">SaaS</a> or a self hosted version |
