@@ -225,6 +225,22 @@ def edit_health_blood_pressure(
 
 
 @core_decorators.handle_db_errors
+def delete_health_blood_pressure_by_external_id(user_id: int, external_id: str, db: Session) -> None:
+    """Delete the signed-in user's row with this OmroLog sync id.
+
+    A repeated delete, or a delete for a row that was never stored, does nothing.
+    """
+    cleaned = external_id.strip()
+    if not cleaned:
+        return
+    row = _find_by_external_id(user_id, cleaned, db)
+    if row is None:
+        return
+    db.delete(row)
+    db.commit()
+
+
+@core_decorators.handle_db_errors
 def delete_health_blood_pressure(user_id: int, reading_id: int, db: Session) -> None:
     """Delete a reading the token user owns.
 

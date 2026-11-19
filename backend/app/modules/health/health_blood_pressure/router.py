@@ -78,6 +78,17 @@ def edit_health_blood_pressure(
     return bp_crud.edit_health_blood_pressure(token_user_id, payload, db)
 
 
+@router.delete("/external/{external_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_health_blood_pressure_by_external_id(
+    external_id: str,
+    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["health:write"])],
+    token_user_id: Annotated[int, Depends(auth_dependencies.get_sub_from_access_token)],
+    db: Annotated[Session, Depends(core_database.get_db)],
+) -> None:
+    """Delete the OmroLog reading with this sync id. A missing row is already gone."""
+    bp_crud.delete_health_blood_pressure_by_external_id(token_user_id, external_id, db)
+
+
 @router.delete("/{reading_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_health_blood_pressure(
     reading_id: int,

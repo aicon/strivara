@@ -3,7 +3,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
 import core.timezone as core_timezone
 import modules.health.schema as health_schema
@@ -23,7 +23,7 @@ class HealthBloodPressureBase(BaseModel):
     systolic: StrictInt = Field(ge=90, le=200, description="Systolic pressure in mmHg")
     diastolic: StrictInt = Field(ge=50, le=130, description="Diastolic pressure in mmHg")
     pulse: StrictInt = Field(ge=40, le=160, description="Pulse in beats per minute")
-    weight_kg: StrictFloat | None = Field(default=None, ge=0, le=500, description="Body weight in kilograms")
+    weight_kg: float | None = Field(default=None, ge=0, le=500, description="Body weight in kilograms")
     arrhythmia: StrictBool = Field(default=False, description="Cuff flagged an irregular beat")
     source: BloodPressureSource = Field(default=BloodPressureSource.MANUAL, description="manual or omrolog")
     external_id: str | None = Field(default=None, max_length=64, description="OmroLog sync id")
