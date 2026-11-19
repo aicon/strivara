@@ -13,10 +13,12 @@ class Source(Enum):
     An enumeration representing supported sources for the application.
 
     Members:
-        GARMIN: Garmin health data source
+        GARMIN: Garmin health data source.
+        ACTIVITY: Sum of steps copied from foot-sport activities.
     """
 
     GARMIN = "garmin"
+    ACTIVITY = "activity"
 
 
 class HealthStepsBase(BaseModel):

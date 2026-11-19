@@ -17,8 +17,6 @@ import modules.activities.activity_file_storage.scheduled_jobs as activity_file_
 import modules.activities.activity_file_storage.subscriber_registry as activity_file_storage_subscriber_registry
 import modules.activities.activity_geocoding.scheduled_jobs as activity_geocoding_scheduled_jobs
 import modules.activities.activity_geocoding.subscriber_registry as activity_geocoding_subscriber_registry
-import modules.activities.activity_weather.scheduled_jobs as activity_weather_scheduled_jobs
-import modules.activities.activity_weather.subscriber_registry as activity_weather_subscriber_registry
 import modules.activities.activity_ingestion.scheduled_jobs as activity_ingestion_scheduled_jobs
 import modules.activities.activity_ingestion.subscriber_registry as activity_ingestion_subscriber_registry
 import modules.activities.activity_laps.integration_service as activity_laps_integration
@@ -30,10 +28,14 @@ import modules.activities.activity_streams.integration_service as activity_strea
 import modules.activities.activity_thumbnail.integration_service as activity_thumbnail_integration
 import modules.activities.activity_thumbnail.scheduled_jobs as activity_thumbnail_scheduled_jobs
 import modules.activities.activity_thumbnail.subscriber_registry as activity_thumbnail_subscriber_registry
+import modules.activities.activity_weather.scheduled_jobs as activity_weather_scheduled_jobs
+import modules.activities.activity_weather.subscriber_registry as activity_weather_subscriber_registry
 import modules.activities.activity_workout_steps.integration_service as activity_workout_steps_integration
 import modules.activities.contributor_registry as activities_contributor_registry
 import modules.auth.password_reset_tokens.subscriber_registry as password_reset_tokens_subscriber_registry
 import modules.auth.sign_up_tokens.subscriber_registry as sign_up_tokens_subscriber_registry
+import modules.health.health_steps.scheduled_jobs as health_steps_scheduled_jobs
+import modules.health.health_steps.subscriber_registry as health_steps_subscriber_registry
 import modules.notifications.subscriber_registry as notifications_subscriber_registry
 
 logger = core_logger.get_logger(__name__)
@@ -218,6 +220,20 @@ MODULES: tuple[RuntimeModule, ...] = (
         register_bus=sign_up_tokens_subscriber_registry.register_bus_subscribers,
         register_durable=sign_up_tokens_subscriber_registry.register_durable_handlers,
         nets=sign_up_tokens_subscriber_registry.DURABLE_SUBSCRIBER_NETS,
+    ),
+    RuntimeModule(
+        name="health_steps",
+        register_bus=health_steps_subscriber_registry.register_bus_subscribers,
+        register_durable=health_steps_subscriber_registry.register_durable_handlers,
+        nets=health_steps_subscriber_registry.DURABLE_SUBSCRIBER_NETS,
+        recurring_jobs=health_steps_scheduled_jobs.recurring_jobs,
+        startup_tasks=(
+            StartupTask(
+                "backfill_activity_steps",
+                "Scheduling activity steps onto daily health totals",
+                health_steps_scheduled_jobs.schedule_activity_steps_backfill,
+            ),
+        ),
     ),
     RuntimeModule(
         name="notifications",

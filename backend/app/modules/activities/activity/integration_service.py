@@ -554,6 +554,28 @@ def delete_all_activities_for_user(user_id: int, db: Session) -> int:
     return activity_service.delete_all_activities_for_user(user_id, db, source="api:delete_user")
 
 
+def list_foot_step_activity_ids(
+    db: Session,
+    *,
+    after_id: int = 0,
+    limit: int = core_pagination.DEFAULT_MAINTENANCE_BATCH_SIZE,
+) -> list[int]:
+    """Return one page of visible foot-sport activities that recorded steps.
+
+    The health steps backfill walks these ids and copies each activity's steps
+    onto that day's total. Hidden duplicates are already excluded.
+
+    Args:
+        db: Database session.
+        after_id: Return only activities with an id greater than this.
+        limit: Maximum rows to return.
+
+    Returns:
+        Activity ids, ascending.
+    """
+    return activity_crud.get_foot_step_activity_ids(db, after_id=after_id, limit=limit)
+
+
 def filter_existing_activity_ids(activity_ids: Sequence[int], db: Session) -> set[int]:
     """Return which of the given activity IDs still have a row.
 

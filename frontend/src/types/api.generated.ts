@@ -12022,10 +12022,11 @@ export interface components {
          * @description An enumeration representing supported sources for the application.
          *
          *     Members:
-         *         GARMIN: Garmin health data source
+         *         GARMIN: Garmin health data source.
+         *         ACTIVITY: Sum of steps copied from foot-sport activities.
          * @enum {string}
          */
-        modules__health__health_steps__schema__Source: "garmin";
+        modules__health__health_steps__schema__Source: "garmin" | "activity";
         /**
          * Source
          * @description Enumeration of data sources for water intake records.

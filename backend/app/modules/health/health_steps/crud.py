@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 import core.decorators as core_decorators
 import modules.health.constants as health_constants
+import modules.health.health_steps.activity_steps as health_activity_steps
 import modules.health.health_steps.models as health_steps_models
 import modules.health.health_steps.schema as health_steps_schema
 import modules.health.utils as health_utils
@@ -267,9 +268,25 @@ def edit_health_steps(
 
     # Dictionary of the fields to update if they are not None
     health_steps_data = health_steps.model_dump(exclude_unset=True)
+    previous_source = db_health_steps.source
+    previous_date = db_health_steps.date
+    # A hand edit of an activity-derived day takes ownership of that number.
+    # Later activity deletes must not subtract from what the user typed, and
+    # the backfill must not put the activity sum back on top of it.
+    taking_ownership = (
+        previous_source == health_activity_steps.ACTIVITY_SOURCE
+        and "source" not in health_steps_data
+        and ("steps" in health_steps_data or "date" in health_steps_data)
+    )
+    if taking_ownership:
+        health_steps_data["source"] = None
     # Iterate over the fields and update the db_health_steps dynamically
     for key, value in health_steps_data.items():
         setattr(db_health_steps, key, value)
+    if taking_ownership:
+        health_activity_steps.void_contributions(user_id, previous_date, db)
+    elif db_health_steps.source != health_activity_steps.ACTIVITY_SOURCE:
+        health_activity_steps.drop_contributions(user_id, previous_date, db)
 
     # Commit the transaction
     db.commit()
@@ -297,6 +314,11 @@ def delete_health_steps(user_id: int, health_steps_id: int, db: Session) -> None
     """
     # Get the record first to ensure it exists
     db_health_steps = _get_health_steps_model_by_id_and_user_id_or_404(health_steps_id, user_id, db)
+
+    # An activity-derived day the user removed stays removed. Voiding the
+    # contributions keeps the backfill from writing the sum straight back.
+    if db_health_steps.source == health_activity_steps.ACTIVITY_SOURCE:
+        health_activity_steps.void_contributions(user_id, db_health_steps.date, db)
 
     # Delete the health_steps
     db.delete(db_health_steps)

@@ -1747,3 +1747,37 @@ def delete_all_activities_for_user(user_id: int, db: Session) -> list[int]:
         .returning(activity_models.Activity.id)
     )
     return [row_id for (row_id,) in db.execute(stmt).all()]
+
+
+def get_foot_step_activity_ids(
+    db: Session,
+    *,
+    after_id: int = 0,
+    limit: int = core_pagination.DEFAULT_MAINTENANCE_BATCH_SIZE,
+) -> list[int]:
+    """Return one page of visible foot-sport activities that recorded steps.
+
+    Ordered by id and paged via ``after_id``. Hidden start-time duplicates are
+    excluded so the same walk is not counted twice.
+
+    Args:
+        db: Database session.
+        after_id: Return only activities with an id greater than this.
+        limit: Maximum rows to return.
+
+    Returns:
+        Activity ids, ascending.
+    """
+    stmt = (
+        select(activity_models.Activity.id)
+        .where(
+            activity_models.Activity.id > after_id,
+            activity_models.Activity.is_hidden.is_(False),
+            activity_models.Activity.total_cycles.is_not(None),
+            activity_models.Activity.total_cycles > 0,
+            activity_models.Activity.activity_type.in_(activity_constants.FOOT_STEP_ACTIVITY_TYPES),
+        )
+        .order_by(activity_models.Activity.id)
+        .limit(limit)
+    )
+    return list(db.scalars(stmt).all())

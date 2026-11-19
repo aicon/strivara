@@ -161,6 +161,13 @@ ACTIVITY_TYPES_BY_SPORT: dict[str, tuple[int, ...]] = {
     "inline_skating": (45,),
 }
 
+#: Activity types whose ``total_cycles`` counts foot strikes. Cycling stores
+#: pedal revolutions in the same column and swimming stores strokes, so only
+#: these types may be copied onto a daily step total.
+FOOT_STEP_ACTIVITY_TYPES: frozenset[int] = frozenset(
+    ACTIVITY_TYPES_BY_SPORT["run"] + ACTIVITY_TYPES_BY_SPORT["walk"] + ACTIVITY_TYPES_BY_SPORT["hike"]
+)
+
 
 class ActivitySortField(StrEnum):
     """Sort keys the activity list endpoints accept, in the order they appear in the UI.
