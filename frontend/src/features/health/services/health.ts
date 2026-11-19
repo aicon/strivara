@@ -28,6 +28,9 @@ import type {
   WaterEntryInput,
   WeightEntry,
   WeightEntryInput,
+  BloodPressureEntry,
+  BloodPressureInput,
+  BloodPressureSeries,
 } from '@/features/health/types'
 
 import { apiFetch } from '@/services/http'
@@ -741,3 +744,101 @@ export const updateSleepEntry = sleepService.update
 export const deleteSleepEntry = sleepService.remove
 /** Updates only the user's sleep-duration target, preserving the other targets. */
 export const updateSleepTarget = createHealthTargetUpdater('sleep')
+
+/** Wire shape of one blood-pressure reading. */
+interface BloodPressureDto {
+  id: number
+  user_id: number
+  measured_at: string
+  systolic: number
+  diastolic: number
+  pulse: number
+  weight_kg?: number | null
+  arrhythmia?: boolean
+  source?: string | null
+  external_id?: string | null
+  category: BloodPressureEntry['category']
+}
+
+/** Wire shape of the chart response. */
+interface BloodPressureSeriesDto {
+  records: BloodPressureDto[]
+  low_systolic: number
+  elevated_systolic: number
+  high_systolic: number
+  low_diastolic: number
+  elevated_diastolic: number
+  high_diastolic: number
+}
+
+/** Maps a raw blood-pressure DTO to the clean entry. */
+function mapBloodPressureEntry(dto: BloodPressureDto): BloodPressureEntry {
+  return {
+    id: dto.id,
+    userId: dto.user_id,
+    measuredAt: dto.measured_at,
+    systolic: dto.systolic,
+    diastolic: dto.diastolic,
+    pulse: dto.pulse,
+    weightKg: dto.weight_kg ?? null,
+    arrhythmia: dto.arrhythmia ?? false,
+    source: dto.source ?? null,
+    externalId: dto.external_id ?? null,
+    category: dto.category,
+  }
+}
+
+/** Snake-cased fields shared by create and update. */
+function toBloodPressureWireFields(input: BloodPressureInput) {
+  return {
+    measured_at: input.measuredAt,
+    systolic: input.systolic,
+    diastolic: input.diastolic,
+    pulse: input.pulse,
+    weight_kg: input.weightKg,
+    arrhythmia: input.arrhythmia,
+  }
+}
+
+const bloodPressureService = createHealthCrudService(
+  'blood-pressure',
+  mapBloodPressureEntry,
+  toBloodPressureWireFields,
+)
+
+/** Fetches one filtered page of blood-pressure readings. */
+export const fetchBloodPressureEntries = bloodPressureService.fetch
+/** Creates a reading. The same OmroLog id updates the existing row. */
+export const createBloodPressureEntry = bloodPressureService.create
+/** Updates a reading. */
+export const updateBloodPressureEntry = bloodPressureService.update
+/** Deletes a reading. */
+export const deleteBloodPressureEntry = bloodPressureService.remove
+
+/**
+ * Fetches the chart series for a window, oldest first.
+ *
+ * @param interval - The selected time window.
+ * @param signal - Optional abort signal.
+ * @returns The points and the age-band edges.
+ */
+export async function fetchBloodPressureSeries(
+  interval: HealthInterval,
+  signal?: AbortSignal,
+): Promise<BloodPressureSeries> {
+  const dto = await apiFetch<BloodPressureSeriesDto>(
+    `/health/blood-pressure/series?interval=${interval}`,
+    { signal },
+  )
+  return {
+    records: (dto.records ?? []).map(mapBloodPressureEntry),
+    bands: {
+      lowSystolic: dto.low_systolic,
+      elevatedSystolic: dto.elevated_systolic,
+      highSystolic: dto.high_systolic,
+      lowDiastolic: dto.low_diastolic,
+      elevatedDiastolic: dto.elevated_diastolic,
+      highDiastolic: dto.high_diastolic,
+    },
+  }
+}

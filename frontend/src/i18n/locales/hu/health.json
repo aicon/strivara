@@ -9,6 +9,7 @@
     "rhr": "Nyugalmi pulzusszám",
     "steps": "Lépések",
     "weight": "Testsúly",
+    "bloodPressure": "Vérnyomás",
     "fasting": "Böjt",
     "water": "Folyadékbevitel",
     "poop": "Székletürítés"
@@ -639,6 +640,79 @@
       "close": "Bezárás",
       "success": "Böjtidőszak törölve.",
       "error": "Nem sikerült törölni a böjtidőszakot. Kérjük, próbáld újra."
+    }
+  },
+  "bloodPressure": {
+    "title": "Vérnyomás",
+    "subtitle": "Mandzsettás mérések, a pulzussal és a méréskori testsúllyal",
+    "logButton": "Mérés rögzítése",
+    "pulseToggle": "Pulzus",
+    "arrhythmia": "Szabálytalan ritmus",
+    "interval": {
+      "label": "Időtartomány",
+      "last_7_days": "Utolsó 7 nap",
+      "last_30_days": "Utolsó 30 nap",
+      "all_time": "Teljes időszak"
+    },
+    "chart": {
+      "title": "Vérnyomás",
+      "systolic": "Szisztolés",
+      "diastolic": "Diasztolés",
+      "pulse": "Pulzus",
+      "empty": "Nincs mérés ebben az időszakban"
+    },
+    "category": {
+      "low": "Alacsony",
+      "normal": "Normál",
+      "elevated": "Emelkedett",
+      "high": "Magas"
+    },
+    "columns": {
+      "time": "Idő",
+      "pressure": "Vérnyomás",
+      "pulse": "Pulzus",
+      "weight": "Testsúly"
+    },
+    "empty": {
+      "title": "Még nincs vérnyomásmérés",
+      "description": "Rögzíts egy mérést, vagy szinkronizáld az OmroLogból a Health Connecten keresztül."
+    },
+    "error": {
+      "title": "Nem sikerült betölteni a vérnyomást",
+      "description": "Valami hiba történt a mérések betöltése közben. Kérjük, próbáld újra.",
+      "retry": "Próbáld újra"
+    },
+    "form": {
+      "addTitle": "Vérnyomás rögzítése",
+      "editTitle": "Vérnyomás szerkesztése",
+      "description": "Egy mandzsettás mérés szisztolés és diasztolés értéke, pulzussal.",
+      "measuredAt": "Időpont",
+      "systolic": "Szisztolés",
+      "diastolic": "Diasztolés",
+      "pulse": "Pulzus",
+      "weight": "Testsúly",
+      "arrhythmia": "Szabálytalan ritmus",
+      "measuredAtRequired": "Add meg a mérés időpontját",
+      "systolicInvalid": "A szisztolés érték 90 és 200 között legyen",
+      "diastolicInvalid": "A diasztolés érték 50 és 130 között legyen, és kisebb a szisztolésnál",
+      "pulseInvalid": "A pulzus 40 és 160 között legyen",
+      "weightInvalid": "A testsúly pozitív szám legyen",
+      "create": "Mentés",
+      "save": "Mentés",
+      "cancel": "Mégse",
+      "close": "Bezárás",
+      "createSuccess": "Mérés elmentve.",
+      "updateSuccess": "Mérés frissítve.",
+      "saveError": "Nem sikerült elmenteni a mérést. Kérjük, próbáld újra."
+    },
+    "delete": {
+      "title": "Mérés törlése",
+      "body": "Ez a mérés véglegesen törlődik. Ezt a műveletet nem lehet visszavonni.",
+      "confirm": "Törlés",
+      "cancel": "Mégse",
+      "close": "Bezárás",
+      "success": "Mérés törölve.",
+      "error": "Nem sikerült törölni a mérést. Kérjük, próbáld újra."
     }
   }
 }

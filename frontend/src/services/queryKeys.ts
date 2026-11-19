@@ -57,6 +57,20 @@ export const queryKeys = {
      * @returns A weight-history list key scoped to the given filters.
      */
     weight: (filters: Record<string, unknown> = {}) => ['health', 'weight', filters] as const,
+    /** Broad prefix for every paginated blood-pressure query. */
+    bloodPressureLists: () => ['health', 'blood-pressure'] as const,
+    /**
+     * @param filters - Serializable list filters (page, size, interval).
+     * @returns A blood-pressure list key scoped to the given filters.
+     */
+    bloodPressure: (filters: Record<string, unknown> = {}) =>
+      ['health', 'blood-pressure', filters] as const,
+    /**
+     * @param interval - The chart window.
+     * @returns The series key for that window.
+     */
+    bloodPressureSeries: (interval: string) =>
+      ['health', 'blood-pressure', 'series', interval] as const,
     /** Broad prefix for every paginated steps-history query. */
     stepsLists: () => ['health', 'steps'] as const,
     /**

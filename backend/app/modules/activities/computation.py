@@ -114,6 +114,15 @@ ELEVATION_SPIKE_SPEED_M_S = 5.0
 ELEVATION_NOISY_MIN_SPIKES = 3
 ELEVATION_NOISY_MIN_SPIKE_FRACTION = 0.02
 
+# A phone GPS altitude can wander several metres for minutes on flat ground.
+# That is far slower than the 5 m/s spike gate, so the short smoother leaves
+# the sawtooth in the chart. A long median is used only when that wiggle is
+# large and the underlying line is almost level. A barometric series, and a
+# real climb, stay on the short filter.
+ELEVATION_WANDER_MIN_SAMPLES = 120
+ELEVATION_WANDER_RESIDUAL_M = 4.0
+ELEVATION_WANDER_TERRAIN_RATIO = 0.75
+
 
 @dataclass(frozen=True)
 class ElevationNoiseReport:
@@ -166,12 +175,100 @@ def _moving_average(values: list[float], window_size: int) -> list[float]:
     return [statistics.mean(values[max(0, i - half) : min(n, i + half + 1)]) for i in range(n)]
 
 
+def _rolling_mean(values: list[float], window_size: int) -> list[float]:
+    """Centred rolling mean.
+
+    A mean, not a median: a median stays on one extreme of a sawtooth that
+    spends equal time above and below the real height, so it cannot flatten
+    the chart.
+
+    Args:
+        values: Samples to smooth.
+        window_size: Window width. Even widths are reduced by one.
+
+    Returns:
+        A series of the same length. A window shorter than 2 returns a copy.
+    """
+    if window_size < 2 or len(values) < 2:
+        return values[:]
+    if window_size % 2 == 0:
+        window_size -= 1
+    half = window_size // 2
+    prefix = [0.0]
+    for value in values:
+        prefix.append(prefix[-1] + value)
+    length = len(values)
+    return [
+        (prefix[min(length, index + half + 1)] - prefix[max(0, index - half)])
+        / (min(length, index + half + 1) - max(0, index - half))
+        for index in range(length)
+    ]
+
+
+def _wander_sample_step(length: int) -> int:
+    """Step used so the wander check stays cheap on a long recording."""
+    return max(1, length // 800)
+
+
+def elevation_is_gps_wander(values: list[float]) -> bool:
+    """Whether a series is a slow GPS sawtooth on nearly level ground.
+
+    A short mean and a several-minute mean are compared. The series is
+    wandering when the short line still swings by at least four metres and
+    the long line barely moves. A climb, and a quiet barometric trace, return
+    false so their samples are left alone.
+
+    Args:
+        values: Elevation samples in meters, in time order.
+
+    Returns:
+        True when the series should follow a longer baseline.
+    """
+    length = len(values)
+    if length < ELEVATION_WANDER_MIN_SAMPLES:
+        return False
+    step = _wander_sample_step(length)
+    sampled = values[::step]
+    if len(sampled) < 40:
+        return False
+    long_window = min(121, len(sampled) if len(sampled) % 2 else len(sampled) - 1)
+    if long_window < 21:
+        return False
+    short = _rolling_mean(sampled, 7)
+    long = _rolling_mean(sampled, long_window)
+    residuals = [sample - baseline for sample, baseline in zip(short, long, strict=True)]
+    residual_span = max(residuals) - min(residuals)
+    long_span = max(long) - min(long)
+    if residual_span < ELEVATION_WANDER_RESIDUAL_M:
+        return False
+    return long_span <= residual_span * ELEVATION_WANDER_TERRAIN_RATIO
+
+
+def _settle_gps_wander(values: list[float]) -> list[float]:
+    """Replace a flat GPS sawtooth with its long mean.
+
+    Args:
+        values: Elevation samples in meters.
+
+    Returns:
+        The long mean when the series is wandering, otherwise the input.
+    """
+    if not elevation_is_gps_wander(values):
+        return values
+    step = _wander_sample_step(len(values))
+    window = step * 121
+    if window % 2 == 0:
+        window += 1
+    window = min(window, len(values) if len(values) % 2 else len(values) - 1)
+    return _rolling_mean(values, window)
+
+
 def _smooth_elevations(
     values: list[float],
     median_window: int,
     avg_window: int,
 ) -> list[float]:
-    """Apply the median filter followed by the moving average.
+    """Settle a flat GPS sawtooth, then apply the short median and average.
 
     Args:
         values: Elevation samples in meters.
@@ -181,7 +278,8 @@ def _smooth_elevations(
     Returns:
         The smoothed series, the same length as the input.
     """
-    return _moving_average(_median_filter(values, median_window), avg_window)
+    settled = _settle_gps_wander(values)
+    return _moving_average(_median_filter(settled, median_window), avg_window)
 
 
 def _parse_elevation_waypoint_time(value) -> datetime | None:
@@ -310,11 +408,7 @@ def sanitize_elevation_spikes(
             continue
         time = _parse_elevation_waypoint_time(waypoint.get("time"))
         cleaned = ele
-        if (
-            time is not None
-            and prev_time is not None
-            and prev_ele is not None
-        ):
+        if time is not None and prev_time is not None and prev_ele is not None:
             dt = (time - prev_time).total_seconds()
             if dt > 0 and abs(ele - prev_ele) / dt >= spike_speed_m_s:
                 cleaned = prev_ele
@@ -369,7 +463,10 @@ def smooth_elevation_stream(
     except (ValueError, KeyError, TypeError):
         return elevations
     smoothed = _smooth_elevations(values, median_window, avg_window)
-    return [{**waypoint, "ele": ele} for waypoint, ele in zip(elevations, smoothed, strict=True)]
+    return [
+        {key: value for key, value in waypoint.items() if key not in {"lat", "lon"}} | {"ele": ele}
+        for waypoint, ele in zip(elevations, smoothed, strict=True)
+    ]
 
 
 def sum_elevation_deltas(

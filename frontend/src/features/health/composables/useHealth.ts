@@ -24,6 +24,8 @@ import type {
   WeightEntry,
   WeightEntryInput,
   WeightInterval,
+  BloodPressureEntry,
+  BloodPressureInput,
 } from '@/features/health/types'
 
 import { queryKeys } from '@/services/queryKeys'
@@ -33,6 +35,7 @@ import {
   createStepsEntry,
   createWaterEntry,
   createWeightEntry,
+  createBloodPressureEntry,
   createPoopEntry,
   createFastingEntry,
   createSleepEntry,
@@ -40,6 +43,7 @@ import {
   deleteStepsEntry,
   deleteWaterEntry,
   deleteWeightEntry,
+  deleteBloodPressureEntry,
   deletePoopEntry,
   deleteFastingEntry,
   deleteSleepEntry,
@@ -51,6 +55,8 @@ import {
   fetchStepsEntries,
   fetchWaterEntries,
   fetchWeightEntries,
+  fetchBloodPressureEntries,
+  fetchBloodPressureSeries,
   fetchPoopEntries,
   fetchRhrEntries,
   fetchSleepEntries,
@@ -59,6 +65,7 @@ import {
   updateWaterEntry,
   updateWaterTarget,
   updateWeightEntry,
+  updateBloodPressureEntry,
   updateWeightTarget,
   updatePoopEntry,
   updatePoopTarget,
@@ -256,6 +263,57 @@ export function useUpdateWeightEntryMutation() {
  */
 export function useDeleteWeightEntryMutation() {
   return useDeleteHealthEntryMutation(queryKeys.health.weightLists(), deleteWeightEntry)
+}
+
+/** One page of blood-pressure readings, newest first. */
+export function useBloodPressureEntriesQuery(
+  page: MaybeRefOrGetter<number>,
+  pageSize: MaybeRefOrGetter<number>,
+  interval: MaybeRefOrGetter<HealthInterval>,
+) {
+  return useHealthEntriesQuery(
+    queryKeys.health.bloodPressure,
+    fetchBloodPressureEntries,
+    page,
+    pageSize,
+    interval,
+  )
+}
+
+/** Chart points for the selected window, oldest first. */
+export function useBloodPressureSeriesQuery(interval: MaybeRefOrGetter<HealthInterval>) {
+  const { isAuthenticated } = storeToRefs(useAuthStore())
+
+  return useQuery({
+    queryKey: computed(() => queryKeys.health.bloodPressureSeries(toValue(interval))),
+    queryFn: ({ signal }) => fetchBloodPressureSeries(toValue(interval), signal),
+    placeholderData: keepPreviousData,
+    enabled: isAuthenticated,
+  })
+}
+
+/** Create-reading mutation. Invalidates the health domain on settle. */
+export function useCreateBloodPressureMutation() {
+  return useCreateHealthEntryMutation<BloodPressureEntry, BloodPressureInput>(
+    queryKeys.health.bloodPressureLists(),
+    createBloodPressureEntry,
+  )
+}
+
+/** Update-reading mutation. Invalidates the health domain on settle. */
+export function useUpdateBloodPressureMutation() {
+  return useUpdateHealthEntryMutation<BloodPressureEntry, BloodPressureInput>(
+    queryKeys.health.bloodPressureLists(),
+    updateBloodPressureEntry,
+  )
+}
+
+/** Delete-reading mutation. Invalidates the health domain on settle. */
+export function useDeleteBloodPressureMutation() {
+  return useDeleteHealthEntryMutation(
+    queryKeys.health.bloodPressureLists(),
+    deleteBloodPressureEntry,
+  )
 }
 
 /**

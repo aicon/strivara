@@ -477,3 +477,58 @@ export interface SleepPage {
   /** Total entries across all pages, for pagination. */
   total: number
 }
+
+/** Age band of one cuff reading. */
+export type BloodPressureCategory = 'low' | 'normal' | 'elevated' | 'high'
+
+/** One cuff reading. Pressures are mmHg, pulse is bpm, weight is kilograms. */
+export interface BloodPressureEntry {
+  /** The record id. */
+  id: number
+  /** The owning user's id. */
+  userId: number
+  /** ISO time of the measurement. */
+  measuredAt: string
+  /** Systolic pressure in mmHg. */
+  systolic: number
+  /** Diastolic pressure in mmHg. */
+  diastolic: number
+  /** Pulse in beats per minute. */
+  pulse: number
+  /** Body weight captured with the reading, or `null`. */
+  weightKg: number | null
+  /** Whether the cuff flagged an irregular beat. */
+  arrhythmia: boolean
+  /** `manual` or `omrolog`. */
+  source: string | null
+  /** OmroLog sync id, or `null` for a reading entered here. */
+  externalId: string | null
+  /** Age-banded category. */
+  category: BloodPressureCategory
+}
+
+/** Band edges in mmHg for the viewer's current age. */
+export interface BloodPressureBands {
+  lowSystolic: number
+  elevatedSystolic: number
+  highSystolic: number
+  lowDiastolic: number
+  elevatedDiastolic: number
+  highDiastolic: number
+}
+
+/** Chart points, oldest first, plus the band edges. */
+export interface BloodPressureSeries {
+  records: BloodPressureEntry[]
+  bands: BloodPressureBands
+}
+
+/** Fields the blood-pressure form sends. */
+export interface BloodPressureInput {
+  measuredAt: string
+  systolic: number
+  diastolic: number
+  pulse: number
+  weightKg: number | null
+  arrhythmia: boolean
+}

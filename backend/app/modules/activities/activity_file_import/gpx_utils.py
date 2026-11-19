@@ -15,6 +15,7 @@ import core.timezone as core_timezone
 import modules.activities.activity.constants as activity_constants
 import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity_file_import.device_name as activity_file_import_device_name
+import modules.activities.activity_file_import.elevation_dem as activity_file_import_elevation_dem
 import modules.activities.activity_file_import.parser_utils as activity_file_import_parser_utils
 import modules.activities.computation as activities_computation
 
@@ -449,6 +450,9 @@ def _process_trackpoint(
         elevation,
         "ele",
     )
+    if elevation is not None and latitude is not None and longitude is not None and state.ele_waypoints:
+        state.ele_waypoints[-1]["lat"] = latitude
+        state.ele_waypoints[-1]["lon"] = longitude
     activities_computation.append_if_not_none(
         state.hr_waypoints,
         timestamp,
@@ -509,6 +513,7 @@ def _compute_derived_metrics(
                 ),
             )
             state.ele_waypoints = cleaned
+        state.ele_waypoints = activity_file_import_elevation_dem.prefer_dem_for_wander(state.ele_waypoints)
         gain, loss = activities_computation.compute_elevation_gain_and_loss(
             elevations=state.ele_waypoints,
         )
@@ -702,9 +707,7 @@ def parse_gpx_file(
         activity = _build_activity_schema(state, user_id)
         manufacturer, model = activity_file_import_device_name.split_device_name(device_creator)
         if manufacturer or model:
-            activity = activity.model_copy(
-                update={"tracker_manufacturer": manufacturer, "tracker_model": model}
-            )
+            activity = activity.model_copy(update={"tracker_manufacturer": manufacturer, "tracker_model": model})
 
         smoothed_ele_waypoints = activities_computation.smooth_elevation_stream(state.ele_waypoints)
         laps = []

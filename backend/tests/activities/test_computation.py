@@ -21,6 +21,7 @@ from modules.activities.computation import (
     calculate_robust_max,
     compute_elevation_gain_and_loss,
     detect_elevation_noise,
+    elevation_is_gps_wander,
     prepare_elevation_stream,
     sanitize_elevation_spikes,
     smooth_elevation_stream,
@@ -401,10 +402,7 @@ class TestElevationNoiseDetection:
         start = datetime(2024, 6, 1, 10, 0, 0)
         return [
             {
-                "time": (start + timedelta(seconds=i * interval_s)).strftime(
-                    "%Y-%m-%dT%H:%M:%S"
-                )
-                + "Z",
+                "time": (start + timedelta(seconds=i * interval_s)).strftime("%Y-%m-%dT%H:%M:%S") + "Z",
                 "ele": ele,
             }
             for i, ele in enumerate(elevations)
@@ -445,10 +443,40 @@ class TestElevationNoiseDetection:
         assert report.is_noisy is False
         assert out is clean
 
-        noisy = self._stream(
-            [120.0, 128.0, 120.0, 129.0, 120.0, 130.0, 120.0] + [120.0] * 10
-        )
+        noisy = self._stream([120.0, 128.0, 120.0, 129.0, 120.0, 130.0, 120.0] + [120.0] * 10)
         out2, report2 = prepare_elevation_stream(noisy)
         assert report2.is_noisy is True
         assert out2 is not noisy
         assert out2[1]["ele"] == 120.0
+
+
+class TestGpsElevationWander:
+    def test_a_short_series_is_left_alone(self):
+        assert elevation_is_gps_wander([150.0] * 40) is False
+
+    def test_a_flat_sawtooth_is_wandering(self):
+        # Several-metre waves on a level shore, slower than the 5 m/s spike gate.
+        values = [150.0 + (6.0 if (i // 20) % 2 else -6.0) for i in range(400)]
+        assert elevation_is_gps_wander(values) is True
+
+    def test_a_real_climb_is_not_wandering(self):
+        values = [100.0 + i * 0.2 for i in range(400)]
+        assert elevation_is_gps_wander(values) is False
+
+    def test_a_quiet_trace_is_not_wandering(self):
+        values = [120.0 + (0.3 if i % 2 else -0.3) for i in range(400)]
+        assert elevation_is_gps_wander(values) is False
+
+    def test_gain_on_a_flat_sawtooth_collapses(self):
+        start = datetime(2024, 6, 1, 10, 0, 0)
+        stream = [
+            {
+                "time": (start + timedelta(seconds=i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "ele": 150.0 + (6.0 if (i // 20) % 2 else -6.0),
+            }
+            for i in range(400)
+        ]
+        gain, loss = compute_elevation_gain_and_loss(stream)
+        assert gain is not None and loss is not None
+        assert gain < 15
+        assert loss < 15

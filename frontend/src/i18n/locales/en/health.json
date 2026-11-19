@@ -9,6 +9,7 @@
     "rhr": "Resting heart rate",
     "steps": "Steps",
     "weight": "Weight",
+    "bloodPressure": "Blood pressure",
     "fasting": "Fasting",
     "water": "Water intake",
     "poop": "Bowel movements"
@@ -639,6 +640,79 @@
       "close": "Close",
       "success": "Fasting session deleted.",
       "error": "Couldn't delete the fasting session. Please try again."
+    }
+  },
+  "bloodPressure": {
+    "title": "Blood pressure",
+    "subtitle": "Cuff readings, with the pulse and weight taken at the same time",
+    "logButton": "Log reading",
+    "pulseToggle": "Pulse",
+    "arrhythmia": "Irregular beat",
+    "interval": {
+      "label": "Time range",
+      "last_7_days": "Last 7 days",
+      "last_30_days": "Last 30 days",
+      "all_time": "All time"
+    },
+    "chart": {
+      "title": "Blood pressure",
+      "systolic": "Systolic",
+      "diastolic": "Diastolic",
+      "pulse": "Pulse",
+      "empty": "No readings in this range"
+    },
+    "category": {
+      "low": "Low",
+      "normal": "Normal",
+      "elevated": "Elevated",
+      "high": "High"
+    },
+    "columns": {
+      "time": "Time",
+      "pressure": "Pressure",
+      "pulse": "Pulse",
+      "weight": "Weight"
+    },
+    "empty": {
+      "title": "No blood pressure readings yet",
+      "description": "Log a reading, or sync one from OmroLog through Health Connect."
+    },
+    "error": {
+      "title": "Couldn't load your blood pressure",
+      "description": "Something went wrong loading your readings. Please try again.",
+      "retry": "Try again"
+    },
+    "form": {
+      "addTitle": "Log blood pressure",
+      "editTitle": "Edit blood pressure",
+      "description": "Systolic, diastolic and pulse from one cuff reading.",
+      "measuredAt": "Time",
+      "systolic": "Systolic",
+      "diastolic": "Diastolic",
+      "pulse": "Pulse",
+      "weight": "Weight",
+      "arrhythmia": "Irregular beat",
+      "measuredAtRequired": "Choose the time of the reading",
+      "systolicInvalid": "Systolic must be between 90 and 200",
+      "diastolicInvalid": "Diastolic must be between 50 and 130, and below systolic",
+      "pulseInvalid": "Pulse must be between 40 and 160",
+      "weightInvalid": "Weight must be a positive number",
+      "create": "Save",
+      "save": "Save",
+      "cancel": "Cancel",
+      "close": "Close",
+      "createSuccess": "Reading saved.",
+      "updateSuccess": "Reading updated.",
+      "saveError": "Couldn't save the reading. Please try again."
+    },
+    "delete": {
+      "title": "Delete reading",
+      "body": "This reading will be permanently deleted. This action cannot be undone.",
+      "confirm": "Delete",
+      "cancel": "Cancel",
+      "close": "Close",
+      "success": "Reading deleted.",
+      "error": "Couldn't delete the reading. Please try again."
     }
   }
 }

@@ -138,6 +138,11 @@ const router = createRouter({
           component: () => import('@/features/health/views/HealthWeightView.vue'),
         },
         {
+          path: 'blood-pressure',
+          name: 'health-blood-pressure',
+          component: () => import('@/features/health/views/HealthBloodPressureView.vue'),
+        },
+        {
           path: 'fasting',
           name: 'health-fasting',
           component: () => import('@/features/health/views/HealthFastingView.vue'),

@@ -15,6 +15,7 @@ import core.logger as core_logger
 import core.timezone as core_timezone
 import modules.activities.activity.constants as activity_constants
 import modules.activities.activity.contracts as activity_contracts
+import modules.activities.activity_file_import.elevation_dem as activity_file_import_elevation_dem
 import modules.activities.activity_file_import.fit_frames as activity_file_import_fit_frames
 import modules.activities.activity_file_import.parser_utils as activity_file_import_parser_utils
 import modules.activities.computation as activities_computation
@@ -232,6 +233,10 @@ def create_activity_objects(
                 if max_cadence is None and cad_max:
                     max_cadence = round(cad_max)
 
+            if session_record["ele_waypoints"]:
+                session_record["ele_waypoints"] = activity_file_import_elevation_dem.prefer_dem_for_wander(
+                    session_record["ele_waypoints"]
+                )
             # Fall back to elevation gain/loss computed from the elevation
             # stream when the session omitted them but elevation exists.
             ele_gain = session_record["session"]["ele_gain"]
@@ -775,6 +780,9 @@ def _handle_record_frame(frame, state: FitParseState) -> None:
         state.is_lat_lon_set = True
 
     activities_computation.append_if_not_none(state.ele_waypoints, timestamp, elevation, "ele")
+    if elevation is not None and latitude is not None and longitude is not None and state.ele_waypoints:
+        state.ele_waypoints[-1]["lat"] = latitude
+        state.ele_waypoints[-1]["lon"] = longitude
     activities_computation.append_if_not_none(state.hr_waypoints, timestamp, heart_rate, "hr")
     activities_computation.append_if_not_none(state.cad_waypoints, timestamp, cadence, "cad")
     activities_computation.append_if_not_none(state.power_waypoints, timestamp, power, "power")
