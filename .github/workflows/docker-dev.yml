@@ -1,0 +1,88 @@
+name: Publish dev Docker image
+
+# Every push to the dev branch rebuilds the same moving tag.
+# The image version is "dev", so this branch does not mint a new version each time.
+# Image: ghcr.io/<owner>/strivara:dev
+
+on:
+  push:
+    branches:
+      - dev
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-arch-images:
+    name: Build ${{ matrix.arch }} image
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    env:
+      IMAGE_NAME: ghcr.io/${{ github.repository }}
+      IMAGE_TAG: dev
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Login to GitHub Container Registry
+        env:
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "${REGISTRY_PASSWORD}" | docker login \
+            --username "${{ github.actor }}" \
+            --password-stdin \
+            ghcr.io
+
+      - name: Publish dev architecture image
+        run: |
+          set -eu
+          docker buildx build \
+            --platform "${{ matrix.platform }}" \
+            --file docker/Dockerfile \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.description=Strivara server (AGPL-3.0)" \
+            --label "org.opencontainers.image.version=${IMAGE_TAG}" \
+            --tag "${IMAGE_NAME}:${IMAGE_TAG}-${{ matrix.arch }}" \
+            --push \
+            .
+
+  publish-manifest:
+    name: Publish dev manifest
+    runs-on: ubuntu-latest
+    needs: build-arch-images
+    env:
+      IMAGE_NAME: ghcr.io/${{ github.repository }}
+      IMAGE_TAG: dev
+    steps:
+      - name: Login to GitHub Container Registry
+        env:
+          REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "${REGISTRY_PASSWORD}" | docker login \
+            --username "${{ github.actor }}" \
+            --password-stdin \
+            ghcr.io
+
+      - name: Publish dev manifest
+        run: |
+          set -eu
+          docker buildx imagetools create \
+            --tag "${IMAGE_NAME}:${IMAGE_TAG}" \
+            "${IMAGE_NAME}:${IMAGE_TAG}-amd64" \
+            "${IMAGE_NAME}:${IMAGE_TAG}-arm64"
