@@ -5,6 +5,7 @@ a format-agnostic :class:`~modules.activities.activity.contracts.ParsedActivity`
 persists its contributed components, and publishes ``activity.created``.
 """
 
+import math
 from datetime import datetime
 
 from sqlalchemy.exc import IntegrityError
@@ -75,47 +76,85 @@ def _derive_dedup_key(
     return None
 
 
-def _within_tolerance(left: float, right: float, absolute: float, ratio: float) -> bool:
-    """Return whether two measurements agree within an absolute or relative band.
+def _valid_sport(value: object) -> int | None:
+    """Return a sport code only when it is a real activity type.
+
+    Args:
+        value: The activity type read from a recording.
+
+    Returns:
+        The code, or None when it is missing or not a positive integer.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        return None
+    return value
+
+
+def _valid_measure(value: object) -> float | None:
+    """Return a non-negative finite measurement.
+
+    Args:
+        value: A duration in seconds or a distance in metres.
+
+    Returns:
+        The number, or None when it is missing, negative, or not finite.
+    """
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    number = float(value)
+    if not math.isfinite(number) or number < 0:
+        return None
+    return number
+
+
+def _duration_seconds(activity: activity_schema.ActivityBase) -> float | None:
+    """Return one recording's duration, preferring elapsed time.
+
+    Args:
+        activity: The recording to read.
+
+    Returns:
+        Elapsed seconds when that value is usable, otherwise timer seconds, or
+        None when neither is a usable duration.
+    """
+    elapsed = _valid_measure(activity.total_elapsed_time)
+    if elapsed is not None:
+        return elapsed
+    return _valid_measure(activity.total_timer_time)
+
+
+def _within_limit(left: float, right: float, absolute: float, ratio: float) -> bool:
+    """Return whether the difference stays inside the absolute or relative cap.
+
+    The cap is ``max(absolute, ratio * longer)``, so a value sitting on either
+    boundary still counts.
 
     Args:
         left: First measurement.
         right: Second measurement.
-        absolute: Maximum absolute difference that still counts as the same.
-        ratio: Maximum relative difference, measured against the larger value.
+        absolute: Absolute cap (seconds or metres).
+        ratio: Fraction of the longer measurement.
 
     Returns:
-        True when the difference is inside either band.
+        True when the absolute difference is at most that cap.
     """
-    delta = abs(left - right)
-    if delta <= absolute:
-        return True
-    baseline = max(abs(left), abs(right))
-    return baseline > 0 and delta / baseline <= ratio
+    longer = max(left, right)
+    return abs(left - right) <= max(absolute, ratio * longer)
 
 
-def _shared_duration(
-    incoming: activity_schema.ActivityBase,
-    existing: activity_schema.ActivityBase,
-) -> tuple[float, float] | None:
-    """Return one duration pair both activities actually recorded.
-
-    Elapsed time is the wall clock of the outing. Timer time is the fallback
-    when neither file recorded elapsed time. Mixing the two would treat a pause
-    difference as a match.
+def _dedup_key_kind(dedup_key: str) -> str:
+    """Return the identity family encoded in a dedup key, without its value.
 
     Args:
-        incoming: The activity about to be stored.
-        existing: An activity already stored for the same user.
+        dedup_key: Stable idempotency key.
 
     Returns:
-        The two durations in seconds, or None when they cannot be compared.
+        ``strava``, ``garmin``, ``file``, or ``source`` for an explicit key.
     """
-    if incoming.total_elapsed_time is not None and existing.total_elapsed_time is not None:
-        return float(incoming.total_elapsed_time), float(existing.total_elapsed_time)
-    if incoming.total_timer_time is not None and existing.total_timer_time is not None:
-        return float(incoming.total_timer_time), float(existing.total_timer_time)
-    return None
+    kind, separator, _rest = dedup_key.partition(":")
+    if separator and kind in {"strava", "garmin", "file"}:
+        return kind
+    return "source"
 
 
 def recorded_activity_matches(
@@ -124,10 +163,11 @@ def recorded_activity_matches(
 ) -> bool:
     """Return whether two recordings are the same outing.
 
-    Same sport, start within :data:`START_MATCH_WINDOW_SECONDS`, duration within
-    :data:`DURATION_MATCH_ABSOLUTE_SECONDS` or :data:`DURATION_MATCH_RATIO`, and
-    distance within :data:`DISTANCE_MATCH_ABSOLUTE_METERS` or
-    :data:`DISTANCE_MATCH_RATIO`. A missing duration is not a match.
+    Every condition has to hold: the same sport code, a start at most
+    :data:`START_MATCH_WINDOW_SECONDS` apart in UTC, a duration within
+    ``max(30s, 10% of the longer duration)``, and a distance within
+    ``max(100m, 5% of the longer distance)``. A missing or invalid sport,
+    duration, distance, or start is not a match, so the recording is stored.
 
     Args:
         incoming: The activity about to be stored.
@@ -136,7 +176,9 @@ def recorded_activity_matches(
     Returns:
         True when every condition holds.
     """
-    if incoming.activity_type != existing.activity_type:
+    incoming_sport = _valid_sport(incoming.activity_type)
+    existing_sport = _valid_sport(existing.activity_type)
+    if incoming_sport is None or existing_sport is None or incoming_sport != existing_sport:
         return False
     incoming_start = core_timezone.to_utc_aware(incoming.start_time)
     existing_start = core_timezone.to_utc_aware(existing.start_time)
@@ -144,17 +186,17 @@ def recorded_activity_matches(
         return False
     if abs((incoming_start - existing_start).total_seconds()) > START_MATCH_WINDOW_SECONDS:
         return False
-    durations = _shared_duration(incoming, existing)
-    if durations is None:
+    incoming_duration = _duration_seconds(incoming)
+    existing_duration = _duration_seconds(existing)
+    if incoming_duration is None or existing_duration is None:
         return False
-    if not _within_tolerance(*durations, DURATION_MATCH_ABSOLUTE_SECONDS, DURATION_MATCH_RATIO):
+    if not _within_limit(incoming_duration, existing_duration, DURATION_MATCH_ABSOLUTE_SECONDS, DURATION_MATCH_RATIO):
         return False
-    return _within_tolerance(
-        float(incoming.distance),
-        float(existing.distance),
-        DISTANCE_MATCH_ABSOLUTE_METERS,
-        DISTANCE_MATCH_RATIO,
-    )
+    incoming_distance = _valid_measure(incoming.distance)
+    existing_distance = _valid_measure(existing.distance)
+    if incoming_distance is None or existing_distance is None:
+        return False
+    return _within_limit(incoming_distance, existing_distance, DISTANCE_MATCH_ABSOLUTE_METERS, DISTANCE_MATCH_RATIO)
 
 
 def _matching_stored_activity(
@@ -213,6 +255,13 @@ def store_parsed_activity(
     # Bound before the try so the IntegrityError handler can always read it.
     dedup_key: str | None = None
     try:
+        # One user's imports share a transaction lock on PostgreSQL, so a
+        # similarity check cannot miss a row the other request has not committed
+        # yet. The unique ``(user_id, dedup_key)`` index remains the guarantee
+        # for an identical source; SQLite has no advisory lock and relies on it.
+        if isinstance(parsed.activity.user_id, int):
+            activity_crud.lock_user_activity_import(parsed.activity.user_id, db)
+
         # Idempotency: a stable dedup_key makes re-import of an
         # already-ingested activity a true no-op. Prefer an explicit key from the
         # source, otherwise derive one from the activity's provider ids. When a
@@ -240,10 +289,11 @@ def store_parsed_activity(
         if dedup_key is not None and parsed.activity.user_id is not None:
             existing = activity_crud.get_activity_by_dedup_key(dedup_key, parsed.activity.user_id, db)
             if existing is not None:
-                logger.debug(
-                    "Skipping re-import: dedup key already ingested",
+                logger.info(
+                    "Skipped activity import because the source identity is already stored",
                     extra=core_logger.context(
-                        dedup_key=dedup_key,
+                        match="dedup_key",
+                        key_kind=_dedup_key_kind(dedup_key),
                         activity_id=existing.id,
                         user_id=parsed.activity.user_id,
                     ),
@@ -251,16 +301,16 @@ def store_parsed_activity(
                 return existing
 
         # A different file or provider of the same outing has a different dedup
-        # key. Skip it when sport, start, duration and distance all agree, so
-        # the row is never stored and never shown.
+        # key. Skip it only when sport, start, duration and distance all agree.
+        # The existing row is left as it is.
         existing_recording = _matching_stored_activity(parsed.activity, db)
         if existing_recording is not None:
-            logger.debug(
-                "Skipping re-import: recorded activity already stored",
+            logger.info(
+                "Skipped activity import because a similar activity is already stored",
                 extra=core_logger.context(
+                    match="similarity",
                     activity_id=existing_recording.id,
                     user_id=parsed.activity.user_id,
-                    activity_type=parsed.activity.activity_type,
                 ),
             )
             return existing_recording
@@ -346,10 +396,11 @@ def store_parsed_activity(
             )
             raise core_exceptions.ProcessingError("Error creating activity") from err
 
-        logger.debug(
-            "Lost the insert race for dedup key; treating re-import as a no-op",
+        logger.info(
+            "Skipped activity import because the source identity was stored concurrently",
             extra=core_logger.context(
-                dedup_key=dedup_key,
+                match="dedup_key",
+                key_kind=_dedup_key_kind(dedup_key),
                 activity_id=winner.id,
                 user_id=parsed.activity.user_id,
             ),

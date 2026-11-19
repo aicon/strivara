@@ -388,11 +388,104 @@ class TestRecordedActivityMatches:
         shifted = self._activity(start_time="2026-11-18T19:01:45Z", end_time="2026-11-18T19:02:12Z")
         assert ingestion_service.recorded_activity_matches(self._activity(), shifted)
 
+    def test_a_start_on_the_60_second_boundary_matches(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        shifted = self._activity(start_time="2026-11-18T19:02:00Z", end_time="2026-11-18T19:02:27Z")
+        assert ingestion_service.recorded_activity_matches(self._activity(), shifted)
+
+    def test_the_same_instant_in_another_offset_matches(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        shifted = self._activity(start_time="2026-11-18T20:01:00+01:00", end_time="2026-11-18T20:01:27+01:00")
+        assert ingestion_service.recorded_activity_matches(self._activity(), shifted)
+
     def test_a_start_outside_the_window_does_not_match(self):
         import modules.activities.activity.ingestion_service as ingestion_service
 
         shifted = self._activity(start_time="2026-11-18T19:02:01Z", end_time="2026-11-18T19:02:28Z")
         assert not ingestion_service.recorded_activity_matches(self._activity(), shifted)
+
+    def test_duration_on_the_30_second_boundary_matches(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        longer = self._activity(total_elapsed_time=57.0, end_time="2026-11-18T19:01:57Z")
+        assert ingestion_service.recorded_activity_matches(self._activity(), longer)
+
+    def test_duration_past_the_30_second_boundary_does_not_match(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        longer = self._activity(total_elapsed_time=57.1, end_time="2026-11-18T19:01:57Z")
+        assert not ingestion_service.recorded_activity_matches(self._activity(), longer)
+
+    def test_duration_on_the_ten_percent_boundary_matches(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        original = self._activity(total_elapsed_time=3600.0, distance=10000, end_time="2026-11-18T20:01:00Z")
+        boundary = self._activity(total_elapsed_time=4000.0, distance=10000, end_time="2026-11-18T20:07:40Z")
+        assert ingestion_service.recorded_activity_matches(original, boundary)
+
+    def test_distance_on_the_100_metre_boundary_matches(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        assert ingestion_service.recorded_activity_matches(self._activity(distance=0), self._activity(distance=100))
+
+    def test_distance_past_the_100_metre_boundary_does_not_match(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        assert not ingestion_service.recorded_activity_matches(self._activity(distance=0), self._activity(distance=101))
+
+    def test_distance_on_the_five_percent_boundary_matches(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        original = self._activity(distance=3800, total_elapsed_time=3600.0)
+        boundary = self._activity(distance=4000, total_elapsed_time=3600.0)
+        assert ingestion_service.recorded_activity_matches(original, boundary)
+
+    def test_a_missing_sport_does_not_match(self):
+        from types import SimpleNamespace
+
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        stored = self._activity()
+        incoming = SimpleNamespace(
+            activity_type=None,
+            start_time=stored.start_time,
+            total_elapsed_time=stored.total_elapsed_time,
+            total_timer_time=stored.total_timer_time,
+            distance=stored.distance,
+        )
+        assert not ingestion_service.recorded_activity_matches(incoming, stored)
+
+    def test_a_missing_distance_does_not_match(self):
+        from types import SimpleNamespace
+
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        stored = self._activity()
+        incoming = SimpleNamespace(
+            activity_type=stored.activity_type,
+            start_time=stored.start_time,
+            total_elapsed_time=stored.total_elapsed_time,
+            total_timer_time=stored.total_timer_time,
+            distance=None,
+        )
+        assert not ingestion_service.recorded_activity_matches(incoming, stored)
+
+    def test_an_invalid_duration_does_not_match(self):
+        from types import SimpleNamespace
+
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        stored = self._activity()
+        incoming = SimpleNamespace(
+            activity_type=stored.activity_type,
+            start_time=stored.start_time,
+            total_elapsed_time=float("nan"),
+            total_timer_time=None,
+            distance=stored.distance,
+        )
+        assert not ingestion_service.recorded_activity_matches(incoming, stored)
 
     def test_a_different_sport_does_not_match(self):
         import modules.activities.activity.ingestion_service as ingestion_service

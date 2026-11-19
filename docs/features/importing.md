@@ -19,7 +19,7 @@ Both start a background import and show its progress on the page (files imported
 Strivara checks every imported activity, whatever the source (upload, bulk import, Garmin Connect or Strava), so importing the same data twice is safe.
 
 - **Same activity again:** an activity you already have is skipped and nothing new is created. It is recognised by its Strava or Garmin Connect activity id, or, for plain files, by the file's content plus the activity's start time. Re-running a bulk import, or uploading the same file twice, does not create duplicates. A multi-activity `.fit` file is handled per activity.
-- **Same activity from another source:** a file or sync that does not share that id is still skipped when it is the same outing: the same sport, a start within 60 seconds, a duration within 30 seconds or 10%, and a distance within 100 metres or 5%. Nothing is stored. A different sport, or a start, duration or distance outside those bands, is stored as its own activity.
+- **Same activity from another source:** a file or sync that does not share that id is skipped only when all of these hold after normalisation: the same sport, a start at most 60 seconds apart, a duration within max(30 seconds, 10% of the longer one), and a distance within max(100 metres, 5% of the longer one). Nothing new is stored, and an activity already in the database is left as it is. A missing sport, duration or distance, a different sport, or a value outside those limits is stored as its own activity.
 
 ## Generic bulk import
 

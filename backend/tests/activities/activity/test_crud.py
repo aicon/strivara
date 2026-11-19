@@ -180,6 +180,28 @@ class TestGetActivityByID:
         assert crud.get_activity_by_id(activity_id=999, db=mock_db) is None
 
 
+class TestImportLock:
+    def test_postgres_takes_a_transaction_lock(self, mock_db):
+        import modules.activities.activity.crud as crud
+
+        mock_db.get_bind.return_value.dialect.name = "postgresql"
+
+        crud.lock_user_activity_import(7, mock_db)
+
+        statement, params = mock_db.execute.call_args.args
+        assert "pg_advisory_xact_lock" in str(statement)
+        assert params == {"namespace": crud._ACTIVITY_IMPORT_LOCK_NAMESPACE, "user_id": 7}
+
+    def test_sqlite_does_not_lock(self, mock_db):
+        import modules.activities.activity.crud as crud
+
+        mock_db.get_bind.return_value.dialect.name = "sqlite"
+
+        crud.lock_user_activity_import(7, mock_db)
+
+        mock_db.execute.assert_not_called()
+
+
 class TestCreateActivity:
     @patch("modules.activities.activity.crud.activity_serializers.to_read_schema")
     @patch("modules.activities.activity.crud.activity_serializers.to_orm")

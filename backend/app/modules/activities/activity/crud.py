@@ -14,6 +14,7 @@ from sqlalchemy import (
     literal,
     or_,
     select,
+    text,
     tuple_,
 )
 from sqlalchemy import (
@@ -969,6 +970,31 @@ def get_activity_by_id(activity_id: int, db: Session) -> activity_schema.Activit
     if not activity:
         return None
     return activity_serializers.to_read_schema(activity)
+
+
+# First key of pg_advisory_xact_lock. Kept off the job-lock namespace so an
+# import cannot collide with a background lock that uses a single bigint key.
+_ACTIVITY_IMPORT_LOCK_NAMESPACE = 24011
+
+
+def lock_user_activity_import(user_id: int, db: Session) -> None:
+    """Hold a transaction lock for one user's activity import on PostgreSQL.
+
+    Released when the caller commits or rolls back. SQLite, used by the tests,
+    has no advisory lock; identical-source races there still hit the unique
+    ``(user_id, dedup_key)`` index.
+
+    Args:
+        user_id: Owner user ID.
+        db: Database session.
+    """
+    bind = db.get_bind()
+    if bind is None or bind.dialect.name != "postgresql":
+        return
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(:namespace, :user_id)"),
+        {"namespace": _ACTIVITY_IMPORT_LOCK_NAMESPACE, "user_id": user_id},
+    )
 
 
 def list_user_activities_starting_near(
