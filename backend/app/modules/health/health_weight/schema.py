@@ -21,9 +21,11 @@ class Source(Enum):
 
     Attributes:
         GARMIN: Garmin fitness tracking platform as a data source.
+        OMROLOG: A cuff reading copied from OmroLog.
     """
 
     GARMIN = "garmin"
+    OMROLOG = "omrolog"
 
 
 class HealthWeightBase(BaseModel):

@@ -213,6 +213,18 @@ class TestSourceEnum:
         # Assert
         assert source.value == "garmin"
 
+    def test_omrolog_weight_can_be_read(self):
+        """A cuff weight copied from OmroLog is a valid weight row."""
+        reading = health_weight_schema.HealthWeightRead(
+            id=1,
+            user_id=1,
+            date=datetime_date(2026, 11, 19),
+            weight=96.4,
+            source="omrolog",
+        )
+
+        assert reading.source == "omrolog"
+
     def test_source_enum_use_in_schema(self):
         """
         Test Source enum can be used in HealthWeightBase schema.
