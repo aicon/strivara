@@ -44,6 +44,7 @@ FROM python:3.13-alpine@sha256:2d9aefe2fef018a7eb2c13064c89c71929800fd2e5dccdbf5
 ARG UID=1000
 ARG GID=1000
 ARG APP_USER=appuser
+ARG API_VERSION=v0.20.2
 
 # Install dependencies (privileged — must run before USER)
 RUN apk add --no-cache \
@@ -68,6 +69,7 @@ RUN mkdir -p /app && chown -R ${APP_USER}:${APP_USER} /app
 
 # Define environment variables
 ENV BEHIND_PROXY=false
+ENV API_VERSION=${API_VERSION}
 
 # --- Frontend ---
 WORKDIR /app/frontend

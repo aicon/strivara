@@ -55,6 +55,7 @@ jobs:
           docker buildx build \
             --platform "${{ matrix.platform }}" \
             --file docker/Dockerfile \
+            --build-arg API_VERSION=dev \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
             --label "org.opencontainers.image.description=Strivara server (AGPL-3.0)" \
             --label "org.opencontainers.image.version=${IMAGE_TAG}" \

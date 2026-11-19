@@ -1,19 +1,29 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQuery } from '@tanstack/vue-query'
 import { BookOpen, Coffee } from '@lucide/vue'
 
 import { useAppConfig, useFeatureFlags } from '@/features/config/composables/useAppConfig'
 import { INTEGRATION_LOGOS } from '@/constants/integrationLogos'
+import { fetchBackendVersion } from '@/features/core/services/updateCheck'
+import { queryKeys } from '@/services/queryKeys'
 
 const { t } = useI18n()
 const { config } = useAppConfig()
 const { isEnabled } = useFeatureFlags()
 
-const startYear = 2023
-const yearRange = computed(() => {
-  const current = new Date().getFullYear()
-  return current === startYear ? `${startYear}` : `${startYear} - ${current}`
+const { data: version } = useQuery({
+  queryKey: queryKeys.core.aboutVersion(),
+  queryFn: ({ signal }) => fetchBackendVersion(signal),
+  staleTime: Infinity,
+})
+
+/** Numeric releases keep the v prefix. Named builds, such as dev, stay as-is. */
+const versionLabel = computed(() => {
+  const value = version.value
+  if (!value) return ''
+  return /^\d/.test(value) ? `v${value}` : value
 })
 </script>
 
@@ -23,9 +33,11 @@ const yearRange = computed(() => {
       <p
         class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted-foreground"
       >
-        <span>© {{ yearRange }} {{ config.branding.appName }}</span>
-        <span aria-hidden="true">•</span>
-        <span>v0.20.2</span>
+        <span>© {{ config.branding.appName }}</span>
+        <template v-if="versionLabel">
+          <span aria-hidden="true">•</span>
+          <span>{{ versionLabel }}</span>
+        </template>
         <span aria-hidden="true">•</span>
         <a
           class="inline-flex items-center hover:text-foreground"

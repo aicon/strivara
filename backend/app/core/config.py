@@ -36,8 +36,8 @@ import core.network as core_network
 
 logger = core_logger.get_logger(__name__)
 
-# Pure constants — neither env-driven nor derived from settings.
-API_VERSION = "v0.20.2"
+# Release identity. Images override this: the dev image sets API_VERSION=dev.
+API_VERSION = os.environ.get("API_VERSION", "v0.20.2")
 LICENSE_NAME = "GNU Affero General Public License v3.0 or later"
 LICENSE_IDENTIFIER = "AGPL-3.0-or-later"
 LICENSE_URL = "https://spdx.org/licenses/AGPL-3.0-or-later.html"
