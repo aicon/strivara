@@ -41,10 +41,11 @@ const updateMutation = useUpdateBloodPressureMutation()
 
 interface FormValues {
   measuredAt: string
-  systolic: string
-  diastolic: string
-  pulse: string
-  weight: string
+  // `<input type="number">` v-model yields a number once the field has a value.
+  systolic: string | number
+  diastolic: string | number
+  pulse: string | number
+  weight: string | number
   arrhythmia: boolean
 }
 
@@ -77,7 +78,7 @@ function defaultValues(): FormValues {
 }
 
 /** Accepts an integer inside an inclusive range. */
-function inRange(min: number, max: number, message: string): Validator<string> {
+function inRange(min: number, max: number, message: string): Validator<string | number> {
   return (value) => {
     const parsed = toNumberOrNull(value)
     if (parsed === null || !Number.isInteger(parsed) || parsed < min || parsed > max) {
@@ -95,7 +96,7 @@ function displayWeight(kg: number | null): string {
   return String(Math.round(value * 10) / 10)
 }
 
-function weightToKg(raw: string): number | null {
+function weightToKg(raw: string | number): number | null {
   const value = toNumberOrNull(raw)
   if (value === null) {
     return null
@@ -143,19 +144,21 @@ const { values, errors, isValid, isSubmitting, handleSubmit, handleBlur, reset }
     validators: {
       measuredAt: required<string>(t('health.bloodPressure.form.measuredAtRequired')),
       systolic: compose(
-        required<string>(t('health.bloodPressure.form.systolicInvalid')),
+        required<string | number>(t('health.bloodPressure.form.systolicInvalid')),
         inRange(90, 200, t('health.bloodPressure.form.systolicInvalid')),
       ),
       diastolic: compose(
-        required<string>(t('health.bloodPressure.form.diastolicInvalid')),
+        required<string | number>(t('health.bloodPressure.form.diastolicInvalid')),
         inRange(50, 130, t('health.bloodPressure.form.diastolicInvalid')),
       ),
       pulse: compose(
-        required<string>(t('health.bloodPressure.form.pulseInvalid')),
+        required<string | number>(t('health.bloodPressure.form.pulseInvalid')),
         inRange(40, 160, t('health.bloodPressure.form.pulseInvalid')),
       ),
       weight: (value) => {
-        if (!value.trim()) {
+        // Optional. A number input's v-model is a number, so this must not
+        // call `trim` — that throw replaces the whole health section.
+        if (typeof value === 'string' && value.trim() === '') {
           return null
         }
         const parsed = toNumberOrNull(value)
