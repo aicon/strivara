@@ -199,5 +199,6 @@ Require JWT authentication with the standard `X-Client-Type` requirement; state-
 | What | Url | Expected Information |
 | ---- | --- | -------------------- |
 | **Activity Upload** | `/activities/create/upload` | .gpx, .tcx, .gz or .fit file. Accepts JWT **or** API key (`X-API-Key` header, or `?api_key=` query param only when `ALLOW_API_KEY_QUERY_PARAM=true`) with `activities:upload` scope. This unified-auth endpoint does not require `X-Client-Type` |
+| **Blood pressure** | `/health/blood-pressure` | Create, update, and delete. Accepts JWT **or** API key with `health:write`. List and chart stay on the signed-in session |
 | **Set Weight** | `/health/weight` | JSON `{'weight': <number>, 'created_at': 'yyyy-MM-dd'}` |
 

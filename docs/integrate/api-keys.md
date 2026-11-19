@@ -21,9 +21,9 @@ The raw key is shown **once** at creation time and is never stored by the server
 
 ## Scopes
 
-API keys are granted one or more API-key scopes at creation time. Currently only `activities:upload` is accepted; JWT-only scopes such as `profile`, `activities:read`, or `users:write` cannot be granted to API keys.
+API keys are granted one or more API-key scopes at creation time. The allow-list is `activities:upload` and `health:write`. JWT-only scopes such as `profile`, `activities:read`, or `users:write` cannot be granted to API keys.
 
-The key-management API rejects any requested scope outside the API-key allow-list. This keeps long-lived API keys limited to the endpoint that currently supports API-key authentication.
+The key-management API rejects any requested scope outside the API-key allow-list. This keeps long-lived API keys limited to the endpoints that accept API-key authentication.
 
 <!-- generated:api-key-scopes -->
 
@@ -62,6 +62,10 @@ If both the `X-API-Key` header and the `?api_key=` query parameter are present, 
 | Method | Endpoint | Required Scope | Description |
 | ------ | -------- | -------------- | ----------- |
 | `POST` | `/activities/create/upload` | `activities:upload` | Upload a .gpx, .tcx, .fit, or .gz activity file |
+| `POST` | `/health/blood-pressure` | `health:write` | Store a blood-pressure reading |
+| `PUT` | `/health/blood-pressure` | `health:write` | Update a blood-pressure reading |
+| `DELETE` | `/health/blood-pressure/external/{external_id}` | `health:write` | Delete a reading by its OmroLog sync id |
+| `DELETE` | `/health/blood-pressure/{reading_id}` | `health:write` | Delete a blood-pressure reading |
 
 The upload endpoint also accepts JWT authentication through the same unified-auth dependency. JWT upload requests still require `Authorization: Bearer <access token>` and the `activities:upload` scope, but this endpoint does not require `X-Client-Type`.
 
@@ -96,7 +100,7 @@ Content-Type: application/json
 | Field | Required | Description |
 | ----- | -------- | ----------- |
 | `name` | Yes | Human-readable label (max 100 characters) |
-| `scopes` | Yes | Array of API-key scopes to grant. Currently only `activities:upload` is accepted |
+| `scopes` | Yes | Array of API-key scopes to grant: `activities:upload`, `health:write` |
 | `expires_at` | No | ISO 8601 expiry datetime. Omit or `null` for no expiry |
 | `current_password` | Conditionally | Required for accounts with a local password. Omit for SSO-only accounts |
 | `mfa_code` | Conditionally | Required when MFA is enabled on the account |

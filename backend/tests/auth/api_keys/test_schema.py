@@ -23,6 +23,14 @@ class TestUsersApiKeyCreate:
         assert data.scopes == ["activities:upload"]
         assert data.expires_at is None
 
+    def test_create_health_write_scope(self):
+        """An OmroLog key may be granted health:write on its own."""
+        data = users_api_keys_schema.UsersApiKeyCreate(
+            name="OmroLog",
+            scopes=["health:write"],
+        )
+        assert data.scopes == ["health:write"]
+
     def test_create_with_expiry(self):
         """Test valid key creation with an expiration date."""
         expires = datetime.now(UTC) + timedelta(days=30)
@@ -84,7 +92,7 @@ class TestUsersApiKeyCreate:
         assert "Unsupported API key scopes" in str(exc_info.value)
 
     def test_create_multiple_scopes_with_unsupported_fails(self):
-        """Test that only activities:upload is accepted for API keys."""
+        """Test that a JWT-only scope is still rejected beside an allowed one."""
         with pytest.raises(ValidationError) as exc_info:
             users_api_keys_schema.UsersApiKeyCreate(
                 name="Multi-scope Key",

@@ -59,19 +59,19 @@ def read_health_blood_pressure_series(
 @router.post("", response_model=bp_schema.HealthBloodPressureRead, status_code=status.HTTP_201_CREATED)
 def create_health_blood_pressure(
     payload: bp_schema.HealthBloodPressureCreate,
-    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["health:write"])],
-    token_user_id: Annotated[int, Depends(auth_dependencies.get_sub_from_access_token)],
+    token_user_id: Annotated[int, Depends(auth_dependencies.get_user_id_from_auth)],
+    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_auth_scopes, scopes=["health:write"])],
     db: Annotated[Session, Depends(core_database.get_db)],
 ) -> bp_schema.HealthBloodPressureRead:
-    """Store a reading. The same OmroLog sync id updates the existing row."""
+    """Store a reading. A session or an API key with health:write may call this."""
     return bp_crud.create_health_blood_pressure(token_user_id, payload, db)
 
 
 @router.put("", response_model=bp_schema.HealthBloodPressureRead)
 def edit_health_blood_pressure(
     payload: bp_schema.HealthBloodPressureUpdate,
-    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["health:write"])],
-    token_user_id: Annotated[int, Depends(auth_dependencies.get_sub_from_access_token)],
+    token_user_id: Annotated[int, Depends(auth_dependencies.get_user_id_from_auth)],
+    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_auth_scopes, scopes=["health:write"])],
     db: Annotated[Session, Depends(core_database.get_db)],
 ) -> bp_schema.HealthBloodPressureRead:
     """Update a reading that belongs to the signed-in user."""
@@ -81,8 +81,8 @@ def edit_health_blood_pressure(
 @router.delete("/external/{external_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_health_blood_pressure_by_external_id(
     external_id: str,
-    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["health:write"])],
-    token_user_id: Annotated[int, Depends(auth_dependencies.get_sub_from_access_token)],
+    token_user_id: Annotated[int, Depends(auth_dependencies.get_user_id_from_auth)],
+    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_auth_scopes, scopes=["health:write"])],
     db: Annotated[Session, Depends(core_database.get_db)],
 ) -> None:
     """Delete the OmroLog reading with this sync id. A missing row is already gone."""
@@ -92,8 +92,8 @@ def delete_health_blood_pressure_by_external_id(
 @router.delete("/{reading_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_health_blood_pressure(
     reading_id: int,
-    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["health:write"])],
-    token_user_id: Annotated[int, Depends(auth_dependencies.get_sub_from_access_token)],
+    token_user_id: Annotated[int, Depends(auth_dependencies.get_user_id_from_auth)],
+    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_auth_scopes, scopes=["health:write"])],
     db: Annotated[Session, Depends(core_database.get_db)],
 ) -> None:
     """Delete a reading that belongs to the signed-in user."""

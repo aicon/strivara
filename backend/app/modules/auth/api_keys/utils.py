@@ -5,7 +5,7 @@ import secrets
 
 import modules.auth.token_hashing as token_hashing
 
-SUPPORTED_API_KEY_SCOPES = frozenset({"activities:upload"})
+SUPPORTED_API_KEY_SCOPES = frozenset({"activities:upload", "health:write"})
 
 
 def generate_api_key() -> str:
@@ -47,7 +47,7 @@ def validate_api_key_scopes(
     """
     Validate requested scopes against supported API-key scopes.
 
-    API keys currently support only activity uploads. Keeping this
+    API keys may upload activities and write health readings. Keeping this
     allow-list separate from the full JWT scope set prevents API keys
     from silently gaining access when new unified-auth endpoints are
     added later.
@@ -57,7 +57,7 @@ def validate_api_key_scopes(
             to assign to the new API key.
         _user_access_type: The owner's access type. Accepted for
             router compatibility but not used while API-key scopes
-            are restricted to activity uploads.
+            stay on this allow-list.
 
     Raises:
         ValueError: If any requested scope is not supported.

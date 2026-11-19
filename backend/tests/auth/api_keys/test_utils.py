@@ -64,8 +64,9 @@ class TestValidateApiKeyScopes:
     """Test suite for validate_api_key_scopes."""
 
     def test_valid_scope_passes(self):
-        """activities:upload is the only allowed scope and must not raise."""
+        """The API-key allow-list accepts activity upload and health write."""
         api_keys_utils.validate_api_key_scopes(["activities:upload"], "standard")
+        api_keys_utils.validate_api_key_scopes(["health:write"], "standard")
 
     def test_unsupported_scope_raises(self):
         """An unsupported scope raises ValueError."""
