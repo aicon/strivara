@@ -483,7 +483,8 @@
       "swim": "Úszás",
       "walk": "Gyaloglás",
       "strength": "Erőnlét",
-      "cardio": "Kardió"
+      "cardio": "Kardió",
+      "foot": "Futás és gyaloglás"
     },
     "metric": {
       "calories": "Kalória",

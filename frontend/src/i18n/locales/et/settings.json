@@ -483,7 +483,8 @@
       "swim": "Ujumine",
       "walk": "Kõndimine",
       "strength": "Jõutreening",
-      "cardio": "Kardio"
+      "cardio": "Kardio",
+      "foot": "Jooks ja kõnd"
     },
     "metric": {
       "calories": "Kalorid",

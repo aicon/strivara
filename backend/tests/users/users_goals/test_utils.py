@@ -223,13 +223,13 @@ class TestCalculateGoalProgressByActivityType:
     @patch("modules.users.users_goals.utils.activity_integration.list_user_activities_in_timeframe_by_types")
     @patch("modules.users.users_goals.utils.get_start_end_date_by_interval")
     def test_calculate_progress_steps_goal(self, mock_get_dates, mock_get_activities):
-        """Test calculation for a foot-activity steps goal."""
+        """Test steps progress sums total_cycles across foot sports."""
         mock_db = MagicMock(spec=Session)
         mock_goal = MagicMock(spec=user_goals_models.UsersGoal)
         mock_goal.id = 1
         mock_goal.user_id = 1
         mock_goal.interval = "daily"
-        mock_goal.activity_type = user_goals_schema.ActivityType.WALK
+        mock_goal.activity_type = user_goals_schema.ActivityType.FOOT
         mock_goal.goal_type = user_goals_schema.GoalType.STEPS
         mock_goal.goal_calories = None
         mock_goal.goal_activities_number = None
@@ -252,6 +252,9 @@ class TestCalculateGoalProgressByActivityType:
 
         assert result.total_steps == 4000
         assert result.percentage_completed == 50
+        mock_get_activities.assert_called_once()
+        called_types = mock_get_activities.call_args.args[1]
+        assert called_types == user_goals_utils._FOOT_ACTIVITY_TYPES
 
     @patch("modules.users.users_goals.utils.activity_integration.list_user_activities_in_timeframe_by_types")
     @patch("modules.users.users_goals.utils.get_start_end_date_by_interval")

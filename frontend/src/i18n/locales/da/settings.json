@@ -483,7 +483,8 @@
       "swim": "Svømning",
       "walk": "Gåtur",
       "strength": "Styrke",
-      "cardio": "Kondition"
+      "cardio": "Kondition",
+      "foot": "Løb og gang"
     },
     "metric": {
       "calories": "Kalorier",

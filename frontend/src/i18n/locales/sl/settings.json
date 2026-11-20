@@ -483,7 +483,8 @@
       "swim": "Plavanje",
       "walk": "Hoja",
       "strength": "Moč",
-      "cardio": "Kardio"
+      "cardio": "Kardio",
+      "foot": "Tek in hoja"
     },
     "metric": {
       "calories": "Kalorije",

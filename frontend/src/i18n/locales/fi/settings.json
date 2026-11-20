@@ -483,7 +483,8 @@
       "swim": "Uinti",
       "walk": "Kävely",
       "strength": "Voima",
-      "cardio": "Kunto"
+      "cardio": "Kunto",
+      "foot": "Juoksu ja kävely"
     },
     "metric": {
       "calories": "Kalorit",

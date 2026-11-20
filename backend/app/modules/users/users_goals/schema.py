@@ -41,6 +41,7 @@ class ActivityType(StrEnum):
         WALK: Walking or hiking activities.
         STRENGTH: Strength or resistance training.
         CARDIO: Cardiovascular training.
+        FOOT: Run, walk, hike and snowshoe (steps goals).
     """
 
     RUN = "run"
@@ -49,6 +50,7 @@ class ActivityType(StrEnum):
     WALK = "walk"
     STRENGTH = "strength"
     CARDIO = "cardio"
+    FOOT = "foot"
 
 
 class GoalType(StrEnum):
@@ -82,8 +84,15 @@ TYPE_TO_FIELD = {
     GoalType.STEPS.value: "goal_steps",
 }
 
-# Activity types whose activities store foot strikes in ``total_cycles``.
-_STEPS_ACTIVITY_TYPES = frozenset({ActivityType.RUN.value, ActivityType.WALK.value})
+# Steps goals span all foot sports; run/walk remain accepted for goals created
+# before the combined ``foot`` activity type.
+_STEPS_ACTIVITY_TYPES = frozenset(
+    {
+        ActivityType.FOOT.value,
+        ActivityType.RUN.value,
+        ActivityType.WALK.value,
+    }
+)
 
 
 class UsersGoalBase(BaseModel):
@@ -164,7 +173,7 @@ class UsersGoalBase(BaseModel):
             if activity not in _STEPS_ACTIVITY_TYPES:
                 raise PydanticCustomError(
                     "steps_activity_type",
-                    "goal_type=steps requires activity_type run or walk",
+                    "goal_type=steps requires activity_type foot (run/walk legacy accepted)",
                     {"activity_type": activity},
                 )
         return self

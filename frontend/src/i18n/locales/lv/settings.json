@@ -483,7 +483,8 @@
       "swim": "Peldēšana",
       "walk": "Pastaiga",
       "strength": "Spēks",
-      "cardio": "Kardio"
+      "cardio": "Kardio",
+      "foot": "Skriešana un iešana"
     },
     "metric": {
       "calories": "Kalorijas",

@@ -30,11 +30,19 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-/** The activity icon for the goal's activity type. */
-const activityIcon = computed(() => ACTIVITY_TYPE_ICONS[props.goal.activityType])
+/** The activity icon for the goal's activity type (steps use the foot icon). */
+const activityIcon = computed(() =>
+  props.goal.goalType === 'steps'
+    ? ACTIVITY_TYPE_ICONS.foot
+    : ACTIVITY_TYPE_ICONS[props.goal.activityType],
+)
 
-/** The translated activity-type name shown as the row title. */
-const activityLabel = computed(() => t(ACTIVITY_TYPE_LABEL_KEYS[props.goal.activityType]))
+/** Row title: steps goals are not tied to a single sport. */
+const activityLabel = computed(() =>
+  props.goal.goalType === 'steps'
+    ? t(GOAL_METRIC_LABEL_KEYS.steps)
+    : t(ACTIVITY_TYPE_LABEL_KEYS[props.goal.activityType]),
+)
 
 /** The unit suffix for a distance target. */
 const distanceUnit = computed(() =>
@@ -67,10 +75,13 @@ const targetText = computed<string>(() => {
 })
 
 /** The interval · metric · target summary shown beneath the activity name. */
-const summary = computed(
-  () =>
-    `${t(INTERVAL_LABEL_KEYS[props.goal.interval])} · ${t(GOAL_METRIC_LABEL_KEYS[props.goal.goalType])} · ${targetText.value}`,
-)
+const summary = computed(() => {
+  const interval = t(INTERVAL_LABEL_KEYS[props.goal.interval])
+  if (props.goal.goalType === 'steps') {
+    return `${interval} · ${targetText.value}`
+  }
+  return `${interval} · ${t(GOAL_METRIC_LABEL_KEYS[props.goal.goalType])} · ${targetText.value}`
+})
 </script>
 
 <template>

@@ -19,6 +19,14 @@ logger = core_logger.get_logger(__name__)
 # activities module; a goal states which sports it spans, so a new running or
 # cycling type starts counting towards goals the day it is added rather than
 # whenever someone remembers this list exists.
+# Foot sports that store step counts in ``total_cycles`` (run/walk/hike/snowshoe).
+_FOOT_ACTIVITY_TYPES: list[int] = [
+    *ACTIVITY_TYPES_BY_SPORT["run"],
+    *ACTIVITY_TYPES_BY_SPORT["walk"],
+    *ACTIVITY_TYPES_BY_SPORT["hike"],
+    *ACTIVITY_TYPES_BY_SPORT["snowshoeing"],
+]
+
 _ACTIVITY_TYPE_MAP: dict[str, list[int]] = {
     user_goals_schema.ActivityType.RUN.value: [*ACTIVITY_TYPES_BY_SPORT["run"]],
     user_goals_schema.ActivityType.BIKE.value: [*ACTIVITY_TYPES_BY_SPORT["bike"]],
@@ -33,6 +41,8 @@ _ACTIVITY_TYPE_MAP: dict[str, list[int]] = {
     # Crossfit, cardio training, HIIT and jump rope have no sport grouping of
     # their own: they are goal-only, so the ids are stated here.
     user_goals_schema.ActivityType.CARDIO.value: [20, 41, 46, 47],
+    # Combined foot sports for steps goals (and legacy run/walk steps goals).
+    user_goals_schema.ActivityType.FOOT.value: [*_FOOT_ACTIVITY_TYPES],
 }
 
 _DEFAULT_ACTIVITY_TYPES: list[int] = [10, 19]
@@ -130,8 +140,12 @@ def calculate_goal_progress_by_activity_type(
             first_day_of_week,
         )
 
-        # Get activity types based on goal.activity_type
-        activity_types = _ACTIVITY_TYPE_MAP.get(goal.activity_type, _DEFAULT_ACTIVITY_TYPES)
+        # Steps goals always count every foot sport, even if a legacy goal still
+        # stores activity_type run or walk.
+        if goal.goal_type == user_goals_schema.GoalType.STEPS:
+            activity_types = _FOOT_ACTIVITY_TYPES
+        else:
+            activity_types = _ACTIVITY_TYPE_MAP.get(goal.activity_type, _DEFAULT_ACTIVITY_TYPES)
 
         # Fetch all activities in a single query (exclude hidden to avoid
         # counting duplicate imports from multiple sources)

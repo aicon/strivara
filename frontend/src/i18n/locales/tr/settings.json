@@ -483,7 +483,8 @@
       "swim": "Yüzme",
       "walk": "Yürüyüş",
       "strength": "Kuvvet",
-      "cardio": "Kardiyo"
+      "cardio": "Kardiyo",
+      "foot": "Koşu ve yürüyüş"
     },
     "metric": {
       "calories": "Kalori",

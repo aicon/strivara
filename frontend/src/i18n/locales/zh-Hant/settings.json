@@ -483,7 +483,8 @@
       "swim": "游泳",
       "walk": "健走",
       "strength": "重訓",
-      "cardio": "有氧"
+      "cardio": "有氧",
+      "foot": "跑步與步行"
     },
     "metric": {
       "calories": "卡路里",

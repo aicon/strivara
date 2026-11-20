@@ -24,7 +24,7 @@ import {
   GOAL_METRICS,
   GOAL_METRIC_LABEL_KEYS,
   INTERVAL_LABEL_KEYS,
-  STEPS_GOAL_ACTIVITY_TYPES,
+  STEPS_GOAL_ACTIVITY_TYPE,
   distanceValueToMeters,
   elevationValueToMeters,
   hoursMinutesToSeconds,
@@ -131,7 +131,8 @@ function buildInput(values: GoalFormValues): GoalInput {
   const base = targetBaseUnits(values)
   return {
     interval: values.interval,
-    activityType: values.activityType,
+    activityType:
+      values.goalType === 'steps' ? STEPS_GOAL_ACTIVITY_TYPE : values.activityType,
     goalType: values.goalType,
     calories: values.goalType === 'calories' ? base : null,
     activitiesNumber: values.goalType === 'activities' ? base : null,
@@ -198,11 +199,6 @@ const stepsLabel = computed(
   () => `${t('settings.goals.metric.steps')} (${t('settings.goals.unit.steps')})`,
 )
 
-/** Activity types offered for the current metric (steps is foot sports only). */
-const activityTypeOptions = computed(() =>
-  values.goalType === 'steps' ? STEPS_GOAL_ACTIVITY_TYPES : GOAL_ACTIVITY_TYPES,
-)
-
 /** Seeds the form from the goal being edited, or pristine defaults. */
 function populate(): void {
   reset()
@@ -211,7 +207,8 @@ function populate(): void {
     return
   }
   values.interval = goal.interval
-  values.activityType = goal.activityType
+  values.activityType =
+    goal.goalType === 'steps' ? STEPS_GOAL_ACTIVITY_TYPE : goal.activityType
   values.goalType = goal.goalType
   values.calories = goal.calories !== null ? String(goal.calories) : ''
   values.activitiesNumber = goal.activitiesNumber !== null ? String(goal.activitiesNumber) : ''
@@ -238,15 +235,14 @@ watch(open, (isOpen) => {
   }
 })
 
-// Steps goals only accept foot sports; snap the activity when the metric changes.
+// Steps goals use the combined foot activity type; no sport picker.
 watch(
   () => values.goalType,
   (goalType) => {
-    if (
-      goalType === 'steps' &&
-      !STEPS_GOAL_ACTIVITY_TYPES.includes(values.activityType as (typeof STEPS_GOAL_ACTIVITY_TYPES)[number])
-    ) {
-      values.activityType = 'walk'
+    if (goalType === 'steps') {
+      values.activityType = STEPS_GOAL_ACTIVITY_TYPE
+    } else if (values.activityType === STEPS_GOAL_ACTIVITY_TYPE) {
+      values.activityType = 'run'
     }
   },
 )
@@ -265,7 +261,11 @@ watch(
     @submit="handleSubmit"
   >
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-2">
-      <FormField :label="t('settings.goals.form.interval')" required>
+      <FormField
+        :class="values.goalType === 'steps' ? 'sm:col-span-2' : undefined"
+        :label="t('settings.goals.form.interval')"
+        required
+      >
         <template #default="{ fieldId }">
           <Select :id="fieldId" v-model="values.interval" :disabled="isSubmitting">
             <option v-for="value in GOAL_INTERVALS" :key="value" :value="value">
@@ -275,10 +275,14 @@ watch(
         </template>
       </FormField>
 
-      <FormField :label="t('settings.goals.form.activityType')" required>
+      <FormField
+        v-if="values.goalType !== 'steps'"
+        :label="t('settings.goals.form.activityType')"
+        required
+      >
         <template #default="{ fieldId }">
           <Select :id="fieldId" v-model="values.activityType" :disabled="isSubmitting">
-            <option v-for="value in activityTypeOptions" :key="value" :value="value">
+            <option v-for="value in GOAL_ACTIVITY_TYPES" :key="value" :value="value">
               {{ t(ACTIVITY_TYPE_LABEL_KEYS[value]) }}
             </option>
           </Select>

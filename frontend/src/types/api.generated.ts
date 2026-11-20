@@ -5726,7 +5726,7 @@ export interface components {
          *         CARDIO: Cardiovascular training.
          * @enum {string}
          */
-        ActivityType: "run" | "bike" | "swim" | "walk" | "strength" | "cardio";
+        ActivityType: "run" | "bike" | "swim" | "walk" | "strength" | "cardio" | "foot";
         /**
          * ActivityVisibility
          * @description Activity visibility levels.

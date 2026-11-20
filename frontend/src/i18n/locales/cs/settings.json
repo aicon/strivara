@@ -483,7 +483,8 @@
       "swim": "Plavání",
       "walk": "Chůze",
       "strength": "Síla",
-      "cardio": "Kardio"
+      "cardio": "Kardio",
+      "foot": "Běh a chůze"
     },
     "metric": {
       "calories": "Kalorie",

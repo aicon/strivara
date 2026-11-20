@@ -483,7 +483,8 @@
       "swim": "Swim",
       "walk": "Walk",
       "strength": "Strength",
-      "cardio": "Cardio"
+      "cardio": "Cardio",
+      "foot": "Run & walk"
     },
     "metric": {
       "calories": "Calories",

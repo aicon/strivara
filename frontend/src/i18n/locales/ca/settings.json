@@ -483,7 +483,8 @@
       "swim": "Natació",
       "walk": "Caminada",
       "strength": "Força",
-      "cardio": "Cardio"
+      "cardio": "Cardio",
+      "foot": "Corsa i caminada"
     },
     "metric": {
       "calories": "Calories",

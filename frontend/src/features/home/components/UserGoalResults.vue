@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Target, type LucideIcon } from '@lucide/vue'
+import { Footprints, Target, type LucideIcon } from '@lucide/vue'
 
 import type { GoalActivityType, GoalMetric, GoalProgress } from '@/features/goals/types'
 import type { Units } from '@/features/activities/utils/format'
@@ -35,6 +35,7 @@ const GOAL_ACTIVITY_TYPE: Record<GoalActivityType, number> = {
   walk: 11,
   strength: 19,
   cardio: 41,
+  foot: 1,
 }
 
 /** A goal prepared for display: localized labels, formatted values, and an icon. */
@@ -84,10 +85,13 @@ function unitFor(goalType: GoalMetric, activityType: number): string {
 const rows = computed<GoalRow[]>(() =>
   props.goals.map((goal) => {
     const activityType = GOAL_ACTIVITY_TYPE[goal.activityType]
+    const isSteps = goal.goalType === 'steps'
     return {
       goalId: goal.goalId,
-      icon: activityTypeIcon(activityType),
-      label: `${t(`settings.goals.activityType.${goal.activityType}`)} · ${t(`settings.goals.interval.${goal.interval}`)}`,
+      icon: isSteps ? Footprints : activityTypeIcon(activityType),
+      label: isSteps
+        ? `${t('settings.goals.metric.steps')} · ${t(`settings.goals.interval.${goal.interval}`)}`
+        : `${t(`settings.goals.activityType.${goal.activityType}`)} · ${t(`settings.goals.interval.${goal.interval}`)}`,
       metricLabel: t(`settings.goals.metric.${goal.goalType}`),
       total: formatByMetric(goal.total, goal.goalType, activityType),
       target: goal.target === null ? '—' : formatByMetric(goal.target, goal.goalType, activityType),

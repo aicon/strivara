@@ -483,7 +483,8 @@
       "swim": "Înot",
       "walk": "Mers",
       "strength": "Forță",
-      "cardio": "Cardio"
+      "cardio": "Cardio",
+      "foot": "Alergare și mers"
     },
     "metric": {
       "calories": "Calorii",

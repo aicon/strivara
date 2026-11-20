@@ -150,7 +150,20 @@ class TestUserGoalBaseSchema:
         assert goal.goal_activities_number == 3
 
     def test_base_schema_with_steps_goal(self):
-        """Test UsersGoalBase with a foot-activity steps goal."""
+        """Test UsersGoalBase with a combined foot steps goal."""
+        goal = user_goals_schema.UsersGoalBase(
+            interval=user_goals_schema.Interval.DAILY,
+            activity_type=user_goals_schema.ActivityType.FOOT,
+            goal_type=user_goals_schema.GoalType.STEPS,
+            goal_steps=8000,
+        )
+
+        assert goal.goal_type == "steps"
+        assert goal.goal_steps == 8000
+        assert goal.activity_type == "foot"
+
+    def test_base_schema_steps_accepts_legacy_walk(self):
+        """Test steps goals still accept legacy walk activity_type."""
         goal = user_goals_schema.UsersGoalBase(
             interval=user_goals_schema.Interval.DAILY,
             activity_type=user_goals_schema.ActivityType.WALK,
@@ -158,11 +171,10 @@ class TestUserGoalBaseSchema:
             goal_steps=8000,
         )
 
-        assert goal.goal_type == "steps"
-        assert goal.goal_steps == 8000
+        assert goal.activity_type == "walk"
 
     def test_base_schema_steps_rejects_non_foot_activity(self):
-        """Test steps goals require run or walk."""
+        """Test steps goals reject non-foot activity types."""
         with pytest.raises(ValidationError) as exc_info:
             user_goals_schema.UsersGoalBase(
                 interval=user_goals_schema.Interval.DAILY,

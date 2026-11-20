@@ -483,7 +483,8 @@
       "swim": "Plaukimas",
       "walk": "Ėjimas",
       "strength": "Jėga",
-      "cardio": "Kardio"
+      "cardio": "Kardio",
+      "foot": "Bėgimas ir ėjimas"
     },
     "metric": {
       "calories": "Kalorijos",
