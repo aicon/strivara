@@ -1,6 +1,6 @@
 # Strava API reference
 
-Strava linking, sync and bulk export import. See [Integrations](../features/integrations.md) and [Importing data](../features/importing.md).
+Strava linking, sync and bulk export import. Operator notes: [aicon.github.io/strivara-docs/imports](https://aicon.github.io/strivara-docs/imports/).
 
 ## Routes
 

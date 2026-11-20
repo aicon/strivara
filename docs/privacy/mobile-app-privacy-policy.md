@@ -105,6 +105,6 @@ We may update this Privacy Policy to reflect changes to the App or applicable la
 
 For questions about Strivara and this Privacy Policy, contact:
 
-- **Email:** [joao@strivara.com](mailto:joao@strivara.com)
+- **Email:** [aicon@776515.xyz](mailto:aicon@776515.xyz)
 
 For questions about data held by a self-hosted Strivara server, contact that server's operator directly.

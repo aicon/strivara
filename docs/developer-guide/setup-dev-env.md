@@ -74,7 +74,9 @@ services:
 
 > While this example uses specific versions for simplicity, always pin Docker images to exact tags and digests (`tag@sha256:...`) in production to guarantee immutable, verifiable builds. The project's compose files use this pattern.
 
-> Need values for `SECRET_KEY` and `FERNET_KEY`? Generate and copy them from the [Tools](../tools.md#secret-generators) page.
+> Need values for `SECRET_KEY` and `FERNET_KEY`? Generate them in the browser below, or run `openssl rand -hex 32` and `openssl rand -base64 32`.
+
+--8<-- "_snippets/secret-generators.html"
 
 - In the same folder, create a `.env` file that sets the data storage location:
 

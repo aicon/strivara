@@ -1,6 +1,13 @@
 # Writing the documentation
 
-The documentation is a [MkDocs](https://www.mkdocs.org/) site with the Material theme, built from `docs/` and configured in `mkdocs.yml`.
+There are two documentation surfaces:
+
+| Surface | Audience | Where |
+| ------- | -------- | ----- |
+| Public handbook | Operators and end users | Separate repo, published at [aicon.github.io/strivara-docs](https://aicon.github.io/strivara-docs/) |
+| In-repo MkDocs site | Contributors and API integrators | `docs/` in this repository, configured by `mkdocs.yml` |
+
+This page is about the in-repo site.
 
 ## Preview and build
 
@@ -10,23 +17,25 @@ Run MkDocs through the backend project so the right plugins are installed:
 DISABLE_MKDOCS_2_WARNING=true uv run --project backend --group docs mkdocs serve
 ```
 
-Use `mkdocs build --strict` instead of `serve` to find broken links. The `DISABLE_MKDOCS_2_WARNING` variable only silences a banner printed by one of the plugins. The site is built and published by the `docs` GitHub workflow.
+Use `mkdocs build --strict` instead of `serve` to find broken links. The `DISABLE_MKDOCS_2_WARNING` variable only silences a banner printed by one of the plugins.
 
 ## Layout
 
 | Folder | Audience | Content |
 | ------ | -------- | ------- |
-| `getting-started/` | People hosting Strivara | Install, reverse proxy, updates, scaling, troubleshooting |
-| `features/` | Users and administrators | What Strivara does and how to use it |
+| `getting-started/` | Operators (advanced) | Scaling and background jobs |
 | `integrate/` | People building on the API | Authentication, errors, supported types |
 | `developer-guide/` | Contributors | Module structure, ingestion, events, UX guidelines |
 | `reference/` | Contributors | Generated Python API reference |
+| `privacy/` | Legal | Mobile app privacy policy |
+
+Install, reverse proxy, and everyday operator topics belong in the public handbook, not here.
 
 Every page must be listed under `nav:` in `mkdocs.yml`. Name files with hyphens (`export-import.md`).
 
 ## Moving or renaming a page
 
-Published URLs are linked from outside the docs: `README.md`, `.env.example`, `docker/start.sh`, blog posts and other sites. When you move or rename a page:
+Published URLs are linked from outside the docs: `README.md`, `.env.example`, `docker/start.sh`, and other sites. When you move or rename a page:
 
 1. Add the old path to `redirect_maps` under the `redirects` plugin in `mkdocs.yml`.
 2. Search the repository for the old path and update the links, including `AGENTS.md`, which links to some developer-guide files.
@@ -75,4 +84,4 @@ The text comes from the docstrings, which use the Google style (`Args`, `Returns
 
 ## Reusing fragments
 
-Shared HTML such as the newsletter form and the secret generators lives in `docs/_snippets/` and is included with `--8<-- "_snippets/name.html"`.
+Shared HTML such as the secret generators lives in `docs/_snippets/` and is included with `--8<-- "_snippets/name.html"`.

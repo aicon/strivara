@@ -2,7 +2,7 @@
 name = "strivara"
 version = "0.20.2"
 description = "Strivara API for the Strivara app"
-authors = [{name = "João Vitória Silva", email = "joao@strivara.com"}]
+authors = [{name = "aicon", email = "aicon@776515.xyz"}]
 # readme intentionally omitted — internal app, not published to PyPI
 requires-python = ">=3.13,<4.0"
 dependencies = [
@@ -96,7 +96,7 @@ docs = [
 [tool.uv]
 required-version = "0.12.24"
 exclude-newer = "30 days"
-# jasil is first-party (strivara-project) and published through PyPI Trusted
+# jasil is first-party and published through PyPI Trusted
 # Publishing with PEP 740 attestations, so it is exempt from the quarantine the
 # cutoff applies to third-party releases. Every other dependency keeps it.
 exclude-newer-package = { jasil = false }

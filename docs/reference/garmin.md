@@ -1,6 +1,6 @@
 # Garmin Connect API reference
 
-Garmin Connect linking and sync. See [Integrations](../features/integrations.md) for how it behaves for users.
+Garmin Connect linking and sync. Operator notes: [aicon.github.io/strivara-docs/imports](https://aicon.github.io/strivara-docs/imports/).
 
 ## Routes
 

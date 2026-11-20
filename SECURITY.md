@@ -14,7 +14,7 @@ Please **do not** open a public issue.
 Report privately through GitHub: go to the **Security** tab and click **Report a vulnerability**
 (https://github.com/aicon/strivara/security/advisories/new).
 
-If you can't use GitHub, send an email to joao@strivara.com instead.
+If you can't use GitHub, send an email to aicon@776515.xyz instead.
 
 Please include:
 - Steps to reproduce the vulnerability;

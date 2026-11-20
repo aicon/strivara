@@ -26,7 +26,7 @@ Skills are plain Markdown; read the relevant `SKILL.md` and the reference files 
 ```text
 backend/        FastAPI app (app/), tests (tests/), pyproject.toml, .importlinter
 frontend/       Vue app (src/), package.json
-docs/           Documentation site (mkdocs)
+docs/           In-repo developer MkDocs (public handbook: strivara-docs)
 docker/         Dockerfile and start.sh
 .agents/skills/ Agent skills (symlinked into .claude/skills)
 ```

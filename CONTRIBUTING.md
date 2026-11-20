@@ -49,12 +49,12 @@ PRs that are too large to review efficiently will be asked to be split before th
 ### Login Photos
 
 - Suggest photos with the [Login photo suggestion](https://github.com/aicon/strivara/issues/new?template=login_photo_suggestion.md) issue template
-- Photos must be your own and licensed under CC0 (preferred) or CC BY 4.0, see the [docs](https://docs.strivara.local/developer-guide/login-photos/)
+- Photos must be your own and licensed under CC0 (preferred) or CC BY 4.0, see [docs/developer-guide/login-photos.md](docs/developer-guide/login-photos.md)
 
 ### Translations
 
-- Strivara uses [Codeberg Translate](https://translate.codeberg.org/projects/strivara/) for i18n
-- Please contribute translations there rather than via PRs to the repo
+- Contribute locale updates via PRs to `frontend/src/i18n/locales`
+- Keep the same key structure as the English source files
 
 ### New Features
 

@@ -50,8 +50,8 @@ from typing import Any
 
 WEBLATE_URL = "https://translate.codeberg.org"
 PROJECT_SLUG = "strivara"
-REPO = "https://codeberg.org/strivara-project/strivara.git"
-BRANCH = "master"  # v2 frontend (frontend/src/i18n/locales) lives on master now
+REPO = "https://github.com/aicon/strivara.git"
+BRANCH = "dev"  # frontend locales live on the active development branch
 PUSH_BRANCH = "l10n/weblate"  # branch Weblate commits translations to
 LICENSE = "AGPL-3.0-only"
 LICENSE_URL = "https://spdx.org/licenses/AGPL-3.0-only.html"

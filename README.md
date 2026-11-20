@@ -17,7 +17,7 @@
 **Documentation:** [aicon.github.io/strivara-docs](https://aicon.github.io/strivara-docs/)
 
 ---
-**Strivara** is a self-hosted, multi-user workout and health tracking platform built on the foundation of [Endurain](https://github.com/joaovitoriasilva/endurain). It gives you full ownership of your training logs, GPS tracks, and physiological data while adding a blood pressure log, an activity calendar, weather enrichment, route playback, SRTM elevation correction, and activity-to-daily-steps aggregation.
+**Strivara** is a self-hosted, multi-user workout and health tracking platform built on the foundation of [Endurain](https://github.com/endurain-project/endurain). It gives you full ownership of your training logs, GPS tracks, and physiological data while adding a blood pressure log, an activity calendar, weather enrichment, route playback, SRTM elevation correction, and activity-to-daily-steps aggregation.
 
 > **Ecosystem note:** This repository contains **Strivara Server** (backend API, web UI, import pipelines, and database). Native mobile recording is handled by the separate **Strivara Mobile** client, which can authenticate against and upload activities to your Strivara Server instance.
 

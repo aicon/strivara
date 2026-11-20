@@ -11,7 +11,7 @@ Why the members are what they are
 (``urn:strivara:error:not-found``) rather than a documentation URL. That is a
 deliberate trade: RFC 9457 §3.1.1 permits a non-dereferenceable URI, and a URN
 does not promise a page that does not exist yet. It is also a one-way door —
-clients will match on this string, so switching to ``https://docs.strivara.local/…``
+clients will match on this string, so switching to ``https://aicon.github.io/strivara-docs/…``
 later would break them. Stability beats dereferenceability here.
 
 ``detail`` is kept, and kept first-class, because the existing clients already

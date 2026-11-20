@@ -23,7 +23,7 @@ Briefly describe your issue or feedback.
 
 ## Screenshots, logs or files
 
-If applicable, add screenshots, logs (Docker logs and logs available on app.log file) or files to help explain your problem. If you do not wish to upload sensitive information to the issue you can send that info to [joao@strivara.com](joao@strivara.com).
+If applicable, add screenshots, logs (Docker logs and logs available on app.log file) or files to help explain your problem. If you do not wish to upload sensitive information to the issue you can send that info to [aicon@776515.xyz](aicon@776515.xyz).
 
 ## Additional Context
 

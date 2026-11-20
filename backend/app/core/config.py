@@ -1198,8 +1198,7 @@ def check_deprecated_env_vars() -> None:
     message = (
         f"Deprecated environment variable(s) in use: {', '.join(found)}. "
         "Remove them and restart. See "
-        "https://docs.strivara.local/getting-started/advanced-started/"
-        "#supported-environment-variables"
+        "https://aicon.github.io/strivara-docs/install/"
     )
     raise OSError(message)
 

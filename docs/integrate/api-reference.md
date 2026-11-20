@@ -1,7 +1,7 @@
 # API reference (OpenAPI)
 
-Browse every REST endpoint, its parameters, request bodies and responses. The schema is generated from the backend code at documentation build time, so it always matches the released version.
+Every REST endpoint, its parameters, request bodies, and responses are documented by the live OpenAPI schema on a running Strivara instance.
 
-For authentication, scopes, errors and rate limits see the other pages in this section. Requests cannot be sent from this page; use your own Strivara instance's `/docs` for that.
+Open your instance's interactive docs at `/docs` (or `/redoc`). The schema is generated from the backend code, so it matches that build.
 
-<swagger-ui src="./openapi.json"/>
+For authentication, scopes, errors, and rate limits see the other pages in this section. Do not send authenticated requests against a production host from a shared browser session.

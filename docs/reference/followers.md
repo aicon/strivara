@@ -1,6 +1,6 @@
 # Followers API reference
 
-Follow requests, acceptance and removal between users. The follow graph is visible only to its owner and their accepted followers. See [Sharing, privacy and followers](../features/sharing-and-privacy.md).
+Follow requests, acceptance and removal between users. The follow graph is visible only to its owner and their accepted followers.
 
 ## Service
 
