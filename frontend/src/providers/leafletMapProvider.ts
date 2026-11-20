@@ -1,7 +1,7 @@
 /**
- * Concrete Leaflet implementation of the {@link MapProvider} seam. Registered
- * during bootstrap so Activity and Home surfaces can render GPS tracks. Kept
- * behind the seam so minimal builds can omit Leaflet entirely.
+ * Concrete Leaflet implementation of the {@link MapProvider} seam. Loaded when a
+ * view mounts a map, not during application startup. Kept behind the seam so
+ * minimal builds can omit Leaflet entirely.
  *
  * The pure {@link toLatLngs} and {@link boundsOf} helpers are exported so the
  * seam → Leaflet data translation can be unit-tested without a real map.

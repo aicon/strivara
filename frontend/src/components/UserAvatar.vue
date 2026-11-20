@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { User } from '@lucide/vue'
 
 import { Image } from '@/components/ui/image'
+import { withAvatarVariant } from '@/lib/avatarCache'
 import { cn } from '@/lib/utils'
 
 /**
@@ -11,6 +12,8 @@ import { cn } from '@/lib/utils'
  *
  * The photo is rendered through {@link Image} so avatar URLs flow through the
  * active image-source seam (e.g. a CDN rewriter) like every other image.
+ * The request asks for the small WebP variant; the original upload stays on
+ * the URL the rest of the app uses.
  */
 const props = withDefaults(
   defineProps<{
@@ -35,13 +38,18 @@ watch(
     failed.value = false
   },
 )
+
+/** Signed photo URL with the avatar variant selected. */
+const avatarSrc = computed(() => (props.src ? withAvatarVariant(props.src) : ''))
 </script>
 
 <template>
   <Image
     v-if="src && !failed"
-    :src="src"
+    :src="avatarSrc"
     :alt="alt"
+    width="160"
+    height="160"
     :class="cn('rounded-full object-cover', sizeClass)"
     @error="failed = true"
   />

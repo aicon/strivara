@@ -121,6 +121,54 @@ class TestReadUserPhoto:
         assert exc.value.status_code == 404
 
 
+class TestAvatarVariant:
+    @patch(f"{_ROUTER}.platform_runtime")
+    @patch(f"{_ROUTER}.users_signing")
+    def test_a_forged_token_does_not_read_the_avatar(self, mock_signing, mock_runtime):
+        from modules.users.users.photo_router import read_user_photo
+
+        mock_signing.verify_user_image_token.return_value = False
+
+        with pytest.raises(HTTPException) as exc:
+            read_user_photo(7, "forged", "avatar")
+
+        assert exc.value.status_code == 404
+        mock_runtime.get_active_platform.assert_not_called()
+
+    @patch(f"{_ROUTER}.platform_runtime")
+    @patch(f"{_ROUTER}.users_signing")
+    def test_an_existing_photo_gains_a_stored_webp_avatar(self, mock_signing, mock_runtime):
+        import io
+
+        from PIL import Image
+
+        from modules.users.users.photo_router import read_user_photo
+
+        original = io.BytesIO()
+        Image.new("RGB", (640, 400), (12, 90, 180)).save(original, format="PNG")
+        png = original.getvalue()
+        stored = {"7.png": png}
+
+        mock_signing.verify_user_image_token.return_value = True
+        mock_signing.USER_IMAGE_STORAGE_AREA = "user_images"
+        storage = mock_runtime.get_active_platform.return_value.storage
+        storage.get.side_effect = lambda _area, key: stored.get(key)
+        storage.save.side_effect = lambda _area, key, data, _content_type: stored.__setitem__(key, data)
+
+        response = read_user_photo(7, "tok", "avatar")
+
+        assert response.status_code == 200
+        assert response.media_type == "image/webp"
+        assert stored["7.png"] == png
+        avatar = Image.open(io.BytesIO(response.body))
+        assert avatar.size[0] <= 160
+        assert avatar.size[1] <= 160
+        assert stored["7.avatar.webp"] == response.body
+        # Second read uses the stored avatar and does not rewrite the original.
+        again = read_user_photo(7, "tok", "avatar")
+        assert again.body == response.body
+
+
 class TestUserReadSerialization:
     def test_photo_path_is_resolved_to_a_url(self):
         """The row stores a key; a client must receive an address."""

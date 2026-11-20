@@ -26,3 +26,23 @@ export function bumpAvatarCacheToken(): void {
 export function getAvatarCacheToken(): number {
   return cacheToken
 }
+
+/**
+ * Points a signed photo URL at the small avatar variant.
+ *
+ * The signed `t` token is left intact. The server still rejects a bad token
+ * before it reads either file.
+ *
+ * @param src - Absolute or same-origin photo URL.
+ * @returns The same URL with `variant=avatar`.
+ */
+export function withAvatarVariant(src: string): string {
+  const hashAt = src.indexOf('#')
+  const hash = hashAt >= 0 ? src.slice(hashAt) : ''
+  const withoutHash = hashAt >= 0 ? src.slice(0, hashAt) : src
+  const queryAt = withoutHash.indexOf('?')
+  const path = queryAt >= 0 ? withoutHash.slice(0, queryAt) : withoutHash
+  const params = new URLSearchParams(queryAt >= 0 ? withoutHash.slice(queryAt + 1) : '')
+  params.set('variant', 'avatar')
+  return `${path}?${params.toString()}${hash}`
+}

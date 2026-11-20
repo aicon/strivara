@@ -58,7 +58,7 @@ const emit = defineEmits<{
   replay: [fraction: number]
 }>()
 
-const ready = useRenderProvidersReady()
+const ready = useRenderProvidersReady('map')
 const { config } = useAppConfig()
 const container = ref<HTMLElement | null>(null)
 const replayHost = ref<HTMLElement | null>(null)

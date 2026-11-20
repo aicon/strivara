@@ -11,8 +11,10 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 import core.file_uploads as core_file_uploads
+import core.logger as core_logger
 import core.timezone as core_timezone
 import modules.health.health_targets.crud as health_targets_crud
+import modules.users.users.avatar as users_avatar
 import modules.users.users.crud as users_crud
 import modules.users.users.schema as users_schema
 import modules.users.users.signing as users_signing
@@ -177,12 +179,29 @@ async def save_user_image_file(user_id: int, file: UploadFile, db: Session) -> s
     # Validated in memory, then written through the platform StorageProvider so
     # the photo is not pinned to this node's disk and has no public path.
     data = await core_file_uploads.read_validated_upload(file, kind=core_file_uploads.UploadKind.IMAGE)
-    platform_runtime.get_active_platform().storage.save(
+    storage = platform_runtime.get_active_platform().storage
+    storage.save(
         users_signing.USER_IMAGE_STORAGE_AREA,
         filename,
         data,
         file.content_type,
     )
+    # The original file is what non-avatar views keep using. A failed avatar
+    # encode does not reject the upload; the photo route can build it later.
+    try:
+        avatar = users_avatar.render_avatar_webp(data)
+    except Exception:
+        core_logger.get_logger(__name__).warning(
+            "Profile photo was stored but the avatar variant could not be encoded",
+            extra=core_logger.context(user_id=user_id),
+        )
+    else:
+        storage.save(
+            users_signing.USER_IMAGE_STORAGE_AREA,
+            users_avatar.avatar_storage_key(user_id),
+            avatar,
+            users_avatar.AVATAR_CONTENT_TYPE,
+        )
 
     # The row stores the storage key; the read schema resolves it to a URL.
     return str(await users_crud.update_user_photo(user_id, db, filename))

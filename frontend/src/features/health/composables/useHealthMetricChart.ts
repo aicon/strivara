@@ -29,7 +29,7 @@ import { useRenderProvidersReady } from '@/providers'
  * @param render - The chart's reactive render options (a computed/getter).
  */
 export function useHealthMetricChart(render: MaybeRefOrGetter<ChartRenderOptions>): void {
-  const ready = useRenderProvidersReady()
+  const ready = useRenderProvidersReady('chart')
   const container = useTemplateRef<HTMLElement>('chartContainer')
   let instance: ChartInstance | null = null
 

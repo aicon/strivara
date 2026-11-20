@@ -8,13 +8,12 @@ import App from './App.vue'
 import router from './router'
 import i18n, { getInitialLocale, loadLocaleMessages, setI18nLocale } from './i18n'
 import { initTheme } from './composables/useTheme'
-import { loadAppConfig, useAppConfig } from './features/config/composables/useAppConfig'
+import { loadAppConfig } from './features/config/composables/useAppConfig'
 import { useTelemetry } from './composables/useTelemetry'
 import { useToasts } from './composables/useToasts'
 import { VueQueryPlugin, vueQueryOptions } from './plugins/vueQuery'
-import { registerRenderProviders } from './providers'
 import { onSessionExpired } from './services/sessionExpiry'
-import { useAuthStore } from './features/auth/stores/auth'
+import { holdAccountLocaleUntilInitial, useAuthStore } from './features/auth/stores/auth'
 
 // Apply the theme synchronously, before any async work, to avoid a flash of
 // the wrong color scheme on first paint.
@@ -26,18 +25,13 @@ initTheme()
  */
 async function bootstrap(): Promise<void> {
   const initialLocale = getInitialLocale()
-  await Promise.all([loadAppConfig(), loadLocaleMessages(initialLocale)])
-  setI18nLocale(initialLocale)
-
-  // Register the concrete map/chart renderers in the background so their heavy
-  // libraries load as separate chunks without delaying first paint.
-  const { config } = useAppConfig()
-  void registerRenderProviders({
-    tileUrl: config.value.map.tileUrl,
-    attribution: config.value.map.attribution,
-  }).catch((error: unknown) => {
-    useTelemetry().captureError(error, { scope: 'registerRenderProviders' })
-  })
+  // The API host comes from `/env.js`, which has already run, so the cookie
+  // refresh does not need public settings or the locale bundles. Hold the
+  // account-language switch until the initial locale is applied, then let it
+  // finish without blocking the first paint.
+  const releaseAccountLocale = holdAccountLocaleUntilInitial()
+  const configPromise = loadAppConfig()
+  const localePromise = loadLocaleMessages(initialLocale)
 
   const app = createApp(App)
   const pinia = createPinia()
@@ -60,7 +54,17 @@ async function bootstrap(): Promise<void> {
     }
   })
 
-  await authStore.restoreSession()
+  const sessionPromise = authStore.restoreSession()
+
+  try {
+    await localePromise
+    setI18nLocale(initialLocale)
+  } finally {
+    releaseAccountLocale()
+  }
+  // Config and the cookie refresh overlap. Mount waits for both, so a
+  // protected route still cannot render before the session result is known.
+  await Promise.all([configPromise, sessionPromise])
 
   app.use(router)
 

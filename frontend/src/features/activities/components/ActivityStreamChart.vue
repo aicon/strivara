@@ -31,7 +31,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const ready = useRenderProvidersReady()
+const ready = useRenderProvidersReady('chart')
 const plot = ref<HTMLElement | null>(null)
 const container = ref<HTMLElement | null>(null)
 const layoutTick = ref(0)

@@ -45,12 +45,32 @@ function isExpectedAuthError(error: unknown): boolean {
 
 let restorePromise: Promise<void> | null = null
 
+let accountLocaleReady: Promise<void> = Promise.resolve()
+
+/**
+ * Holds the signed-in user's language until the initial locale is on screen.
+ *
+ * The cookie refresh runs beside the locale download. Without this gate the
+ * profile could apply the account language and the initial locale could then
+ * overwrite it. Call the returned function after `setI18nLocale(initial)`.
+ *
+ * @returns Releases the account-language switch.
+ */
+export function holdAccountLocaleUntilInitial(): () => void {
+  let release = (): void => {}
+  accountLocaleReady = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return release
+}
+
 /**
  * Applies the authenticated user's preferred backend language when v2 supports it.
  *
  * @param nextUser - Hydrated authenticated user.
  */
 async function applyPreferredLocale(nextUser: User): Promise<void> {
+  await accountLocaleReady
   const locale = getLocaleForBackendLanguage(nextUser.preferredLanguage)
   if (!locale) {
     return
@@ -109,8 +129,12 @@ export const useAuthStore = defineStore('auth', () => {
     // fetch; the store stays out of the server-state business beyond this.
     queryClient.setQueryData(queryKeys.currentUser(), nextUser)
     isAuthenticated.value = true
-    await applyPreferredLocale(nextUser)
     isReady.value = true
+    // The account language is display work. It waits for the initial locale,
+    // then loads without holding the session or the first paint.
+    void applyPreferredLocale(nextUser).catch((error: unknown) => {
+      useTelemetry().captureError(error, { scope: 'applyPreferredLocale' })
+    })
     // Open the realtime channel now that a session is established.
     useRealtime().connect()
     return { status: 'authenticated', user: nextUser }

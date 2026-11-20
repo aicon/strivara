@@ -1,7 +1,7 @@
 /**
- * Concrete Chart.js implementation of the {@link ChartProvider} seam. Registered
- * during bootstrap so Activity and Home surfaces can render metric charts. Kept
- * behind the seam so minimal builds can omit Chart.js entirely.
+ * Concrete Chart.js implementation of the {@link ChartProvider} seam. Loaded when
+ * a view mounts a chart, not during application startup. Kept behind the seam
+ * so minimal builds can omit Chart.js entirely.
  *
  * The pure {@link buildChartConfiguration} helper is exported so the seam →
  * Chart.js translation can be unit-tested without a canvas.
