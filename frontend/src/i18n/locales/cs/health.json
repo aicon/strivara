@@ -34,6 +34,7 @@
     "stepsTargetLabel": "kroků",
     "poopTargetLabel": "/ den",
     "noWeightData": "Žádná data o hmotnosti",
+    "noHeightData": "Chybí výška v profilu",
     "bmiUnderweight": "Podváha",
     "bmiNormalWeight": "Normální hmotnost",
     "bmiOverweight": "Nadváha",

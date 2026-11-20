@@ -5,6 +5,20 @@ import modules.health.health_weight.schema as health_weight_schema
 import modules.users.users.crud as users_crud
 
 
+def bmi_from_weight_kg_and_height_cm(weight_kg: float, height_cm: float) -> float:
+    """
+    Compute BMI from weight and height.
+
+    Args:
+        weight_kg: Body weight in kilograms.
+        height_cm: Height in centimeters (must be > 0).
+
+    Returns:
+        Body Mass Index (kg/m²).
+    """
+    return float(weight_kg) / ((float(height_cm) / 100.0) ** 2)
+
+
 def calculate_bmi(
     health_weight: (health_weight_schema.HealthWeightCreate | health_weight_schema.HealthWeightUpdate),
     user_id: int,
@@ -27,8 +41,7 @@ def calculate_bmi(
     # Calculate BMI if user and required data exist
     calculated_bmi = None
     if user is not None and user.height is not None and health_weight.weight is not None:
-        # Calculate the bmi: weight (kg) / (height (m))^2
-        calculated_bmi = float(health_weight.weight) / ((user.height / 100) ** 2)
+        calculated_bmi = bmi_from_weight_kg_and_height_cm(float(health_weight.weight), float(user.height))
 
     # Return updated model with BMI
     return health_weight.model_copy(update={"bmi": calculated_bmi})

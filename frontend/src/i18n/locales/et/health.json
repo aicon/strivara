@@ -34,6 +34,7 @@
     "stepsTargetLabel": "sammu",
     "poopTargetLabel": "/ päevas",
     "noWeightData": "Kaaluandmed puuduvad",
+    "noHeightData": "Profiilis pole pikkust",
     "bmiUnderweight": "Alakaal",
     "bmiNormalWeight": "Normaalkaal",
     "bmiOverweight": "Ülekaal",

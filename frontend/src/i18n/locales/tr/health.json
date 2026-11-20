@@ -34,6 +34,7 @@
     "stepsTargetLabel": "adım",
     "poopTargetLabel": "/ gün",
     "noWeightData": "Kilo verisi yok",
+    "noHeightData": "Profilde boy yok",
     "bmiUnderweight": "Zayıf",
     "bmiNormalWeight": "Normal kilo",
     "bmiOverweight": "Fazla kilolu",

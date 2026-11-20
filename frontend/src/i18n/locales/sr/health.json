@@ -34,6 +34,7 @@
     "stepsTargetLabel": "koraka",
     "poopTargetLabel": "/ dan",
     "noWeightData": "Nema podataka o težini",
+    "noHeightData": "Nema visine u profilu",
     "bmiUnderweight": "Pothranjenost",
     "bmiNormalWeight": "Normalna težina",
     "bmiOverweight": "Prekomerna težina",

@@ -119,6 +119,10 @@ const cards = computed<CardModel[]>(() => {
   const noData = t('health.dashboard.labelNoData')
   const fastingSeconds = d?.fasting ? fastingElapsedSeconds(d.fasting) : null
   const bmi = d?.bmi ?? null
+  const bmiNoDataLabel =
+    d?.weightKg != null
+      ? t('health.dashboard.noHeightData')
+      : t('health.dashboard.noWeightData')
 
   return [
     {
@@ -156,7 +160,7 @@ const cards = computed<CardModel[]>(() => {
       key: 'bmi',
       title: t('health.dashboard.bmi'),
       value: bmi != null ? formatBmi(bmi) : null,
-      noDataLabel: t('health.dashboard.noWeightData'),
+      noDataLabel: bmiNoDataLabel,
       footerText: bmiLabel(bmi),
     },
     {

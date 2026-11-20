@@ -34,6 +34,7 @@
     "stepsTargetLabel": "pas",
     "poopTargetLabel": "/ jour",
     "noWeightData": "Aucune donnée de poids",
+    "noHeightData": "Pas de taille dans le profil",
     "bmiUnderweight": "Insuffisance pondérale",
     "bmiNormalWeight": "Poids normal",
     "bmiOverweight": "Surpoids",

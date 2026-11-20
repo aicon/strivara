@@ -34,6 +34,7 @@
     "stepsTargetLabel": "skridt",
     "poopTargetLabel": "/ dag",
     "noWeightData": "Ingen vægtdata",
+    "noHeightData": "Ingen højde i profilen",
     "bmiUnderweight": "Undervægtig",
     "bmiNormalWeight": "Normalvægtig",
     "bmiOverweight": "Overvægtig",

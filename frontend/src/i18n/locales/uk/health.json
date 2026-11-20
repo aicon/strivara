@@ -34,6 +34,7 @@
     "stepsTargetLabel": "кроків",
     "poopTargetLabel": "/ день",
     "noWeightData": "Немає даних про вагу",
+    "noHeightData": "Немає зросту в профілі",
     "bmiUnderweight": "Недостатня вага",
     "bmiNormalWeight": "Нормальна вага",
     "bmiOverweight": "Надмірна вага",

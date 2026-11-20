@@ -34,6 +34,7 @@
     "stepsTargetLabel": "askelta",
     "poopTargetLabel": "/ päivä",
     "noWeightData": "Ei painotietoja",
+    "noHeightData": "Ei pituutta profiilissa",
     "bmiUnderweight": "Alipaino",
     "bmiNormalWeight": "Normaalipaino",
     "bmiOverweight": "Ylipaino",

@@ -1,6 +1,7 @@
 from datetime import date
 from unittest.mock import MagicMock, patch
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -109,3 +110,38 @@ class TestReadHealthDailyStats:
         assert data["fasting"] is None
         assert data["water"] is None
         assert data["poop"] is None
+
+    @patch("modules.health.router.users_crud.get_user_by_id")
+    @patch("modules.health.router.health_weight_crud.get_latest_weight_by_user_id")
+    @patch("modules.health.router.health_sleep_crud.get_health_sleep_by_date_and_user_id")
+    @patch("modules.health.router.health_steps_crud.get_health_steps_by_date_and_user_id")
+    @patch("modules.health.router.health_fasting_crud.get_active_fasting_by_user_id")
+    @patch("modules.health.router.health_water_crud.get_health_water_by_date_and_user_id")
+    @patch("modules.health.router.health_poop_crud.get_health_poop_by_date_and_user_id")
+    @patch("modules.health.router.users_utils.user_local_today", return_value=date(2024, 1, 15))
+    def test_bmi_filled_from_height_when_missing(
+        self,
+        _mock_today,
+        mock_poop,
+        mock_water,
+        mock_fasting,
+        mock_steps,
+        mock_sleep,
+        mock_weight,
+        mock_user,
+        mock_db,
+    ):
+        client = TestClient(_build_app(mock_db))
+        mock_sleep.return_value = None
+        mock_weight.return_value = MagicMock(weight=105.4, bmi=None)
+        mock_user.return_value = MagicMock(height=180)
+        mock_steps.return_value = None
+        mock_fasting.return_value = None
+        mock_water.return_value = None
+        mock_poop.return_value = None
+
+        response = client.get("/health/stats/daily", headers={"Authorization": "Bearer x"})
+        assert response.status_code == 200
+        data = response.json()
+        assert data["weight"]["weight"] == 105.4
+        assert data["weight"]["bmi"] == pytest.approx(105.4 / (1.8**2))

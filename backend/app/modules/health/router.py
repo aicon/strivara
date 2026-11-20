@@ -19,7 +19,9 @@ import modules.health.health_sleep.crud as health_sleep_crud
 import modules.health.health_steps.crud as health_steps_crud
 import modules.health.health_water.crud as health_water_crud
 import modules.health.health_weight.crud as health_weight_crud
+import modules.health.health_weight.utils as health_weight_utils
 import modules.health.schema as health_schema
+import modules.users.users.crud as users_crud
 import modules.users.users.utils as users_utils
 
 # Define the API router
@@ -96,9 +98,19 @@ def read_health_daily_stats(
 
     weight_data = None
     if latest_weight:
+        # Older/imported rows can have weight without a stored BMI; fill from
+        # profile height so the dashboard BMI card matches the weight card.
+        bmi = latest_weight.bmi
+        if bmi is None and latest_weight.weight is not None:
+            user = users_crud.get_user_by_id(token_user_id, db)
+            if user is not None and user.height is not None:
+                bmi = health_weight_utils.bmi_from_weight_kg_and_height_cm(
+                    float(latest_weight.weight),
+                    float(user.height),
+                )
         weight_data = health_schema.HealthWeightDashboard(
-            weight=latest_weight.weight,
-            bmi=latest_weight.bmi,
+            weight=float(latest_weight.weight) if latest_weight.weight is not None else None,
+            bmi=float(bmi) if bmi is not None else None,
         )
 
     steps_data = None

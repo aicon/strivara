@@ -34,6 +34,7 @@
     "stepsTargetLabel": "步",
     "poopTargetLabel": "/ 天",
     "noWeightData": "无体重数据",
+    "noHeightData": "个人资料中没有身高",
     "bmiUnderweight": "体重过轻",
     "bmiNormalWeight": "正常体重",
     "bmiOverweight": "超重",

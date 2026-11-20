@@ -34,6 +34,7 @@
     "stepsTargetLabel": "стъпки",
     "poopTargetLabel": "/ ден",
     "noWeightData": "Няма данни за тегло",
+    "noHeightData": "Няма ръст в профила",
     "bmiUnderweight": "Поднормено тегло",
     "bmiNormalWeight": "Нормално тегло",
     "bmiOverweight": "Наднормено тегло",

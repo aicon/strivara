@@ -35,6 +35,7 @@
     "stepsTargetLabel": "steps",
     "poopTargetLabel": "/ day",
     "noWeightData": "No weight data",
+    "noHeightData": "No height in profile",
     "bmiUnderweight": "Underweight",
     "bmiNormalWeight": "Normal weight",
     "bmiOverweight": "Overweight",

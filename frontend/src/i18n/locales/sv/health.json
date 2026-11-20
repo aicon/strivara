@@ -34,6 +34,7 @@
     "stepsTargetLabel": "steg",
     "poopTargetLabel": "/ dag",
     "noWeightData": "Ingen viktdata",
+    "noHeightData": "Ingen längd i profilen",
     "bmiUnderweight": "Undervikt",
     "bmiNormalWeight": "Normalvikt",
     "bmiOverweight": "Övervikt",

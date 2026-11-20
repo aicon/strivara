@@ -35,6 +35,7 @@
     "stepsTargetLabel": "lépés",
     "poopTargetLabel": "/ nap",
     "noWeightData": "Nincs testsúlyadat",
+    "noHeightData": "Nincs magasság a profilban",
     "bmiUnderweight": "Alulsúlyos",
     "bmiNormalWeight": "Normál testsúly",
     "bmiOverweight": "Túlsúlyos",

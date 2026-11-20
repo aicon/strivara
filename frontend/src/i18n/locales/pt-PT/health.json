@@ -34,6 +34,7 @@
     "stepsTargetLabel": "passos",
     "poopTargetLabel": "/ dia",
     "noWeightData": "Sem dados de peso",
+    "noHeightData": "Sem altura no perfil",
     "bmiUnderweight": "Abaixo do peso",
     "bmiNormalWeight": "Peso normal",
     "bmiOverweight": "Excesso de peso",
