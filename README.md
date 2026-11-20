@@ -14,6 +14,8 @@
   <img src="screenshot_01.png" alt="Strivara Screenshot">
 </div>
 
+**Documentation:** [aicon.github.io/strivara-docs](https://aicon.github.io/strivara-docs/)
+
 ---
 **Strivara** is a self-hosted, multi-user workout and health tracking platform built on the foundation of [Endurain](https://github.com/joaovitoriasilva/endurain). It gives you full ownership of your training logs, GPS tracks, and physiological data while adding a blood pressure log, an activity calendar, weather enrichment, route playback, SRTM elevation correction, and activity-to-daily-steps aggregation.
 
