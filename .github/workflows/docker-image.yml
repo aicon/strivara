@@ -1,12 +1,10 @@
 name: Publish Docker image
 
-# Multi-arch (amd64 + arm64) Strivara server image on dev pushes and version tags.
-# Images: ghcr.io/<owner>/strivara:dev, :<version>, and :latest (stable tags).
+# Multi-arch (amd64 + arm64) Strivara server image on version tags.
+# Images: ghcr.io/<owner>/strivara:<version> and :latest (stable tags).
 
 on:
   push:
-    branches:
-      - dev
     tags:
       - 'v*'
   workflow_dispatch:
@@ -31,7 +29,6 @@ jobs:
     outputs:
       version: ${{ steps.ver.outputs.version }}
       is_prerelease: ${{ steps.ver.outputs.is_prerelease }}
-      is_development: ${{ steps.ver.outputs.is_development }}
     steps:
       - name: Resolve image version
         id: ver
@@ -39,16 +36,11 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
-          REF: ${{ github.ref }}
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "push" ]]; then
-            if [[ "$REF" == "refs/heads/dev" ]]; then
-              VERSION="dev"
-            else
-              VERSION="${REF_NAME#v}"
-            fi
+            VERSION="${REF_NAME#v}"
           else
             VERSION="$INPUT_VERSION"
           fi
@@ -56,21 +48,16 @@ jobs:
             echo "Could not resolve image version" >&2
             exit 1
           fi
-          if [[ "$VERSION" != "dev" && ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
             echo "Version '$VERSION' must look like 0.20.3 or 0.20.3-rc.1" >&2
             exit 1
           fi
           is_prerelease=false
-          is_development=false
-          if [[ "$VERSION" == "dev" ]]; then
-            is_development=true
-          fi
           if [[ "$VERSION" == *-* ]]; then
             is_prerelease=true
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=$is_prerelease" >> "$GITHUB_OUTPUT"
-          echo "is_development=$is_development" >> "$GITHUB_OUTPUT"
           echo "Publishing ghcr.io/${{ github.repository_owner }}/strivara:$VERSION"
 
   build-arch-images:
@@ -141,7 +128,7 @@ jobs:
             "${IMAGE_NAME}:${IMAGE_TAG}-arm64"
 
       - name: Publish latest manifest
-        if: needs.resolve-version.outputs.is_prerelease != 'true' && needs.resolve-version.outputs.is_development != 'true'
+        if: needs.resolve-version.outputs.is_prerelease != 'true'
         run: |
           set -eu
           docker buildx imagetools create \
