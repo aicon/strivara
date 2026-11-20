@@ -1,7 +1,7 @@
 name: Publish Docker image
 
-# Multi-arch (amd64 + arm64) Strivara server image on version tags.
-# Images: ghcr.io/<owner>/strivara:<version> and :latest (stable tags).
+# Multi-arch (linux/amd64 + linux/arm64) Strivara server image on version tags.
+# Builds with --provenance=false. Images: ghcr.io/<owner>/strivara:<version> and :latest.
 
 on:
   push:
@@ -95,6 +95,7 @@ jobs:
           set -eu
           docker buildx build \
             --platform "${{ matrix.platform }}" \
+            --provenance=false \
             --file docker/Dockerfile \
             --build-arg API_VERSION=${IMAGE_TAG} \
             --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \

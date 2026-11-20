@@ -1,6 +1,6 @@
 [project]
 name = "strivara"
-version = "0.20.2"
+version = "1.0.0"
 description = "Strivara API for the Strivara app"
 authors = [{name = "aicon", email = "aicon@776515.xyz"}]
 # readme intentionally omitted — internal app, not published to PyPI

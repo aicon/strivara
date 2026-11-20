@@ -5,7 +5,7 @@ Strivara Server started as an independent AGPL-3.0 product based on
 **v0.20.2** line. It is **not** an official Endurain release and is **not
 endorsed** by the Endurain maintainers.
 
-- Product image: `ghcr.io/aicon/strivara:0.20.2` and `:latest`
+- Product image: `ghcr.io/aicon/strivara:1.0.0` and `:latest`
 - Mobile companion: `com.aicon.strivara` / [aicon/strivara-mobile](https://github.com/aicon/strivara-mobile)
 - Branding & AGPL origin: [`TRADEMARK.md`](./TRADEMARK.md)
 
