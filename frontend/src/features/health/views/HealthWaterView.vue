@@ -15,11 +15,11 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ListPanel } from '@/components/ui/list-panel'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useChartProvider } from '@/composables/useChartProvider'
 import { useListPagination } from '@/composables/useListPagination'
 import { useToasts } from '@/composables/useToasts'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import { useRecordsPerPage } from '@/features/config/composables/useRecordsPerPage'
+import { useRenderProvidersReady } from '@/providers'
 import {
   useDeleteWaterEntryMutation,
   useHealthTargetsQuery,
@@ -29,7 +29,7 @@ import {
 const { t } = useI18n()
 const toasts = useToasts()
 const { data: currentUser } = useCurrentUser()
-const chart = useChartProvider()
+const chartReady = useRenderProvidersReady('chart')
 
 const units = computed(() => currentUser.value?.units ?? 'metric')
 
@@ -67,10 +67,10 @@ const isPending = computed(() => listQuery.isPending.value)
 const isError = computed(() => listQuery.isError.value)
 const isEmpty = computed(() => !isPending.value && !isError.value && entries.value.length === 0)
 
-/** The chart is shown only when a provider is bundled and there is data to plot. */
+/** The chart is shown once Chart.js is loaded and there is data to plot. */
 const showChart = computed(
   () =>
-    chart.isAvailable &&
+    chartReady.value &&
     !isPending.value &&
     !isError.value &&
     entries.value.some((entry) => entry.amountMl !== null),

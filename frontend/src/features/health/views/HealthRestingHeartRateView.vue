@@ -11,13 +11,13 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ListPanel } from '@/components/ui/list-panel'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useChartProvider } from '@/composables/useChartProvider'
 import { useListPagination } from '@/composables/useListPagination'
 import { useRecordsPerPage } from '@/features/config/composables/useRecordsPerPage'
 import { useRhrEntriesQuery } from '@/features/health/composables/useHealth'
+import { useRenderProvidersReady } from '@/providers'
 
 const { t } = useI18n()
-const chart = useChartProvider()
+const chartReady = useRenderProvidersReady('chart')
 
 /** Selectable time windows for the resting-heart-rate history, in display order. */
 const INTERVAL_OPTIONS: HealthInterval[] = [
@@ -49,9 +49,9 @@ const isPending = computed(() => listQuery.isPending.value)
 const isError = computed(() => listQuery.isError.value)
 const isEmpty = computed(() => !isPending.value && !isError.value && entries.value.length === 0)
 
-/** The chart is shown only when a provider is bundled and there is data to plot. */
+/** The chart is shown once Chart.js is loaded and there is data to plot. */
 const showChart = computed(
-  () => chart.isAvailable && !isPending.value && !isError.value && entries.value.length > 0,
+  () => chartReady.value && !isPending.value && !isError.value && entries.value.length > 0,
 )
 
 // Changing the interval changes the result set, so restart at the first page.
