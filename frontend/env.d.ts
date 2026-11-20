@@ -13,6 +13,11 @@ interface Window {
   env?: {
     /** Runtime backend host injected by `/env.js`. */
     STRIVARA_HOST?: string
+    /**
+     * When `true`, hide the footer Ko-fi link and its leading separator.
+     * Injected by `/env.js` from `DISABLE_SPONZOR_URL` (default off).
+     */
+    DISABLE_SPONZOR_URL?: string
   }
   /**
    * Injected by Strivara Mobile WebView before SPA boot so one native login

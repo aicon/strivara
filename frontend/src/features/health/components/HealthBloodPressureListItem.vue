@@ -73,10 +73,12 @@ const rowLabel = computed(() => {
       <!--
         4px gaps. Tracks are the rendered width of 100/100 (56px), a 3-digit
         pulse (26px) and "105.4 kg" (48px). Shorter numbers are centered, so
-        the gap on both sides of a value stays equal.
+        the gap on both sides of a value stays equal. Template columns are an
+        inline style so a production CSS scan cannot drop the track sizes.
       -->
       <span
-        class="ms-auto grid shrink-0 items-center gap-x-1 [grid-template-columns:16px_56px_16px_26px_14px_48px]"
+        class="ms-auto grid shrink-0 items-center gap-x-1"
+        style="grid-template-columns: 16px 56px 16px 26px 14px 48px"
       >
         <SquareActivity class="size-4" :class="tone.icon" aria-hidden="true" />
         <span data-col="pressure" class="flex justify-center">

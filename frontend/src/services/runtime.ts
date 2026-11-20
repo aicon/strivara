@@ -21,6 +21,19 @@ export function getRuntimeBackendHost(): string | null {
 }
 
 /**
+ * Whether the footer should hide the Ko-fi / sponsor block.
+ *
+ * Reads `DISABLE_SPONZOR_URL` from `/env.js`. Unset, empty, and any value other
+ * than a clear true keep the sponsor link visible.
+ *
+ * @returns `true` when the sponsor link must stay hidden.
+ */
+export function isSponsorUrlDisabled(): boolean {
+  const value = window.env?.DISABLE_SPONZOR_URL?.trim().toLowerCase()
+  return value === 'true' || value === '1' || value === 'yes'
+}
+
+/**
  * Resolves the API base URL using runtime config first, then build-time fallback.
  *
  * @returns API base URL without a trailing slash.

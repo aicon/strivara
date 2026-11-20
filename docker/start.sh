@@ -84,9 +84,15 @@ if [ -f "$BACKEND_FOLDER/modules/activities/activity_file_import/dem_bootstrap.p
     fi
 fi
 
+# Ko-fi footer block. Default keeps the link; true/1/yes hide the separator and button.
+case "$(printf '%s' "${DISABLE_SPONZOR_URL:-false}" | tr '[:upper:]' '[:lower:]')" in
+    true|1|yes) DISABLE_SPONZOR_JS=true ;;
+    *) DISABLE_SPONZOR_JS=false ;;
+esac
+
 if [ -n "$STRIVARA_HOST" ]; then
-    echo "window.env = { STRIVARA_HOST: \"$STRIVARA_HOST\" };" > "$FRONTEND_FOLDER/env.js"
-    echo_info_log "Runtime env.js written with STRIVARA_HOST=$STRIVARA_HOST"
+    echo "window.env = { STRIVARA_HOST: \"$STRIVARA_HOST\", DISABLE_SPONZOR_URL: \"$DISABLE_SPONZOR_JS\" };" > "$FRONTEND_FOLDER/env.js"
+    echo_info_log "Runtime env.js written with STRIVARA_HOST=$STRIVARA_HOST DISABLE_SPONZOR_URL=$DISABLE_SPONZOR_JS"
 
     # Pin the SPA's fallback Content-Security-Policy connect-src to the exact
     # backend API/WebSocket origin derived from STRIVARA_HOST, replacing the

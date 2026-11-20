@@ -7,11 +7,14 @@ import { BookOpen, Coffee } from '@lucide/vue'
 import { useAppConfig, useFeatureFlags } from '@/features/config/composables/useAppConfig'
 import { INTEGRATION_LOGOS } from '@/constants/integrationLogos'
 import { fetchBackendVersion } from '@/features/core/services/updateCheck'
+import { isSponsorUrlDisabled } from '@/services/runtime'
 import { queryKeys } from '@/services/queryKeys'
 
 const { t } = useI18n()
 const { config } = useAppConfig()
 const { isEnabled } = useFeatureFlags()
+const showSponsor = !isSponsorUrlDisabled()
+const docsUrl = 'https://aicon.github.io/strivara-docs/'
 
 const { data: version } = useQuery({
   queryKey: queryKeys.core.aboutVersion(),
@@ -56,23 +59,25 @@ const versionLabel = computed(() => {
         <span aria-hidden="true">•</span>
         <a
           class="inline-flex items-center hover:text-foreground"
-          href="https://docs.strivara.local"
+          :href="docsUrl"
           target="_blank"
           rel="noopener noreferrer"
           :aria-label="t('footer.documentation')"
         >
           <BookOpen class="size-4" />
         </a>
-        <span aria-hidden="true">•</span>
-        <a
-          class="inline-flex items-center gap-1.5 rounded-lg bg-[#FFDD00] px-2 py-1 text-sm font-semibold text-[#1A1A1A]"
-          href="https://ko-fi.com/aiconwg"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Coffee class="size-4" />
-          {{ t('footer.buyMeACoffee') }}
-        </a>
+        <template v-if="showSponsor">
+          <span aria-hidden="true">•</span>
+          <a
+            class="inline-flex items-center gap-1.5 rounded-lg bg-[#FFDD00] px-2 py-1 text-sm font-semibold text-[#1A1A1A]"
+            href="https://ko-fi.com/aiconwg"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Coffee class="size-4" />
+            {{ t('footer.buyMeACoffee') }}
+          </a>
+        </template>
       </p>
 
       <p class="flex flex-wrap items-center justify-center gap-3">

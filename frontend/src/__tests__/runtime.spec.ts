@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { getApiBaseUrl, getBackendAssetUrl } from '@/services/runtime'
+import { getApiBaseUrl, getBackendAssetUrl, isSponsorUrlDisabled } from '@/services/runtime'
 
 describe('runtime backend configuration', () => {
   beforeEach(() => {
@@ -29,5 +29,15 @@ describe('runtime backend configuration', () => {
     expect(getBackendAssetUrl('https://cdn.test/activity_media/5_a.jpg?sig=x')).toBe(
       'https://cdn.test/activity_media/5_a.jpg?sig=x',
     )
+  })
+
+  it('hides the sponsor link only for clear true values', () => {
+    expect(isSponsorUrlDisabled()).toBe(false)
+
+    window.env = { DISABLE_SPONZOR_URL: 'true' }
+    expect(isSponsorUrlDisabled()).toBe(true)
+
+    window.env = { DISABLE_SPONZOR_URL: 'false' }
+    expect(isSponsorUrlDisabled()).toBe(false)
   })
 })
