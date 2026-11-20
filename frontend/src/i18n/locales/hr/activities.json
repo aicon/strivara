@@ -65,7 +65,7 @@
     "recenter": "Ponovno centriraj kartu"
   },
   "metrics": {
-    "time": "Vrijeme",
+    "time": "Vrijeme kretanja",
     "distance": "Udaljenost",
     "movingTime": "Vrijeme kretanja",
     "elapsedTime": "Proteklo vrijeme",

@@ -65,7 +65,7 @@
     "recenter": "Centrēt karti"
   },
   "metrics": {
-    "time": "Laiks",
+    "time": "Kustības laiks",
     "distance": "Distance",
     "movingTime": "Kustības laiks",
     "elapsedTime": "Pagājušais laiks",

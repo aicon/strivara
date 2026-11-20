@@ -65,7 +65,7 @@
     "recenter": "Kaart centreren"
   },
   "metrics": {
-    "time": "Tijd",
+    "time": "Bewegingstijd",
     "distance": "Afstand",
     "movingTime": "Bewegingstijd",
     "elapsedTime": "Verstreken tijd",

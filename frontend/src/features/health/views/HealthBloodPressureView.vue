@@ -140,7 +140,7 @@ function confirmDelete(): void {
       >
         <template #loading>
           <div aria-busy="true">
-            <div v-for="n in 12" :key="n" class="h-11 px-3 py-2">
+            <div v-for="n in 12" :key="n" class="h-11 ps-2 pe-0 py-2">
               <Skeleton class="h-full w-full" />
             </div>
           </div>

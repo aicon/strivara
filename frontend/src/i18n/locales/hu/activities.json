@@ -74,9 +74,9 @@
     "speed": "Lejátszási sebesség {speed}x"
   },
   "metrics": {
-    "time": "Idő",
+    "time": "Mozgási idő",
     "distance": "Táv",
-    "movingTime": "Mozgásidő",
+    "movingTime": "Mozgási idő",
     "elapsedTime": "Eltelt idő",
     "weather": "Időjárás",
     "weatherClear": "Derült",

@@ -65,7 +65,7 @@
     "recenter": "Centra el mapa"
   },
   "metrics": {
-    "time": "Temps",
+    "time": "Temps en moviment",
     "distance": "Distància",
     "movingTime": "Temps en moviment",
     "elapsedTime": "Temps transcorregut",

@@ -65,7 +65,7 @@
     "recenter": "重新居中地图"
   },
   "metrics": {
-    "time": "时间",
+    "time": "运动时间",
     "distance": "距离",
     "movingTime": "运动时间",
     "elapsedTime": "经过时间",

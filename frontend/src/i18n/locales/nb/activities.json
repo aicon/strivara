@@ -65,7 +65,7 @@
     "recenter": "Sentrer kartet på nytt"
   },
   "metrics": {
-    "time": "Tid",
+    "time": "Bevegelsestid",
     "distance": "Distanse",
     "movingTime": "Bevegelsestid",
     "elapsedTime": "Forløpt tid",

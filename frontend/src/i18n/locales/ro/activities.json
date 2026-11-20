@@ -65,7 +65,7 @@
     "recenter": "Recentrează harta"
   },
   "metrics": {
-    "time": "Timp",
+    "time": "Timp în mișcare",
     "distance": "Distanță",
     "movingTime": "Timp în mișcare",
     "elapsedTime": "Timp scurs",

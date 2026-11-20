@@ -65,7 +65,7 @@
     "recenter": "Karte zentrieren"
   },
   "metrics": {
-    "time": "Zeit",
+    "time": "Bewegungszeit",
     "distance": "Distanz",
     "movingTime": "Bewegungszeit",
     "elapsedTime": "Verstrichene Zeit",

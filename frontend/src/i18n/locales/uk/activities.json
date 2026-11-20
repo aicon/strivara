@@ -65,7 +65,7 @@
     "recenter": "Відцентрувати карту"
   },
   "metrics": {
-    "time": "Час",
+    "time": "Час у русі",
     "distance": "Дистанція",
     "movingTime": "Час у русі",
     "elapsedTime": "Минулий час",

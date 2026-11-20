@@ -65,7 +65,7 @@
     "recenter": "Haritayı yeniden ortala"
   },
   "metrics": {
-    "time": "Süre",
+    "time": "Hareket süresi",
     "distance": "Mesafe",
     "movingTime": "Hareket süresi",
     "elapsedTime": "Geçen süre",

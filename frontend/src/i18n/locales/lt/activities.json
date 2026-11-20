@@ -65,7 +65,7 @@
     "recenter": "Centruoti žemėlapį iš naujo"
   },
   "metrics": {
-    "time": "Laikas",
+    "time": "Judėjimo laikas",
     "distance": "Atstumas",
     "movingTime": "Judėjimo laikas",
     "elapsedTime": "Praėjęs laikas",

@@ -65,7 +65,7 @@
     "recenter": "Centrera kartan"
   },
   "metrics": {
-    "time": "Tid",
+    "time": "Rörlig tid",
     "distance": "Distans",
     "movingTime": "Rörlig tid",
     "elapsedTime": "Förfluten tid",

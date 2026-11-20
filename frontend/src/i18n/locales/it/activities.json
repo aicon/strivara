@@ -65,7 +65,7 @@
     "recenter": "Ricentra la mappa"
   },
   "metrics": {
-    "time": "Tempo",
+    "time": "Tempo in movimento",
     "distance": "Distanza",
     "movingTime": "Tempo in movimento",
     "elapsedTime": "Tempo trascorso",

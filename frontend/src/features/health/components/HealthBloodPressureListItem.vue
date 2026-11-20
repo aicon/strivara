@@ -57,7 +57,11 @@ const rowLabel = computed(() => {
 </script>
 
 <template>
-  <div class="flex h-full w-full min-w-0 items-center gap-1 py-1.5 hover:bg-muted/60">
+  <!--
+    ps-2 insets the date from the card edge; -me-2 pulls the delete control
+    the same distance toward the right edge so the row's content width stays put.
+  -->
+  <div class="flex h-full w-full min-w-0 items-center gap-1 py-1.5 ps-2 hover:bg-muted/60">
     <button
       type="button"
       class="flex min-w-0 flex-1 items-center gap-1 text-start"
@@ -133,7 +137,7 @@ const rowLabel = computed(() => {
     <Button
       variant="ghost"
       size="icon"
-      class="size-8 shrink-0 text-destructive"
+      class="size-8 shrink-0 -me-2 text-destructive"
       :aria-label="t('health.bloodPressure.delete.title')"
       @click.stop="emit('delete', entry)"
     >

@@ -65,7 +65,7 @@
     "recenter": "重新置中地圖"
   },
   "metrics": {
-    "time": "時間",
+    "time": "移動時間",
     "distance": "距離",
     "movingTime": "移動時間",
     "elapsedTime": "經過時間",

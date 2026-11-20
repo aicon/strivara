@@ -65,7 +65,7 @@
     "recenter": "Tsentreeri kaart uuesti"
   },
   "metrics": {
-    "time": "Aeg",
+    "time": "Liikumisaeg",
     "distance": "Vahemaa",
     "movingTime": "Liikumisaeg",
     "elapsedTime": "Kulunud aeg",

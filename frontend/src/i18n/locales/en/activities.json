@@ -74,7 +74,7 @@
     "speed": "Playback speed {speed}x"
   },
   "metrics": {
-    "time": "Time",
+    "time": "Moving time",
     "distance": "Distance",
     "movingTime": "Moving time",
     "elapsedTime": "Elapsed time",

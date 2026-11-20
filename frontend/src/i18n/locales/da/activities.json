@@ -65,7 +65,7 @@
     "recenter": "Centrér kort igen"
   },
   "metrics": {
-    "time": "Tid",
+    "time": "Bevægelsestid",
     "distance": "Distance",
     "movingTime": "Bevægelsestid",
     "elapsedTime": "Forløbet tid",

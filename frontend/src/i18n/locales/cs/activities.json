@@ -65,7 +65,7 @@
     "recenter": "Vystředit mapu"
   },
   "metrics": {
-    "time": "Čas",
+    "time": "Čas pohybu",
     "distance": "Vzdálenost",
     "movingTime": "Čas pohybu",
     "elapsedTime": "Uplynulý čas",

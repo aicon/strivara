@@ -65,7 +65,7 @@
     "recenter": "Keskitä kartta uudelleen"
   },
   "metrics": {
-    "time": "Aika",
+    "time": "Liikkumisaika",
     "distance": "Matka",
     "movingTime": "Liikkumisaika",
     "elapsedTime": "Kulunut aika",

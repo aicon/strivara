@@ -211,7 +211,7 @@ export function buildActivityMetrics(
     if (duration !== null) {
       tiles.push({
         key: 'time',
-        labelKey: 'activities.metrics.time',
+        labelKey: 'activities.metrics.movingTime',
         value: formatHmsDuration(duration),
         unit: '',
         accent: 'ink',

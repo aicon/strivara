@@ -65,7 +65,7 @@
     "recenter": "Pocentri zemljevid"
   },
   "metrics": {
-    "time": "Čas",
+    "time": "Čas gibanja",
     "distance": "Razdalja",
     "movingTime": "Čas gibanja",
     "elapsedTime": "Pretečeni čas",
