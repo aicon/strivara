@@ -21,13 +21,57 @@ import { fetchGoalResults } from '@/features/goals/services/goals'
 import { pollIngestionJob } from '@/features/upload/composables/useUpload'
 import type { ActivityIngestionJob } from '@/features/upload/types'
 
-/** Default number of activities fetched per feed page (matches v1's fallback). */
-export const DEFAULT_FEED_PAGE_SIZE = 25
+/** Activities the home feed requests from the server on each page. */
+export const DEFAULT_FEED_PAGE_SIZE = 10
 
 /** Resolves a reactive user id to a positive number, or `0` when unavailable. */
 function resolveUserId(userId: MaybeRefOrGetter<number | null>): number {
   const value = toValue(userId)
   return value !== null && Number.isFinite(value) && value > 0 ? value : 0
+}
+
+/**
+ * Appends feed pages in arrival order, keeping the first copy of each activity.
+ *
+ * @param pages - Pages already in server order.
+ * @returns The combined list without repeated ids.
+ */
+export function appendFeedPages<T extends { id: number }>(pages: readonly (readonly T[])[]): T[] {
+  const seen = new Set<number>()
+  const items: T[] = []
+  for (const page of pages) {
+    for (const item of page) {
+      if (seen.has(item.id)) {
+        continue
+      }
+      seen.add(item.id)
+      items.push(item)
+    }
+  }
+  return items
+}
+
+/**
+ * Starts the next feed page unless one is already loading or no page remains.
+ * The flag flips before `load` runs, so a second call in the same turn does
+ * not send another request.
+ *
+ * @param loading - Shared in-flight flag. Set for the duration of `load`.
+ * @param hasNextPage - Whether the server has a further page.
+ * @param load - Fetches that page.
+ */
+export function loadNextFeedPage(
+  loading: { current: boolean },
+  hasNextPage: boolean,
+  load: () => Promise<unknown>,
+): void {
+  if (loading.current || !hasNextPage) {
+    return
+  }
+  loading.current = true
+  void Promise.resolve(load()).finally(() => {
+    loading.current = false
+  })
 }
 
 /**

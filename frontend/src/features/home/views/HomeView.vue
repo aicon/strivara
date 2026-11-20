@@ -28,6 +28,8 @@ import {
   useUploadActivityFileMutation,
 } from '@/features/upload/composables/useUpload'
 import {
+  appendFeedPages,
+  loadNextFeedPage,
   useActivityStatsQuery,
   useFollowersActivitiesFeed,
   useGoalResultsQuery,
@@ -108,8 +110,8 @@ const following = useFollowersActivitiesFeed(
 
 const activities = computed(() =>
   scope.value === 'mine'
-    ? (mine.data.value?.pages.flat() ?? [])
-    : (following.data.value?.pages.flatMap((slice) => slice.items) ?? []),
+    ? appendFeedPages(mine.data.value?.pages ?? [])
+    : appendFeedPages((following.data.value?.pages ?? []).map((slice) => slice.items)),
 )
 const isPending = computed(() =>
   scope.value === 'mine' ? mine.isPending.value : following.isPending.value,
@@ -125,13 +127,13 @@ const isFetchingNextPage = computed(() =>
 )
 const isEmpty = computed(() => !isPending.value && !isError.value && activities.value.length === 0)
 
+const nextPageLoading = { current: false }
+
 /** Fetches the next page of whichever feed is active. */
 function fetchNextPage(): void {
-  if (scope.value === 'mine') {
-    void mine.fetchNextPage()
-  } else {
-    void following.fetchNextPage()
-  }
+  loadNextFeedPage(nextPageLoading, hasNextPage.value && !isFetchingNextPage.value, () =>
+    scope.value === 'mine' ? mine.fetchNextPage() : following.fetchNextPage(),
+  )
 }
 
 /** Refetches the active feed after an error. */

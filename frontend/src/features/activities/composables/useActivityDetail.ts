@@ -307,18 +307,24 @@ export function useDeleteActivityMutation() {
 
 /**
  * The photos attached to an activity. Authenticated-only (there is no public
- * media endpoint), gated on a valid id.
+ * media endpoint), gated on a valid id. Callers that already have the preview
+ * they need, such as a home card, pass `enabled` false so this does not request
+ * `/activities/{id}/media`.
  *
  * @param id - Reactive activity id.
+ * @param enabled - Reactive gate ANDed with the auth and id checks.
  * @returns The TanStack query result for the activity's media.
  */
-export function useActivityMediaQuery(id: MaybeRefOrGetter<number | null>) {
+export function useActivityMediaQuery(
+  id: MaybeRefOrGetter<number | null>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
   const auth = useAuthStore()
 
   return useQuery<ActivityMedia[]>({
     queryKey: computed(() => queryKeys.activities.media(resolveId(id))),
     queryFn: ({ signal }) => fetchActivityMedia(resolveId(id), signal),
-    enabled: computed(() => auth.isAuthenticated && resolveId(id) > 0),
+    enabled: computed(() => toValue(enabled) && auth.isAuthenticated && resolveId(id) > 0),
     staleTime: 5 * 60_000,
   })
 }

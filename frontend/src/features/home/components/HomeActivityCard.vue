@@ -225,13 +225,14 @@ const ownerRoute = computed(() =>
     <!-- Metrics -->
     <ActivityMetricsGrid :activity="activity" :units="units" :visibility="metricVisibility" />
 
-    <!-- Media gallery: the static map thumbnail leads, then the photos. -->
+    <!-- List payload thumbnail only. Photos stay on the activity detail page. -->
     <ActivityGallery
       :points="[]"
       :thumbnail-url="thumbnailUrl"
       :thumbnail-to="activityRoute"
       :thumbnail-pending="thumbnailPending"
       :activity-id="activity.id"
+      :load-media="false"
       :is-owner="isOwner"
       height-class="h-65"
     />

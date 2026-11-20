@@ -24,6 +24,12 @@ const props = withDefaults(
     /** The activity whose photos populate the remaining slides. */
     activityId: number
     /**
+     * Whether to load this activity's photos. The detail page leaves this on.
+     * The home feed turns it off and shows only the list payload's thumbnail,
+     * so a card does not request `/activities/{id}/media`.
+     */
+    loadMedia?: boolean
+    /**
      * Static map thumbnail used as the lead slide when no GPS `points` are
      * given (e.g. the home feed, which avoids a live map per card). Ignored
      * while `points` is non-empty.
@@ -65,6 +71,7 @@ const props = withDefaults(
   }>(),
   {
     thumbnailUrl: null,
+    loadMedia: true,
     thumbnailTo: undefined,
     thumbnailPending: false,
     heightClass: 'h-72 lg:h-120',
@@ -87,7 +94,10 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const toasts = useToasts()
 
-const { data: media } = useActivityMediaQuery(() => props.activityId)
+const { data: media } = useActivityMediaQuery(
+  () => props.activityId,
+  () => props.loadMedia,
+)
 const deleteMutation = useDeleteActivityMediaMutation(() => props.activityId)
 const photos = computed(() => media.value ?? [])
 const hasMap = computed(() => props.points.length > 0)
