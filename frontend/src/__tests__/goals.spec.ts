@@ -44,6 +44,7 @@ const mappedGoal = {
   distanceMeters: 42195,
   elevationMeters: null,
   durationSeconds: null,
+  steps: null,
 }
 
 const goalInput: GoalInput = {
@@ -55,6 +56,7 @@ const goalInput: GoalInput = {
   distanceMeters: null,
   elevationMeters: null,
   durationSeconds: null,
+  steps: null,
 }
 
 const expectedWirePayload = {
@@ -66,6 +68,7 @@ const expectedWirePayload = {
   goal_distance: null,
   goal_elevation: null,
   goal_duration: null,
+  goal_steps: null,
 }
 
 describe('mapGoal', () => {
@@ -94,6 +97,7 @@ describe('mapGoal', () => {
       distanceMeters: null,
       elevationMeters: null,
       durationSeconds: 3600,
+      steps: null,
     })
   })
 })
