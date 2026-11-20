@@ -30,18 +30,23 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+/** Resolves an i18n key, or a safe fallback — `t(undefined)` throws and trips ErrorBoundary. */
+function tKey(key: string | undefined, fallback: string): string {
+  return key ? t(key) : fallback
+}
+
 /** The activity icon for the goal's activity type (steps use the foot icon). */
 const activityIcon = computed(() =>
   props.goal.goalType === 'steps'
     ? ACTIVITY_TYPE_ICONS.foot
-    : ACTIVITY_TYPE_ICONS[props.goal.activityType],
+    : (ACTIVITY_TYPE_ICONS[props.goal.activityType] ?? ACTIVITY_TYPE_ICONS.run),
 )
 
 /** Row title: steps goals are not tied to a single sport. */
 const activityLabel = computed(() =>
   props.goal.goalType === 'steps'
     ? t(GOAL_METRIC_LABEL_KEYS.steps)
-    : t(ACTIVITY_TYPE_LABEL_KEYS[props.goal.activityType]),
+    : tKey(ACTIVITY_TYPE_LABEL_KEYS[props.goal.activityType], props.goal.activityType),
 )
 
 /** The unit suffix for a distance target. */
@@ -76,11 +81,12 @@ const targetText = computed<string>(() => {
 
 /** The interval · metric · target summary shown beneath the activity name. */
 const summary = computed(() => {
-  const interval = t(INTERVAL_LABEL_KEYS[props.goal.interval])
+  const interval = tKey(INTERVAL_LABEL_KEYS[props.goal.interval], props.goal.interval)
   if (props.goal.goalType === 'steps') {
     return `${interval} · ${targetText.value}`
   }
-  return `${interval} · ${t(GOAL_METRIC_LABEL_KEYS[props.goal.goalType])} · ${targetText.value}`
+  const metric = tKey(GOAL_METRIC_LABEL_KEYS[props.goal.goalType], props.goal.goalType)
+  return `${interval} · ${metric} · ${targetText.value}`
 })
 </script>
 

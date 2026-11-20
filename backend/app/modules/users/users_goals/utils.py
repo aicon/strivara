@@ -197,7 +197,8 @@ def calculate_goal_progress_by_activity_type(
         if percentage_completed > 100:
             percentage_completed = 100
 
-        # Create and return the progress object
+        # StrictInt on the progress schema rejects floats (e.g. summed SQL
+        # numerics / elapsed seconds). Coerce every total before validate.
         return user_goals_schema.UsersGoalProgress(
             goal_id=goal.id,
             interval=goal.interval,
@@ -205,13 +206,13 @@ def calculate_goal_progress_by_activity_type(
             goal_type=goal.goal_type,
             start_date=start_date.strftime("%Y-%m-%d"),
             end_date=end_date.strftime("%Y-%m-%d"),
-            percentage_completed=round(percentage_completed),
-            total_calories=total_calories,
-            total_activities_number=total_activities_number,
-            total_distance=round(total_distance),
-            total_elevation=round(total_elevation),
-            total_duration=round(total_duration),
-            total_steps=total_steps,
+            percentage_completed=int(round(percentage_completed)),
+            total_calories=int(round(total_calories)),
+            total_activities_number=int(total_activities_number),
+            total_distance=int(round(total_distance)),
+            total_elevation=int(round(total_elevation)),
+            total_duration=int(round(total_duration)),
+            total_steps=int(round(total_steps)),
             goal_calories=goal.goal_calories,
             goal_activities_number=goal.goal_activities_number,
             goal_distance=goal.goal_distance,

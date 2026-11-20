@@ -56,7 +56,9 @@ export function mapGoalProgress(dto: GoalProgressDto): GoalProgress {
     duration: { total: dto.total_duration ?? 0, target: dto.goal_duration ?? null },
     steps: { total: dto.total_steps ?? 0, target: dto.goal_steps ?? null },
   }
-  const selected = byMetric[dto.goal_type]
+  // Unknown / missing goal_type must not throw — that blanked the home Célok panel
+  // while the settings list still loaded (mapGoal is tolerant).
+  const selected = byMetric[dto.goal_type] ?? { total: 0, target: null }
   return {
     goalId: dto.goal_id,
     interval: dto.interval,

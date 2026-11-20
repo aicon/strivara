@@ -84,20 +84,21 @@ function unitFor(goalType: GoalMetric, activityType: number): string {
 
 const rows = computed<GoalRow[]>(() =>
   props.goals.map((goal) => {
-    const activityType = GOAL_ACTIVITY_TYPE[goal.activityType]
+    const activityType = GOAL_ACTIVITY_TYPE[goal.activityType] ?? GOAL_ACTIVITY_TYPE.run
     const isSteps = goal.goalType === 'steps'
+    const intervalLabel = t(`settings.goals.interval.${goal.interval}`)
     return {
       goalId: goal.goalId,
       icon: isSteps ? Footprints : activityTypeIcon(activityType),
       label: isSteps
-        ? `${t('settings.goals.metric.steps')} · ${t(`settings.goals.interval.${goal.interval}`)}`
-        : `${t(`settings.goals.activityType.${goal.activityType}`)} · ${t(`settings.goals.interval.${goal.interval}`)}`,
+        ? `${t('settings.goals.metric.steps')} · ${intervalLabel}`
+        : `${t(`settings.goals.activityType.${goal.activityType}`)} · ${intervalLabel}`,
       metricLabel: t(`settings.goals.metric.${goal.goalType}`),
       total: formatByMetric(goal.total, goal.goalType, activityType),
       target: goal.target === null ? '—' : formatByMetric(goal.target, goal.goalType, activityType),
       unit: unitFor(goal.goalType, activityType),
-      percentage: Math.round(goal.percentageCompleted),
-      reached: goal.percentageCompleted >= 100,
+      percentage: Math.round(goal.percentageCompleted ?? 0),
+      reached: (goal.percentageCompleted ?? 0) >= 100,
     }
   }),
 )
