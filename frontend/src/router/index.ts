@@ -262,6 +262,16 @@ const router = createRouter({
       component: () => import('@/views/MenuMobileView.vue'),
       meta: { requiresAuth: true, cardless: true },
     },
+    ...(import.meta.env.DEV
+      ? [
+          {
+            path: '/dev/blood-pressure',
+            name: 'dev-blood-pressure',
+            component: () => import('@/features/health/views/HealthBloodPressurePreview.vue'),
+            meta: { requiresAuth: false, cardless: true },
+          },
+        ]
+      : []),
     {
       path: '/:pathMatch(.*)*',
       name: 'not-found',

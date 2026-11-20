@@ -102,7 +102,7 @@ function confirmDelete(): void {
 </script>
 
 <template>
-  <section class="flex flex-col gap-3">
+  <section class="flex min-w-0 flex-col gap-3">
     <header class="flex flex-col gap-1">
       <h1 class="text-page-title">{{ t('health.bloodPressure.title') }}</h1>
       <p class="text-body">{{ t('health.bloodPressure.subtitle') }}</p>
@@ -126,7 +126,7 @@ function confirmDelete(): void {
       <HealthBloodPressureChart class="w-full" :entries="series" :bands="bands" />
       <ListPanel
         v-model:page="page"
-        class="w-[26rem] max-w-full"
+        class="w-full min-w-0 max-w-[26rem]"
         :is-loading="isPending"
         :is-error="isError"
         :is-empty="isEmpty"
@@ -166,7 +166,7 @@ function confirmDelete(): void {
           <li
             v-for="(entry, index) in entries"
             :key="entry.id"
-            class="h-11"
+            class="min-h-11"
             :class="
               index > 0 && !sameLocalDay(entries[index - 1]!.measuredAt, entry.measuredAt)
                 ? 'border-t border-foreground/20'

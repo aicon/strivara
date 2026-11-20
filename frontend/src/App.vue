@@ -25,7 +25,7 @@ const showCard = computed(() => showChrome.value && !route.meta.cardless)
 </script>
 
 <template>
-  <ConfigErrorOverlay v-if="configError" />
+  <ConfigErrorOverlay v-if="configError && route.name !== 'dev-blood-pressure'" />
   <div v-else class="flex min-h-svh flex-col bg-background text-foreground">
     <AppNavbar v-if="showChrome" />
     <main class="flex flex-1 flex-col">

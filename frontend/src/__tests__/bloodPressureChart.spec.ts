@@ -51,7 +51,9 @@ describe('HealthBloodPressureChart', () => {
       global: { plugins: [i18n] },
     })
 
-    expect(wrapper.text()).toContain('200 mmHg')
+    expect(wrapper.get('[data-axis="y"]').text()).toContain('200')
+    expect(wrapper.get('[data-axis="y"]').text()).not.toContain('mmHg')
+    expect(wrapper.text()).toContain('mmHg')
     expect(wrapper.text()).toContain('40')
     expect(wrapper.text()).toContain('11.12')
     expect(wrapper.text()).toContain('11.19')

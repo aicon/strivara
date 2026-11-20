@@ -14,7 +14,9 @@ const { t } = useI18n()
 
 <template>
   <section class="flex flex-col gap-3">
-    <div class="grid gap-3 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start">
+    <div
+      class="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start"
+    >
       <aside class="flex flex-col gap-3 lg:sticky lg:top-6">
         <header class="flex flex-col gap-1">
           <h1 class="text-page-title">{{ t('health.title') }}</h1>
@@ -24,7 +26,7 @@ const { t } = useI18n()
         <HealthNav />
       </aside>
 
-      <RouterView />
+      <RouterView class="min-w-0" />
     </div>
   </section>
 </template>
