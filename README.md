@@ -3,7 +3,7 @@
 
 # Strivara
 
-[![Release](https://img.shields.io/badge/version-0.27.02-blue.svg)](https://github.com/aicon/Strivara/releases)
+[![Release](https://img.shields.io/badge/version-0.20.2-blue.svg)](https://github.com/aicon/strivara/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-green.svg)](LICENSE)
 [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2Faicon%2Fstrivara-blue?logo=docker)](https://github.com/aicon/strivara/pkgs/container/strivara)
 [![Documentation](https://img.shields.io/badge/docs-strivara--docs-brightgreen.svg)](https://aicon.github.io/strivara-docs/)
@@ -19,7 +19,7 @@
 
 > **Ecosystem note:** This repository contains **Strivara Server** (backend API, web UI, import pipelines, and database). Native mobile recording is handled by the separate **Strivara Mobile** client, which can authenticate against and upload activities to your Strivara Server instance.
 
-**A broader approach to devices:** Endurain has traditionally been closely associated with Garmin Connect. Strivara aims to serve a wider range of athletes and devices, rather than relying on one watch brand or a separate connection for every provider. Garmin Connect and Strava imports are available today. A Health Connect-based sync is planned: the goal is to bring activity and health data into Strivara from watches and apps that can share their records with Health Connect on an Android phone. In time, this could reduce the need for separate Garmin or Strava connections. This integration is still planned work and is not available yet; the data that can be shared will depend on each device, app, and the permissions granted.
+**A broader approach to devices:** Endurain’s sync path has long centered on Garmin Connect. Strivara keeps that foundation, and also aims to be useful when training data arrives from more than one brand. Garmin Connect and Strava imports are available today. Strava remains valuable for many athletes, but its newer API terms make continued third-party access harder and often paid; self-hosting Strivara can be one way to keep your own history without depending only on that platform. A Health Connect-based sync is planned next: the goal is to bring activity and health data into Strivara from watches and apps that can already share records with Health Connect on an Android phone. That path is still planned work and is not available yet; what can be imported will depend on each device, app, and the permissions granted. Over time, it should make Strivara a practical option for everyday use beyond a single-vendor Garmin workflow.
 
 ---
 
@@ -105,6 +105,7 @@ Strivara Server runs as a containerized stack with persistent mounted storage fo
    ```
 
 4. Open `http://localhost:8080` on the server itself, or replace `localhost` with the server's address. For an internet-facing installation, configure a domain and HTTPS through a reverse proxy before inviting users.
+
 ---
 
 > [!NOTE]
