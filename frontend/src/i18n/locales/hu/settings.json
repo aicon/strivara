@@ -490,14 +490,16 @@
       "activities": "Tevékenységek száma",
       "distance": "Táv",
       "elevation": "Szintemelkedés",
-      "duration": "Időtartam"
+      "duration": "Időtartam",
+      "steps": "Lépések"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "lépés"
     },
     "list": {
       "edit": "A(z) {name} cél szerkesztése",

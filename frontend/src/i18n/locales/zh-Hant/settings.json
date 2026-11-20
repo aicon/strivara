@@ -490,14 +490,16 @@
       "activities": "活動次數",
       "distance": "距離",
       "elevation": "爬升",
-      "duration": "時長"
+      "duration": "時長",
+      "steps": "步數"
     },
     "unit": {
       "calories": "大卡",
       "km": "公里",
       "miles": "英里",
       "meters": "公尺",
-      "feet": "英尺"
+      "feet": "英尺",
+      "steps": "步"
     },
     "list": {
       "edit": "編輯 {name} 目標",

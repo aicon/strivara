@@ -24,6 +24,7 @@ import {
   GOAL_METRICS,
   GOAL_METRIC_LABEL_KEYS,
   INTERVAL_LABEL_KEYS,
+  STEPS_GOAL_ACTIVITY_TYPES,
   distanceValueToMeters,
   elevationValueToMeters,
   hoursMinutesToSeconds,
@@ -66,6 +67,7 @@ interface GoalFormValues {
   elevation: string
   durationHours: string
   durationMinutes: string
+  steps: string
 }
 
 /** The pristine values used for "add" and as the reset baseline. */
@@ -80,6 +82,7 @@ function defaultValues(): GoalFormValues {
     elevation: '',
     durationHours: '',
     durationMinutes: '',
+    steps: '',
   }
 }
 
@@ -117,6 +120,8 @@ function targetBaseUnits(values: GoalFormValues): number | null {
       )
       return seconds > 0 ? seconds : null
     }
+    case 'steps':
+      return toIntOrNull(values.steps)
   }
   return null
 }
@@ -133,6 +138,7 @@ function buildInput(values: GoalFormValues): GoalInput {
     distanceMeters: values.goalType === 'distance' ? base : null,
     elevationMeters: values.goalType === 'elevation' ? base : null,
     durationSeconds: values.goalType === 'duration' ? base : null,
+    steps: values.goalType === 'steps' ? base : null,
   }
 }
 
@@ -188,6 +194,14 @@ const elevationLabel = computed(
 const caloriesLabel = computed(
   () => `${t('settings.goals.metric.calories')} (${t('settings.goals.unit.calories')})`,
 )
+const stepsLabel = computed(
+  () => `${t('settings.goals.metric.steps')} (${t('settings.goals.unit.steps')})`,
+)
+
+/** Activity types offered for the current metric (steps is foot sports only). */
+const activityTypeOptions = computed(() =>
+  values.goalType === 'steps' ? STEPS_GOAL_ACTIVITY_TYPES : GOAL_ACTIVITY_TYPES,
+)
 
 /** Seeds the form from the goal being edited, or pristine defaults. */
 function populate(): void {
@@ -214,6 +228,7 @@ function populate(): void {
     values.durationHours = String(hours)
     values.durationMinutes = String(minutes)
   }
+  values.steps = goal.steps !== null ? String(goal.steps) : ''
 }
 
 // Re-seed each time the dialog opens; the parent sets `goal` before opening.
@@ -222,6 +237,19 @@ watch(open, (isOpen) => {
     populate()
   }
 })
+
+// Steps goals only accept foot sports; snap the activity when the metric changes.
+watch(
+  () => values.goalType,
+  (goalType) => {
+    if (
+      goalType === 'steps' &&
+      !STEPS_GOAL_ACTIVITY_TYPES.includes(values.activityType as (typeof STEPS_GOAL_ACTIVITY_TYPES)[number])
+    ) {
+      values.activityType = 'walk'
+    }
+  },
+)
 </script>
 
 <template>
@@ -250,7 +278,7 @@ watch(open, (isOpen) => {
       <FormField :label="t('settings.goals.form.activityType')" required>
         <template #default="{ fieldId }">
           <Select :id="fieldId" v-model="values.activityType" :disabled="isSubmitting">
-            <option v-for="value in GOAL_ACTIVITY_TYPES" :key="value" :value="value">
+            <option v-for="value in activityTypeOptions" :key="value" :value="value">
               {{ t(ACTIVITY_TYPE_LABEL_KEYS[value]) }}
             </option>
           </Select>
@@ -378,6 +406,26 @@ watch(open, (isOpen) => {
           </template>
         </FormField>
       </template>
+
+      <FormField
+        v-else-if="values.goalType === 'steps'"
+        class="sm:col-span-2"
+        :label="stepsLabel"
+        required
+      >
+        <template #default="{ fieldId }">
+          <input
+            :id="fieldId"
+            v-model="values.steps"
+            :class="inputFieldClass"
+            type="number"
+            min="0"
+            step="1"
+            inputmode="numeric"
+            :disabled="isSubmitting"
+          />
+        </template>
+      </FormField>
     </div>
   </FormDialog>
 </template>

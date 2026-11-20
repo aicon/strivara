@@ -60,6 +60,8 @@ const targetText = computed<string>(() => {
       return `${metersToElevationValue(goal.elevationMeters ?? 0, props.units)} ${elevationUnit.value}`
     case 'duration':
       return formatGoalDuration(goal.durationSeconds ?? 0)
+    case 'steps':
+      return `${goal.steps ?? 0} ${t('settings.goals.unit.steps')}`
   }
   return ''
 })

@@ -6635,7 +6635,7 @@ export interface components {
          *         DURATION: Target total duration.
          * @enum {string}
          */
-        GoalType: "calories" | "activities" | "distance" | "elevation" | "duration";
+        GoalType: "calories" | "activities" | "distance" | "elevation" | "duration" | "steps";
         /**
          * HRVStatus
          * @description Enum representing the Heart Rate Variability (HRV) status classification.
@@ -10861,6 +10861,11 @@ export interface components {
              * @description Target elevation gain in meters
              */
             goal_elevation?: number | null;
+            /**
+             * Goal Steps
+             * @description Target step count from foot activities
+             */
+            goal_steps?: number | null;
             /** @description Type of goal metric being tracked */
             goal_type: components["schemas"]["GoalType"];
             /** @description Goal time interval */
@@ -10923,6 +10928,11 @@ export interface components {
              */
             goal_elevation?: number | null;
             /**
+             * Goal Steps
+             * @description Target steps
+             */
+            goal_steps?: number | null;
+            /**
              * Goal Id
              * @description Goal identifier
              */
@@ -10965,6 +10975,11 @@ export interface components {
              * @description Total elevation gained
              */
             total_elevation?: number | null;
+            /**
+             * Total Steps
+             * @description Total steps achieved
+             */
+            total_steps?: number | null;
         };
         /**
          * UsersGoalRead
@@ -11002,6 +11017,11 @@ export interface components {
              * @description Target elevation gain in meters
              */
             goal_elevation?: number | null;
+            /**
+             * Goal Steps
+             * @description Target step count from foot activities
+             */
+            goal_steps?: number | null;
             /** @description Type of goal metric being tracked */
             goal_type: components["schemas"]["GoalType"];
             /**
@@ -11051,6 +11071,11 @@ export interface components {
              * @description Target elevation gain in meters
              */
             goal_elevation?: number | null;
+            /**
+             * Goal Steps
+             * @description Target step count from foot activities
+             */
+            goal_steps?: number | null;
             /** @description Type of goal metric being tracked */
             goal_type: components["schemas"]["GoalType"];
             /**

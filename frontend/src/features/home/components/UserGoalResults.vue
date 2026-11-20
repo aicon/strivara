@@ -75,6 +75,9 @@ function unitFor(goalType: GoalMetric, activityType: number): string {
   if (goalType === 'calories') {
     return t('settings.goals.unit.calories')
   }
+  if (goalType === 'steps') {
+    return t('settings.goals.unit.steps')
+  }
   return ''
 }
 

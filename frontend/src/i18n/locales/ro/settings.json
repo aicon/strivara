@@ -490,14 +490,16 @@
       "activities": "Număr de activități",
       "distance": "Distanță",
       "elevation": "Diferență de nivel",
-      "duration": "Durată"
+      "duration": "Durată",
+      "steps": "Pași"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "pași"
     },
     "list": {
       "edit": "Editează obiectivul {name}",

@@ -490,14 +490,16 @@
       "activities": "Počet aktivít",
       "distance": "Vzdialenosť",
       "elevation": "Prevýšenie",
-      "duration": "Trvanie"
+      "duration": "Trvanie",
+      "steps": "Kroky"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "krokov"
     },
     "list": {
       "edit": "Upraviť cieľ {name}",

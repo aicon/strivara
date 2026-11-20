@@ -61,6 +61,7 @@ class GoalType(StrEnum):
         DISTANCE: Target distance traveled.
         ELEVATION: Target elevation gain.
         DURATION: Target total duration.
+        STEPS: Target step count from foot activities.
     """
 
     CALORIES = "calories"
@@ -68,6 +69,7 @@ class GoalType(StrEnum):
     DISTANCE = "distance"
     ELEVATION = "elevation"
     DURATION = "duration"
+    STEPS = "steps"
 
 
 # goal_type -> field name
@@ -77,7 +79,11 @@ TYPE_TO_FIELD = {
     GoalType.DISTANCE.value: "goal_distance",
     GoalType.ELEVATION.value: "goal_elevation",
     GoalType.DURATION.value: "goal_duration",
+    GoalType.STEPS.value: "goal_steps",
 }
+
+# Activity types whose activities store foot strikes in ``total_cycles``.
+_STEPS_ACTIVITY_TYPES = frozenset({ActivityType.RUN.value, ActivityType.WALK.value})
 
 
 class UsersGoalBase(BaseModel):
@@ -94,6 +100,7 @@ class UsersGoalBase(BaseModel):
         goal_distance: Target distance in meters.
         goal_elevation: Target elevation gain in meters.
         goal_duration: Target duration in seconds.
+        goal_steps: Target step count from foot activities.
     """
 
     interval: Interval = Field(..., description="Goal time interval")
@@ -104,6 +111,7 @@ class UsersGoalBase(BaseModel):
     goal_distance: StrictInt | None = Field(default=None, ge=0, description="Target distance in meters")
     goal_elevation: StrictInt | None = Field(default=None, ge=0, description="Target elevation gain in meters")
     goal_duration: StrictInt | None = Field(default=None, ge=0, description="Target duration in seconds")
+    goal_steps: StrictInt | None = Field(default=None, ge=0, description="Target step count from foot activities")
 
     model_config = ConfigDict(
         from_attributes=True,
@@ -149,6 +157,15 @@ class UsersGoalBase(BaseModel):
                         "field": required_field,
                         "goal_type": goal_type_value,
                     },
+                )
+
+        if goal_type_value == GoalType.STEPS.value:
+            activity = self.activity_type if isinstance(self.activity_type, str) else self.activity_type.value
+            if activity not in _STEPS_ACTIVITY_TYPES:
+                raise PydanticCustomError(
+                    "steps_activity_type",
+                    "goal_type=steps requires activity_type run or walk",
+                    {"activity_type": activity},
                 )
         return self
 
@@ -199,11 +216,13 @@ class UsersGoalProgress(BaseModel):
         total_distance: Total distance achieved.
         total_elevation: Total elevation gained.
         total_duration: Total duration achieved.
+        total_steps: Total steps achieved.
         goal_calories: Target calories.
         goal_activities_number: Target activities count.
         goal_distance: Target distance.
         goal_elevation: Target elevation.
         goal_duration: Target duration.
+        goal_steps: Target steps.
     """
 
     goal_id: StrictInt = Field(..., ge=1, description="Goal identifier")
@@ -219,12 +238,14 @@ class UsersGoalProgress(BaseModel):
     total_distance: StrictInt | None = Field(default=None, ge=0, description="Total distance achieved")
     total_elevation: StrictInt | None = Field(default=None, ge=0, description="Total elevation gained")
     total_duration: StrictInt | None = Field(default=None, ge=0, description="Total duration achieved")
+    total_steps: StrictInt | None = Field(default=None, ge=0, description="Total steps achieved")
     # goal
     goal_calories: StrictInt | None = Field(default=None, ge=0, description="Target calories")
     goal_activities_number: StrictInt | None = Field(default=None, ge=0, description="Target activities count")
     goal_distance: StrictInt | None = Field(default=None, ge=0, description="Target distance")
     goal_elevation: StrictInt | None = Field(default=None, ge=0, description="Target elevation")
     goal_duration: StrictInt | None = Field(default=None, ge=0, description="Target duration")
+    goal_steps: StrictInt | None = Field(default=None, ge=0, description="Target steps")
 
     model_config = ConfigDict(
         from_attributes=True,

@@ -490,14 +490,16 @@
       "activities": "Tegevuste arv",
       "distance": "Vahemaa",
       "elevation": "Tõus",
-      "duration": "Kestus"
+      "duration": "Kestus",
+      "steps": "Sammud"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "sammu"
     },
     "list": {
       "edit": "Muuda eesmärki {name}",

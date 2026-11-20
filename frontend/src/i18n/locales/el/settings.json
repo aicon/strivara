@@ -490,14 +490,16 @@
       "activities": "Αριθμός δραστηριοτήτων",
       "distance": "Απόσταση",
       "elevation": "Υψομετρική διαφορά",
-      "duration": "Διάρκεια"
+      "duration": "Διάρκεια",
+      "steps": "Βήματα"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "βήματα"
     },
     "list": {
       "edit": "Επεξεργασία στόχου {name}",

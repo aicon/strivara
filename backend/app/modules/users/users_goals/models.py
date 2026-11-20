@@ -27,6 +27,7 @@ class UsersGoal(Base):
         goal_distance: Target distance in meters.
         goal_elevation: Target elevation gain in meters.
         goal_duration: Target duration in seconds.
+        goal_steps: Target step count from foot activities.
         user: Relationship to Users model.
     """
 
@@ -76,6 +77,10 @@ class UsersGoal(Base):
     goal_duration: Mapped[int | None] = mapped_column(
         nullable=True,
         comment=("Goal duration in seconds (e.g., 3600 for 1 hours)"),
+    )
+    goal_steps: Mapped[int | None] = mapped_column(
+        nullable=True,
+        comment="Goal step count from foot activities (e.g. 8000 steps)",
     )
 
     # Relationship to User

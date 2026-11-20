@@ -490,14 +490,16 @@
       "activities": "Etkinlik sayısı",
       "distance": "Mesafe",
       "elevation": "Yükseklik",
-      "duration": "Süre"
+      "duration": "Süre",
+      "steps": "Adımlar"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "adım"
     },
     "list": {
       "edit": "{name} hedefini düzenle",

@@ -31,6 +31,7 @@ export function mapGoal(dto: GoalDto): Goal {
     distanceMeters: dto.goal_distance ?? null,
     elevationMeters: dto.goal_elevation ?? null,
     durationSeconds: dto.goal_duration ?? null,
+    steps: dto.goal_steps ?? null,
   }
 }
 
@@ -53,6 +54,7 @@ export function mapGoalProgress(dto: GoalProgressDto): GoalProgress {
     distance: { total: dto.total_distance ?? 0, target: dto.goal_distance ?? null },
     elevation: { total: dto.total_elevation ?? 0, target: dto.goal_elevation ?? null },
     duration: { total: dto.total_duration ?? 0, target: dto.goal_duration ?? null },
+    steps: { total: dto.total_steps ?? 0, target: dto.goal_steps ?? null },
   }
   const selected = byMetric[dto.goal_type]
   return {
@@ -97,6 +99,7 @@ function toWire(input: GoalInput) {
     goal_distance: input.distanceMeters,
     goal_elevation: input.elevationMeters,
     goal_duration: input.durationSeconds,
+    goal_steps: input.steps,
   }
 }
 

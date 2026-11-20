@@ -490,14 +490,16 @@
       "activities": "Кількість активностей",
       "distance": "Дистанція",
       "elevation": "Висота",
-      "duration": "Тривалість"
+      "duration": "Тривалість",
+      "steps": "Кроки"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "кроків"
     },
     "list": {
       "edit": "Редагувати ціль {name}",

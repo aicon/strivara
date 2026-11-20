@@ -490,14 +490,16 @@
       "activities": "Aantal activiteiten",
       "distance": "Afstand",
       "elevation": "Hoogte",
-      "duration": "Duur"
+      "duration": "Duur",
+      "steps": "Stappen"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "stappen"
     },
     "list": {
       "edit": "Doel {name} bewerken",

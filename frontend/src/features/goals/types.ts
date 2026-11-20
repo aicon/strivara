@@ -37,6 +37,7 @@ export type GoalMetric = Schemas['UsersGoalCreate']['goal_type']
  * @property distanceMeters - Target distance in metres when `goalType` is `distance`, else `null`.
  * @property elevationMeters - Target elevation gain in metres when `goalType` is `elevation`, else `null`.
  * @property durationSeconds - Target duration in seconds when `goalType` is `duration`, else `null`.
+ * @property steps - Target step count when `goalType` is `steps`, else `null`.
  */
 export interface Goal {
   id: number
@@ -49,6 +50,7 @@ export interface Goal {
   distanceMeters: number | null
   elevationMeters: number | null
   durationSeconds: number | null
+  steps: number | null
 }
 
 /**
@@ -65,6 +67,7 @@ export interface GoalInput {
   distanceMeters: number | null
   elevationMeters: number | null
   durationSeconds: number | null
+  steps: number | null
 }
 
 /**

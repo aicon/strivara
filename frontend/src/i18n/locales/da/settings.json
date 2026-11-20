@@ -490,14 +490,16 @@
       "activities": "Antal aktiviteter",
       "distance": "Distance",
       "elevation": "Højdemeter",
-      "duration": "Varighed"
+      "duration": "Varighed",
+      "steps": "Skridt"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "skridt"
     },
     "list": {
       "edit": "Redigér {name}-mål",

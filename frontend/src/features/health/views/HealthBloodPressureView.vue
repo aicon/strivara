@@ -162,7 +162,7 @@ function confirmDelete(): void {
             </template>
           </EmptyState>
         </template>
-        <ul class="max-h-[calc(12*2.75rem)] overflow-y-auto">
+        <ul class="max-h-[calc(12*2.75rem)] overflow-x-hidden overflow-y-auto">
           <li
             v-for="(entry, index) in entries"
             :key="entry.id"

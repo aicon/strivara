@@ -490,14 +490,16 @@
       "activities": "Number of activities",
       "distance": "Distance",
       "elevation": "Elevation",
-      "duration": "Duration"
+      "duration": "Duration",
+      "steps": "Steps"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "steps"
     },
     "list": {
       "edit": "Edit {name} goal",

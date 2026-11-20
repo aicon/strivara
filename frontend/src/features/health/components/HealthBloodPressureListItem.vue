@@ -58,10 +58,10 @@ const rowLabel = computed(() => {
 
 <template>
   <!--
-    ps-2 insets the date from the card edge; -me-2 pulls the delete control
-    the same distance toward the right edge so the row's content width stays put.
+    ps-2 insets the date; gap-0.5 keeps kg→trash tight so the row fits without
+    a horizontal scrollbar on a phone-width panel.
   -->
-  <div class="flex h-full w-full min-w-0 items-center gap-1 py-1.5 ps-2 hover:bg-muted/60">
+  <div class="flex h-full w-full min-w-0 items-center gap-0.5 overflow-hidden py-1.5 ps-2 hover:bg-muted/60">
     <button
       type="button"
       class="flex min-w-0 flex-1 items-center gap-1 text-start"
@@ -75,14 +75,12 @@ const rowLabel = computed(() => {
         {{ when.label }}
       </span>
       <!--
-        4px gaps. Tracks are the rendered width of 100/100 (56px), a 3-digit
-        pulse (26px) and "105.4 kg" (48px). Shorter numbers are centered, so
-        the gap on both sides of a value stays equal. Template columns are an
-        inline style so a production CSS scan cannot drop the track sizes.
+        4px gaps inside the metrics grid. Weight track is 40px ("105.4 kg").
+        Template columns are inline so production CSS cannot drop the sizes.
       -->
       <span
         class="ms-auto grid shrink-0 items-center gap-x-1"
-        style="grid-template-columns: 16px 56px 16px 26px 14px 48px"
+        style="grid-template-columns: 16px 56px 16px 26px 14px 40px"
       >
         <SquareActivity class="size-4" :class="tone.icon" aria-hidden="true" />
         <span data-col="pressure" class="flex justify-center">
@@ -137,7 +135,7 @@ const rowLabel = computed(() => {
     <Button
       variant="ghost"
       size="icon"
-      class="size-8 shrink-0 -me-2 text-destructive"
+      class="size-7 shrink-0 text-destructive"
       :aria-label="t('health.bloodPressure.delete.title')"
       @click.stop="emit('delete', entry)"
     >

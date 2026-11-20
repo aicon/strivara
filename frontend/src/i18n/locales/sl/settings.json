@@ -490,14 +490,16 @@
       "activities": "Število aktivnosti",
       "distance": "Razdalja",
       "elevation": "Višinska razlika",
-      "duration": "Trajanje"
+      "duration": "Trajanje",
+      "steps": "Koraki"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "korakov"
     },
     "list": {
       "edit": "Uredi cilj {name}",

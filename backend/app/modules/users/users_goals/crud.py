@@ -184,6 +184,7 @@ def create_user_goal(
             goal_distance=user_goal.goal_distance,
             goal_elevation=user_goal.goal_elevation,
             goal_duration=user_goal.goal_duration,
+            goal_steps=user_goal.goal_steps,
         )
         db.add(db_users_goal)
         db.commit()

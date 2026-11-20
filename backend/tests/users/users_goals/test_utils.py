@@ -120,6 +120,7 @@ class TestCalculateGoalProgressByActivityType:
         mock_goal.goal_distance = None
         mock_goal.goal_elevation = None
         mock_goal.goal_duration = None
+        mock_goal.goal_steps = None
 
         mock_start = datetime(2024, 1, 15)
         mock_end = datetime(2024, 1, 21)
@@ -159,6 +160,7 @@ class TestCalculateGoalProgressByActivityType:
         mock_goal.goal_distance = 50000
         mock_goal.goal_elevation = None
         mock_goal.goal_duration = None
+        mock_goal.goal_steps = None
 
         mock_start = datetime(2024, 1, 15)
         mock_end = datetime(2024, 1, 21)
@@ -198,6 +200,7 @@ class TestCalculateGoalProgressByActivityType:
         mock_goal.goal_distance = None
         mock_goal.goal_elevation = None
         mock_goal.goal_duration = None
+        mock_goal.goal_steps = None
 
         mock_start = datetime(2024, 1, 15)
         mock_end = datetime(2024, 1, 21)
@@ -219,6 +222,39 @@ class TestCalculateGoalProgressByActivityType:
 
     @patch("modules.users.users_goals.utils.activity_integration.list_user_activities_in_timeframe_by_types")
     @patch("modules.users.users_goals.utils.get_start_end_date_by_interval")
+    def test_calculate_progress_steps_goal(self, mock_get_dates, mock_get_activities):
+        """Test calculation for a foot-activity steps goal."""
+        mock_db = MagicMock(spec=Session)
+        mock_goal = MagicMock(spec=user_goals_models.UsersGoal)
+        mock_goal.id = 1
+        mock_goal.user_id = 1
+        mock_goal.interval = "daily"
+        mock_goal.activity_type = user_goals_schema.ActivityType.WALK
+        mock_goal.goal_type = user_goals_schema.GoalType.STEPS
+        mock_goal.goal_calories = None
+        mock_goal.goal_activities_number = None
+        mock_goal.goal_distance = None
+        mock_goal.goal_elevation = None
+        mock_goal.goal_duration = None
+        mock_goal.goal_steps = 8000
+
+        mock_get_dates.return_value = (datetime(2024, 1, 15), datetime(2024, 1, 15, 23, 59, 59))
+        mock_activity = MagicMock()
+        mock_activity.total_cycles = 2000
+        mock_get_activities.return_value = [mock_activity, MagicMock(total_cycles=2000)]
+
+        result = user_goals_utils.calculate_goal_progress_by_activity_type(
+            mock_goal,
+            "2024-01-15",
+            mock_db,
+            "monday",
+        )
+
+        assert result.total_steps == 4000
+        assert result.percentage_completed == 50
+
+    @patch("modules.users.users_goals.utils.activity_integration.list_user_activities_in_timeframe_by_types")
+    @patch("modules.users.users_goals.utils.get_start_end_date_by_interval")
     def test_calculate_progress_caps_at_100_percent(self, mock_get_dates, mock_get_activities):
         """Test percentage is capped at 100."""
         # Arrange
@@ -234,6 +270,7 @@ class TestCalculateGoalProgressByActivityType:
         mock_goal.goal_distance = None
         mock_goal.goal_elevation = None
         mock_goal.goal_duration = None
+        mock_goal.goal_steps = None
 
         mock_start = datetime(2024, 1, 15)
         mock_end = datetime(2024, 1, 21)
@@ -271,6 +308,7 @@ class TestCalculateGoalProgressByActivityType:
         mock_goal.goal_distance = None
         mock_goal.goal_elevation = None
         mock_goal.goal_duration = None
+        mock_goal.goal_steps = None
 
         mock_start = datetime(2024, 1, 15)
         mock_end = datetime(2024, 1, 21)

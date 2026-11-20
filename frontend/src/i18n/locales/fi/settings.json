@@ -490,14 +490,16 @@
       "activities": "Aktiviteettien määrä",
       "distance": "Matka",
       "elevation": "Nousu",
-      "duration": "Kesto"
+      "duration": "Kesto",
+      "steps": "Askeleet"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "askelta"
     },
     "list": {
       "edit": "Muokkaa tavoitetta {name}",

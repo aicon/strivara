@@ -151,6 +151,7 @@ def calculate_goal_progress_by_activity_type(
         total_distance = 0
         total_elevation = 0
         total_duration: float = 0
+        total_steps = 0
 
         if activities:
             if goal.goal_type == user_goals_schema.GoalType.CALORIES:
@@ -173,6 +174,11 @@ def calculate_goal_progress_by_activity_type(
                 total_activities_number = len(activities)
                 if goal.goal_activities_number and goal.goal_activities_number > 0:
                     percentage_completed = (total_activities_number / goal.goal_activities_number) * 100
+            elif goal.goal_type == user_goals_schema.GoalType.STEPS:
+                # Foot sports store step counts in total_cycles.
+                total_steps = sum(activity.total_cycles or 0 for activity in activities)
+                if goal.goal_steps and goal.goal_steps > 0:
+                    percentage_completed = (total_steps / goal.goal_steps) * 100
 
         if percentage_completed > 100:
             percentage_completed = 100
@@ -191,11 +197,13 @@ def calculate_goal_progress_by_activity_type(
             total_distance=round(total_distance),
             total_elevation=round(total_elevation),
             total_duration=round(total_duration),
+            total_steps=total_steps,
             goal_calories=goal.goal_calories,
             goal_activities_number=goal.goal_activities_number,
             goal_distance=goal.goal_distance,
             goal_elevation=goal.goal_elevation,
             goal_duration=goal.goal_duration,
+            goal_steps=goal.goal_steps,
         )
     except HTTPException as http_err:
         raise http_err

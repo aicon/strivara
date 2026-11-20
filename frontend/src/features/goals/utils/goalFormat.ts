@@ -140,7 +140,11 @@ export const GOAL_METRICS: readonly GoalMetric[] = [
   'distance',
   'elevation',
   'duration',
+  'steps',
 ]
+
+/** Activity types that store foot strikes in ``total_cycles`` (steps goals only). */
+export const STEPS_GOAL_ACTIVITY_TYPES: readonly GoalActivityType[] = ['run', 'walk']
 
 /** i18n label keys for each recurrence interval. */
 export const INTERVAL_LABEL_KEYS: Record<GoalInterval, string> = {
@@ -167,6 +171,7 @@ export const GOAL_METRIC_LABEL_KEYS: Record<GoalMetric, string> = {
   distance: 'settings.goals.metric.distance',
   elevation: 'settings.goals.metric.elevation',
   duration: 'settings.goals.metric.duration',
+  steps: 'settings.goals.metric.steps',
 }
 
 /** Lucide icon for each activity type, shown on the goal row. */

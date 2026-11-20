@@ -490,14 +490,16 @@
       "activities": "Aktivitāšu skaits",
       "distance": "Distance",
       "elevation": "Augstuma ieguvums",
-      "duration": "Ilgums"
+      "duration": "Ilgums",
+      "steps": "Soļi"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "soļi"
     },
     "list": {
       "edit": "Rediģēt mērķi {name}",

@@ -490,14 +490,16 @@
       "activities": "Veiklų skaičius",
       "distance": "Atstumas",
       "elevation": "Aukščio pokytis",
-      "duration": "Trukmė"
+      "duration": "Trukmė",
+      "steps": "Žingsniai"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "žingsnių"
     },
     "list": {
       "edit": "Redaguoti tikslą {name}",

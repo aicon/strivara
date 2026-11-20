@@ -83,6 +83,10 @@ class TestGoalTypeEnum:
         """Test GoalType.DURATION has correct value."""
         assert user_goals_schema.GoalType.DURATION == "duration"
 
+    def test_goal_type_steps_value(self):
+        """Test GoalType.STEPS has correct value."""
+        assert user_goals_schema.GoalType.STEPS == "steps"
+
 
 class TestUserGoalBaseSchema:
     """
@@ -144,6 +148,30 @@ class TestUserGoalBaseSchema:
 
         # Assert
         assert goal.goal_activities_number == 3
+
+    def test_base_schema_with_steps_goal(self):
+        """Test UsersGoalBase with a foot-activity steps goal."""
+        goal = user_goals_schema.UsersGoalBase(
+            interval=user_goals_schema.Interval.DAILY,
+            activity_type=user_goals_schema.ActivityType.WALK,
+            goal_type=user_goals_schema.GoalType.STEPS,
+            goal_steps=8000,
+        )
+
+        assert goal.goal_type == "steps"
+        assert goal.goal_steps == 8000
+
+    def test_base_schema_steps_rejects_non_foot_activity(self):
+        """Test steps goals require run or walk."""
+        with pytest.raises(ValidationError) as exc_info:
+            user_goals_schema.UsersGoalBase(
+                interval=user_goals_schema.Interval.DAILY,
+                activity_type=user_goals_schema.ActivityType.BIKE,
+                goal_type=user_goals_schema.GoalType.STEPS,
+                goal_steps=8000,
+            )
+
+        assert "steps_activity_type" in str(exc_info.value)
 
     def test_base_schema_missing_required_goal_field(self):
         """Test validation fails when required goal field missing."""

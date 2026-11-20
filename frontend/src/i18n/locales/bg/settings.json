@@ -490,14 +490,16 @@
       "activities": "Брой активности",
       "distance": "Разстояние",
       "elevation": "Изкачване",
-      "duration": "Продължителност"
+      "duration": "Продължителност",
+      "steps": "Стъпки"
     },
     "unit": {
       "calories": "kcal",
       "km": "km",
       "miles": "mi",
       "meters": "m",
-      "feet": "ft"
+      "feet": "ft",
+      "steps": "стъпки"
     },
     "list": {
       "edit": "Редактирай целта {name}",
