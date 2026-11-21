@@ -50,5 +50,10 @@
   "noLoginMethods": "Ezen a kiszolgálón nincs engedélyezett bejelentkezési mód",
   "imageAlt": "Strivara bejelentkezési illusztráció",
   "tagline1": "Kövess minden mozdulatot",
-  "tagline2": "Birtokold minden pillanatod"
+  "tagline2": "Birtokold minden pillanatod",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

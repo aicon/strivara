@@ -22,6 +22,7 @@ interface Window {
   /**
    * Injected by Strivara Mobile WebView before SPA boot so one native login
    * can restore the web session without a second password form.
+   * @deprecated Prefer ticket exchange via `window.StrivaraNative`.
    */
   __strivaraNativeBootstrap?: {
     access_token: string
@@ -30,6 +31,18 @@ interface Window {
     token_type?: string
     expires_in?: number
     refresh_token_expires_in?: number
+  }
+  /**
+   * Preferred Strivara Mobile bridge (webview_flutter / InAppWebView).
+   * Presence of this object means {@link isMobileWebView} is true.
+   */
+  StrivaraNative?: {
+    requestWebViewTicket: () => Promise<string> | string
+    openNativeLogin: () => Promise<void> | void
+    requestNativeLogout: () => Promise<void> | void
+  }
+  flutter_inappwebview?: {
+    callHandler: (handlerName: string, ...args: unknown[]) => Promise<unknown>
   }
 }
 

@@ -75,6 +75,8 @@ class UsersSessionsInternal(UsersSessionsBase):
         last_rotation_at: Timestamp of last token rotation.
         csrf_token_hash: Hashed CSRF token for refresh
             validation.
+        parent_session_id: Native parent session for WebView
+            child sessions.
     """
 
     user_id: StrictInt = Field(..., ge=1, description="User ID that owns this session")
@@ -102,6 +104,11 @@ class UsersSessionsInternal(UsersSessionsBase):
         None,
         max_length=255,
         description="Hashed CSRF token for refresh validation",
+    )
+    parent_session_id: StrictStr | None = Field(
+        None,
+        max_length=36,
+        description="Native parent session for WebView child sessions",
     )
 
     model_config = ConfigDict(

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 import core.database as core_database
+import core.exceptions as core_exceptions
 import modules.auth._internal.internal_dependencies as auth_security
 import modules.auth._internal.password_hasher as auth_password_hasher
 import modules.auth._internal.security_stores as auth_security_stores
@@ -120,6 +121,8 @@ def auth_app(
 ):
     """Create a FastAPI app with auth router and overrides."""
     app = FastAPI()
+    # Same RFC 9457 boundary as production — DomainError must not escape unhandled.
+    core_exceptions.register_exception_handlers(app)
     app.include_router(auth_router.router, prefix="/auth")
 
     app.state._client_type = "web"
@@ -933,8 +936,8 @@ class TestRefreshEndpoint:
         assert data["token_type"] == "bearer"
 
     @patch("modules.auth.router.auth_sessions_crud.get_session_by_id_not_expired")
-    def test_refresh_session_not_found_returns_404(self, mock_get_session, auth_client, auth_app):
-        """Missing session returns 404."""
+    def test_refresh_session_not_found_returns_401(self, mock_get_session, auth_client, auth_app):
+        """Missing session returns 401 with session-not-found problem type."""
         mock_get_session.return_value = None
 
         app = auth_app
@@ -946,8 +949,10 @@ class TestRefreshEndpoint:
 
         response = auth_client.post("/auth/refresh")
 
-        assert response.status_code == 404
-        assert "Session not found" in response.json()["detail"]
+        assert response.status_code == 401
+        body = response.json()
+        assert "Session not found" in body["detail"]
+        assert body["type"] == "urn:strivara:error:session-not-found"
 
     @patch("modules.auth.router.auth_sessions_utils.validate_session_timeout")
     @patch("modules.auth.router.auth_sessions_crud.get_session_by_id_not_expired")
@@ -1313,6 +1318,7 @@ class TestRefreshEndpoint:
         mock_session = MagicMock()
         mock_session.id = "sid-mob-csrf"
         mock_session.user_id = 1
+        mock_session.created_at = now - timedelta(days=10)
         mock_session.refresh_token = password_hasher.hash_password("mock_rt")
         mock_session.csrf_token_hash = "stored-hmac"
         mock_session.token_family_id = "fam-1"
@@ -1573,6 +1579,7 @@ class TestRefreshEndpoint:
         mock_session = MagicMock()
         mock_session.id = "sid-mob"
         mock_session.user_id = 1
+        mock_session.created_at = now - timedelta(days=10)
         mock_session.refresh_token = password_hasher.hash_password("mock_rt")
         mock_session.csrf_token_hash = None
         mock_session.token_family_id = "fam-1"
@@ -1617,10 +1624,12 @@ class TestRefreshEndpoint:
     @patch("modules.auth.router.users_utils.check_user_is_active")
     @patch("modules.auth.router.users_crud.get_user_by_id")
     @patch("modules.auth.router.auth_sessions_utils.validate_session_timeout")
+    @patch("modules.auth.router.auth_sessions_crud.get_session_by_id")
     @patch("modules.auth.router.auth_sessions_crud.get_session_by_id_not_expired")
     def test_refresh_in_grace_replay_mobile_returns_replayed_token(
         self,
         mock_get_session,
+        mock_get_by_id,
         mock_validate_timeout,
         mock_get_user,
         mock_check_active,
@@ -1642,11 +1651,13 @@ class TestRefreshEndpoint:
         mock_session = MagicMock()
         mock_session.id = "sid-replay-mob"
         mock_session.user_id = 1
+        mock_session.created_at = now - timedelta(days=10)
         mock_session.refresh_token = password_hasher.hash_password("current_rt")
         mock_session.csrf_token_hash = None
         mock_session.token_family_id = "fam-1"
         mock_session.rotation_count = 1
         mock_get_session.return_value = mock_session
+        mock_get_by_id.return_value = mock_session
         mock_validate_timeout.return_value = None
         # Presented token was already rotated but is still within grace.
         mock_check_reuse.return_value = (True, True)
@@ -1989,12 +2000,16 @@ class TestLogoutEndpoint:
 
     @patch("modules.auth.router.auth_utils.clear_refresh_token_cookies")
     @patch("modules.auth.router.idp_utils.clear_all_idp_tokens")
+    @patch("modules.auth.router.webview_ticket_crud.delete_tickets_for_native_session")
+    @patch("modules.auth.router.auth_sessions_crud.delete_child_sessions_by_parent")
     @patch("modules.auth.router.auth_sessions_crud.delete_session")
     @patch("modules.auth.router.auth_sessions_crud.get_session_by_id_not_expired")
     def test_logout_mobile_succeeds_without_cookie_clearing(
         self,
         mock_get_session,
         mock_delete_session,
+        mock_delete_children,
+        mock_delete_tickets,
         mock_clear_idp,
         mock_clear_cookies,
         auth_client,
@@ -2007,6 +2022,8 @@ class TestLogoutEndpoint:
         Args:
             mock_get_session: Mock for get_session_by_id_not_expired.
             mock_delete_session: Mock for delete_session.
+            mock_delete_children: Mock for delete_child_sessions_by_parent.
+            mock_delete_tickets: Mock for delete_tickets_for_native_session.
             mock_clear_idp: Mock for clear_all_idp_tokens.
             mock_clear_cookies: Mock for clear_refresh_token_cookies.
             auth_client: TestClient for the auth app.
@@ -2025,6 +2042,8 @@ class TestLogoutEndpoint:
         mock_session.refresh_token = password_hasher.hash_password("mock_rt")
         mock_get_session.return_value = mock_session
         mock_delete_session.return_value = None
+        mock_delete_children.return_value = 1
+        mock_delete_tickets.return_value = 0
         mock_clear_idp.return_value = None
 
         app = auth_app
@@ -2037,6 +2056,12 @@ class TestLogoutEndpoint:
 
         assert response.status_code == 200
         mock_clear_cookies.assert_not_called()
+        mock_delete_children.assert_called_once()
+        assert mock_delete_children.call_args.args[0] == "sid-mob"
+        mock_delete_tickets.assert_called_once()
+        assert mock_delete_tickets.call_args.args[0] == "sid-mob"
+        mock_delete_session.assert_called_once()
+        mock_clear_idp.assert_called_once()
 
     @patch("modules.auth.router.auth_sessions_crud.get_session_by_id_not_expired")
     def test_logout_invalid_client_type_returns_403(
@@ -2097,3 +2122,203 @@ class TestLogoutEndpoint:
         assert response.status_code == 200
         mock_delete_session.assert_not_called()
         mock_clear_cookies.assert_not_called()
+
+    @patch("modules.auth.router.webview_ticket_crud.delete_tickets_for_native_session")
+    @patch("modules.auth.router.auth_sessions_crud.delete_child_sessions_by_parent")
+    @patch("modules.auth.router.auth_utils.clear_refresh_token_cookies")
+    @patch("modules.auth.router.auth_sessions_crud.delete_session")
+    @patch("modules.auth.router.auth_sessions_crud.get_session_by_id_not_expired")
+    def test_logout_web_does_not_revoke_children(
+        self,
+        mock_get_session,
+        mock_delete_session,
+        mock_clear_cookies,
+        mock_delete_children,
+        mock_delete_tickets,
+        auth_client,
+        auth_app,
+        password_hasher,
+    ):
+        """Desktop/web logout deletes only the web session itself."""
+        auth_app.state._client_type = "web"
+        mock_session = MagicMock()
+        mock_session.id = "web-sid"
+        mock_session.parent_session_id = "native-sid"
+        mock_session.refresh_token = password_hasher.hash_password("mock_rt")
+        mock_get_session.return_value = mock_session
+
+        app = auth_app
+        app.dependency_overrides[auth_security.validate_refresh_token] = lambda: None
+        app.dependency_overrides[auth_security.get_sub_from_refresh_token] = lambda: 1
+        app.dependency_overrides[auth_security.get_sid_from_refresh_token] = lambda: "web-sid"
+        app.dependency_overrides[auth_security.get_and_return_refresh_token] = lambda: "mock_rt"
+
+        response = auth_client.post("/auth/logout")
+
+        assert response.status_code == 200
+        mock_delete_session.assert_called_once()
+        mock_delete_children.assert_not_called()
+        mock_delete_tickets.assert_not_called()
+        mock_clear_cookies.assert_called_once()
+
+
+# ------------------------------------------------------------------
+# POST /auth/webview-ticket + /auth/webview-exchange
+# ------------------------------------------------------------------
+
+
+class TestWebViewTicketEndpoints:
+    """Tests for native ticket issue and SPA exchange."""
+
+    @patch("modules.auth.router.webview_ticket_utils.issue_webview_ticket")
+    def test_webview_ticket_success(self, mock_issue, auth_client, auth_app):
+        mock_issue.return_value = ("opaque-ticket-value", 60)
+        app = auth_app
+        app.dependency_overrides[auth_security.get_sub_from_access_token] = lambda: 1
+        app.dependency_overrides[auth_security.get_sid_from_access_token] = lambda: "native-sid"
+
+        response = auth_client.post("/auth/webview-ticket")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["ticket"] == "opaque-ticket-value"
+        assert body["expires_in"] == 60
+        mock_issue.assert_called_once()
+
+    @patch("modules.auth.router.webview_ticket_utils.issue_webview_ticket")
+    def test_webview_ticket_session_not_found(self, mock_issue, auth_client, auth_app):
+        import modules.auth.exceptions as auth_exceptions
+
+        mock_issue.side_effect = auth_exceptions.SessionNotFoundError()
+        app = auth_app
+        app.dependency_overrides[auth_security.get_sub_from_access_token] = lambda: 1
+        app.dependency_overrides[auth_security.get_sid_from_access_token] = lambda: "missing"
+
+        response = auth_client.post("/auth/webview-ticket")
+
+        assert response.status_code == 401
+        assert response.json()["type"] == "urn:strivara:error:session-not-found"
+
+    def test_webview_ticket_access_expired_slug(self, auth_client, auth_app):
+        """Expired access JWT must be access-token-expired, not session-not-found."""
+        import modules.auth.exceptions as auth_exceptions
+
+        def _raise_expired():
+            raise auth_exceptions.AccessTokenExpiredError()
+
+        app = auth_app
+        app.dependency_overrides[auth_security.get_sub_from_access_token] = _raise_expired
+
+        response = auth_client.post("/auth/webview-ticket")
+
+        assert response.status_code == 401
+        assert response.json()["type"] == "urn:strivara:error:access-token-expired"
+
+
+class TestRefreshMobileAbsoluteLifetime:
+    """Mobile absolute 365d lifetime on /auth/refresh."""
+
+    @patch("modules.auth.router.auth_sessions_crud.get_session_by_id_not_expired")
+    def test_mobile_past_absolute_returns_session_revoked(
+        self, mock_get_session, auth_client, auth_app
+    ):
+        from datetime import datetime, timedelta
+
+        auth_app.state._client_type = "mobile"
+        mock_session = MagicMock()
+        mock_session.id = "sid-1"
+        mock_session.user_id = 1
+        mock_session.created_at = datetime.now(UTC) - timedelta(days=400)
+        mock_get_session.return_value = mock_session
+
+        app = auth_app
+        app.dependency_overrides[auth_security.validate_refresh_token] = lambda: None
+        app.dependency_overrides[auth_security.get_sub_from_refresh_token] = lambda: 1
+        app.dependency_overrides[auth_security.get_sid_from_refresh_token] = lambda: "sid-1"
+        app.dependency_overrides[auth_security.get_and_return_refresh_token] = lambda: "rt"
+        app.dependency_overrides[auth_security.header_csrf_token_scheme] = lambda: None
+
+        response = auth_client.post("/auth/refresh")
+
+        assert response.status_code == 401
+        assert response.json()["type"] == "urn:strivara:error:session-revoked"
+
+    @patch("modules.auth.router.auth_sessions_rotated_tokens_utils.get_grace_replay_token")
+    @patch("modules.auth.router.auth_sessions_rotated_tokens_utils.check_token_reuse")
+    @patch("modules.auth.router.auth_sessions_utils.validate_session_timeout")
+    @patch("modules.auth.router.auth_sessions_crud.get_session_by_id")
+    @patch("modules.auth.router.auth_sessions_crud.get_session_by_id_not_expired")
+    def test_grace_replay_refuses_deleted_session(
+        self,
+        mock_get_session,
+        mock_get_by_id,
+        mock_validate_timeout,
+        mock_check_reuse,
+        mock_grace,
+        auth_client,
+        auth_app,
+    ):
+        """If the session row vanishes inside the grace window, refuse replay."""
+        from datetime import datetime, timedelta
+
+        auth_app.state._client_type = "web"
+        mock_session = MagicMock()
+        mock_session.id = "web-sid"
+        mock_session.user_id = 1
+        mock_session.created_at = datetime.now(UTC) - timedelta(days=1)
+        mock_session.refresh_token = "hash"
+        mock_session.csrf_token_hash = None
+        mock_session.token_family_id = "fam"
+        mock_get_session.return_value = mock_session
+        mock_validate_timeout.return_value = None
+        mock_check_reuse.return_value = (True, True)
+        mock_get_by_id.return_value = None  # deleted after logout
+
+        app = auth_app
+        app.dependency_overrides[auth_security.validate_refresh_token] = lambda: None
+        app.dependency_overrides[auth_security.get_sub_from_refresh_token] = lambda: 1
+        app.dependency_overrides[auth_security.get_sid_from_refresh_token] = lambda: "web-sid"
+        app.dependency_overrides[auth_security.get_and_return_refresh_token] = lambda: "old-rt"
+        app.dependency_overrides[auth_security.header_csrf_token_scheme] = lambda: None
+
+        response = auth_client.post("/auth/refresh")
+
+        assert response.status_code == 401
+        assert response.json()["type"] == "urn:strivara:error:session-revoked"
+        mock_grace.assert_not_called()
+
+    @patch("modules.auth.router.webview_ticket_utils.exchange_webview_ticket")
+    def test_webview_exchange_success(self, mock_exchange, auth_client):
+        mock_exchange.return_value = {
+            "session_id": "web-sid",
+            "access_token": "at",
+            "csrf_token": "csrf",
+            "token_type": "bearer",
+            "expires_in": 900,
+            "refresh_token_expires_in": 2592000,
+        }
+
+        response = auth_client.post(
+            "/auth/webview-exchange",
+            json={"ticket": "a" * 32},
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["session_id"] == "web-sid"
+        assert body["access_token"] == "at"
+        assert body["csrf_token"] == "csrf"
+
+    @patch("modules.auth.router.webview_ticket_utils.exchange_webview_ticket")
+    def test_webview_exchange_ticket_consumed(self, mock_exchange, auth_client):
+        import modules.auth.exceptions as auth_exceptions
+
+        mock_exchange.side_effect = auth_exceptions.TicketConsumedError()
+
+        response = auth_client.post(
+            "/auth/webview-exchange",
+            json={"ticket": "a" * 32},
+        )
+
+        assert response.status_code == 401
+        assert response.json()["type"] == "urn:strivara:error:ticket-consumed"

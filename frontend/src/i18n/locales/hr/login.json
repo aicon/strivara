@@ -50,5 +50,10 @@
   "noLoginMethods": "Na ovom poslužitelju nije omogućena nijedna metoda prijave",
   "imageAlt": "Strivara ilustracija za prijavu",
   "tagline1": "Pratite svaki pokret",
-  "tagline2": "Posjedujte svaki trenutak"
+  "tagline2": "Posjedujte svaki trenutak",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

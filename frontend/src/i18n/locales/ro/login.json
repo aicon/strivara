@@ -50,5 +50,10 @@
   "noLoginMethods": "Nicio metodă de autentificare nu este activată pe acest server",
   "imageAlt": "Ilustrație de autentificare Strivara",
   "tagline1": "Urmărește fiecare mișcare",
-  "tagline2": "Trăiește fiecare moment"
+  "tagline2": "Trăiește fiecare moment",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

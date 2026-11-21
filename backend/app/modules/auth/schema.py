@@ -136,3 +136,29 @@ class LogoutResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     message: StrictStr
+
+
+class WebViewTicketResponse(BaseModel):
+    """Opaque short-lived ticket for WebView session exchange.
+
+    Attributes:
+        ticket: Raw ticket (never stored server-side; only its hash is).
+        expires_in: Seconds until the ticket expires.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    ticket: StrictStr
+    expires_in: StrictInt = Field(..., ge=1)
+
+
+class WebViewExchangeRequest(BaseModel):
+    """Request body for redeeming a WebView ticket.
+
+    Attributes:
+        ticket: Opaque ticket previously issued by ``/webview-ticket``.
+    """
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    ticket: StrictStr = Field(..., min_length=16, max_length=512)

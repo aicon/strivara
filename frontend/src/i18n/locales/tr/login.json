@@ -50,5 +50,10 @@
   "noLoginMethods": "Bu sunucuda etkin bir giriş yöntemi yok",
   "imageAlt": "Strivara giriş görseli",
   "tagline1": "Her hareketi takip et",
-  "tagline2": "Her anın sahibi ol"
+  "tagline2": "Her anın sahibi ol",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

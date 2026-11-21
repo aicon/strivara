@@ -30,15 +30,28 @@ if JWT_ALGORITHM not in JWT_ALLOWED_ALGORITHMS:
     raise ValueError(f"ALGORITHM={JWT_ALGORITHM!r} is not in the allow-list {sorted(JWT_ALLOWED_ALGORITHMS)}.")
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES: Final[int] = int(os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", 15))
 JWT_REFRESH_TOKEN_EXPIRE_DAYS: Final[int] = int(os.environ.get("REFRESH_TOKEN_EXPIRE_DAYS", 30))
+# Native mobile refresh: sliding inactivity window + absolute max from created_at.
+MOBILE_REFRESH_SLIDING_DAYS: Final[int] = int(os.environ.get("MOBILE_REFRESH_SLIDING_DAYS", 90))
+MOBILE_REFRESH_ABSOLUTE_DAYS: Final[int] = int(os.environ.get("MOBILE_REFRESH_ABSOLUTE_DAYS", 365))
 JWT_SECRET_KEY: Final[str | None] = core_config.read_secret("SECRET_KEY")
 SESSION_IDLE_TIMEOUT_ENABLED: Final[bool] = os.getenv("SESSION_IDLE_TIMEOUT_ENABLED", "false").lower() == "true"
 SESSION_IDLE_TIMEOUT_HOURS: Final[int] = int(os.environ.get("SESSION_IDLE_TIMEOUT_HOURS", 1))
 SESSION_ABSOLUTE_TIMEOUT_HOURS: Final[int] = int(os.environ.get("SESSION_ABSOLUTE_TIMEOUT_HOURS", 24))
+# Short-lived opaque ticket for native→WebView session handoff.
+WEBVIEW_TICKET_TTL_SECONDS: Final[int] = int(os.environ.get("WEBVIEW_TICKET_TTL_SECONDS", 60))
 
 if JWT_ACCESS_TOKEN_EXPIRE_MINUTES <= 0:
     raise ValueError("ACCESS_TOKEN_EXPIRE_MINUTES must be positive")
 if JWT_REFRESH_TOKEN_EXPIRE_DAYS <= 0:
     raise ValueError("REFRESH_TOKEN_EXPIRE_DAYS must be positive")
+if MOBILE_REFRESH_SLIDING_DAYS <= 0:
+    raise ValueError("MOBILE_REFRESH_SLIDING_DAYS must be positive")
+if MOBILE_REFRESH_ABSOLUTE_DAYS <= 0:
+    raise ValueError("MOBILE_REFRESH_ABSOLUTE_DAYS must be positive")
+if MOBILE_REFRESH_ABSOLUTE_DAYS < MOBILE_REFRESH_SLIDING_DAYS:
+    raise ValueError("MOBILE_REFRESH_ABSOLUTE_DAYS must be >= MOBILE_REFRESH_SLIDING_DAYS")
+if WEBVIEW_TICKET_TTL_SECONDS <= 0:
+    raise ValueError("WEBVIEW_TICKET_TTL_SECONDS must be positive")
 if not JWT_SECRET_KEY:
     raise ValueError("SECRET_KEY environment variable is required")
 

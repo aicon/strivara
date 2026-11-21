@@ -30,8 +30,9 @@ const profileRoute = computed<RouteLocationRaw>(() =>
     : { name: 'settings-profile' },
 )
 
-/** Logs out and returns to the home screen. */
+/** Logs out and returns to the login / Mobile WebView gate screen. */
 async function signOut(): Promise<void> {
+  // auth.logout() uses requestNativeLogout in the Mobile WebView (A-option).
   await auth.logout()
   await router.push({ name: 'login', query: { logoutSuccess: 'true' } })
 }

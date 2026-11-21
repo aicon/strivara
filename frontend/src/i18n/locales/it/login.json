@@ -50,5 +50,10 @@
   "noLoginMethods": "Nessun metodo di accesso è abilitato su questo server",
   "imageAlt": "Illustrazione di accesso a Strivara",
   "tagline1": "Registra ogni movimento",
-  "tagline2": "Possiedi ogni momento"
+  "tagline2": "Possiedi ogni momento",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

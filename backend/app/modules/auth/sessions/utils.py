@@ -17,6 +17,7 @@ import core.logger as core_logger
 import core.network as core_network
 import modules.auth._internal.password_hasher as auth_password_hasher
 import modules.auth.constants as auth_constants
+import modules.auth.exceptions as auth_exceptions
 import modules.auth.sessions.crud as auth_sessions_crud
 import modules.auth.sessions.models as auth_sessions_models
 import modules.auth.sessions.schema as auth_sessions_schema
@@ -25,6 +26,55 @@ import modules.users.users.schema as users_schema
 from core.database import SessionLocal
 
 logger = core_logger.get_logger(__name__)
+
+
+def as_utc(value: datetime) -> datetime:
+    """Normalize DB datetimes; SQLite often returns naive UTC walls."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def compute_mobile_refresh_expiry(
+    created_at: datetime,
+    *,
+    now: datetime | None = None,
+) -> datetime:
+    """
+    Compute mobile refresh expiry: min(now+90d, created_at+365d).
+
+    Args:
+        created_at: Native session creation timestamp.
+        now: Clock override for tests.
+
+    Returns:
+        Aware UTC expiry shared by DB ``expires_at`` and refresh JWT ``exp``.
+
+    Raises:
+        SessionRevokedError: Absolute 365-day lifetime already reached.
+    """
+    current = as_utc(now or datetime.now(UTC))
+    created = as_utc(created_at)
+    absolute = created + timedelta(days=auth_constants.MOBILE_REFRESH_ABSOLUTE_DAYS)
+    if current >= absolute:
+        raise auth_exceptions.SessionRevokedError(
+            detail="Native session exceeded absolute lifetime",
+        )
+    sliding = current + timedelta(days=auth_constants.MOBILE_REFRESH_SLIDING_DAYS)
+    return min(sliding, absolute)
+
+
+def resolve_refresh_expiry(
+    *,
+    client_type: str,
+    created_at: datetime,
+    now: datetime | None = None,
+) -> datetime:
+    """Refresh expiry for ``client_type`` (mobile 90/365, web 30d)."""
+    if client_type == "mobile":
+        return compute_mobile_refresh_expiry(created_at, now=now)
+    current = as_utc(now or datetime.now(UTC))
+    return current + timedelta(days=auth_constants.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
 
 
 class DeviceType(Enum):
@@ -147,6 +197,7 @@ def create_session_object(
     refresh_token_exp: datetime,
     oauth_state_id: str | None = None,
     csrf_token_hash: str | None = None,
+    parent_session_id: str | None = None,
 ) -> auth_sessions_schema.UsersSessionsInternal:
     """
     Create session object with device and request metadata.
@@ -159,6 +210,7 @@ def create_session_object(
         refresh_token_exp: Refresh token expiration datetime.
         oauth_state_id: Optional OAuth state ID for PKCE.
         csrf_token_hash: Hashed CSRF token for validation.
+        parent_session_id: Native parent session for WebView children.
 
     Returns:
         Session object with user, device, and request details.
@@ -187,6 +239,7 @@ def create_session_object(
         rotation_count=0,
         last_rotation_at=None,
         csrf_token_hash=csrf_token_hash,
+        parent_session_id=parent_session_id,
     )
 
 
@@ -235,6 +288,7 @@ def edit_session_object(
         rotation_count=new_rotation_count,
         last_rotation_at=now,
         csrf_token_hash=csrf_token_hash,
+        parent_session_id=session.parent_session_id,
     )
 
 
@@ -247,6 +301,10 @@ def create_session(
     db: Session,
     oauth_state_id: str | None = None,
     csrf_token: str | None = None,
+    parent_session_id: str | None = None,
+    *,
+    refresh_token_exp: datetime | None = None,
+    commit: bool = True,
 ) -> None:
     """
     Create new user session and store in database.
@@ -260,12 +318,16 @@ def create_session(
         db: Database session for storing.
         oauth_state_id: Optional OAuth state ID for PKCE.
         csrf_token: Plain CSRF token to hash and store.
+        parent_session_id: Native parent session for WebView children.
+        refresh_token_exp: Explicit refresh expiry (mobile 90/365 or web 30d).
+        commit: Whether to commit immediately (False for atomic exchange).
 
     Raises:
         HTTPException: If database error occurs.
     """
-    # Calculate the refresh token expiration date
-    exp = datetime.now(UTC) + timedelta(days=auth_constants.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
+    exp = refresh_token_exp or (
+        datetime.now(UTC) + timedelta(days=auth_constants.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
+    )
 
     # Compute HMAC-SHA256 of the CSRF token if provided
     csrf_hash = _hash_csrf_token(csrf_token) if csrf_token else None
@@ -279,10 +341,11 @@ def create_session(
         exp,
         oauth_state_id,
         csrf_hash,
+        parent_session_id=parent_session_id,
     )
 
     # Add the session to the database
-    auth_sessions_crud.create_session(new_session, db)
+    auth_sessions_crud.create_session(new_session, db, commit=commit)
 
 
 def edit_session(
@@ -292,6 +355,8 @@ def edit_session(
     password_hasher: auth_password_hasher.PasswordHasher,
     db: Session,
     new_csrf_token: str | None = None,
+    *,
+    refresh_token_exp: datetime | None = None,
 ) -> None:
     """
     Update existing user session with new refresh token.
@@ -303,12 +368,14 @@ def edit_session(
         password_hasher: Utility for hashing tokens.
         db: Database session for committing changes.
         new_csrf_token: Plain CSRF token to hash and store.
+        refresh_token_exp: Explicit refresh expiry (must match JWT ``exp``).
 
     Raises:
         HTTPException: If database error occurs.
     """
-    # Calculate the refresh token expiration date
-    exp = datetime.now(UTC) + timedelta(days=auth_constants.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
+    exp = refresh_token_exp or (
+        datetime.now(UTC) + timedelta(days=auth_constants.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
+    )
 
     # Compute HMAC-SHA256 of the new CSRF token if provided
     csrf_hash = _hash_csrf_token(new_csrf_token) if new_csrf_token else None

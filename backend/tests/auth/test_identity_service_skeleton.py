@@ -228,19 +228,22 @@ class TestResolveFromAccessToken:
         assert "profile" in result.scopes
         assert result.user_id == 1
 
-    def test_expired_token_raises_401(
+    def test_expired_token_raises_access_token_expired(
         self,
         service: DefaultIdentityService,
         mock_token_manager: MagicMock,
     ):
-        """Propagates HTTPException from validate_access_expiration_logged."""
+        """Maps expired access JWT to AccessTokenExpiredError (stable slug)."""
+        import modules.auth.exceptions as auth_exceptions
+
         mock_token_manager.validate_access_expiration_logged.side_effect = HTTPException(
-            status_code=401, detail="expired"
+            status_code=401, detail="Token is expired."
         )
-        with pytest.raises(HTTPException) as exc_info:
+        with pytest.raises(auth_exceptions.AccessTokenExpiredError) as exc_info:
             service.resolve_from_access_token("expired_token")
 
         assert exc_info.value.status_code == 401
+        assert exc_info.value.code == "access-token-expired"
 
     def test_non_decimal_sub_raises_401(
         self,

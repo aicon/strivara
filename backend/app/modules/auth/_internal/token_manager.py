@@ -341,6 +341,8 @@ class TokenManager:
         session_id: str,
         user: users_schema.UsersRead,
         token_type: TokenType,
+        *,
+        expires_at: datetime | None = None,
     ) -> tuple[datetime, str]:
         """
         Creates a JWT token for a user session with appropriate access scope
@@ -352,6 +354,9 @@ class TokenManager:
                 details.
             token_type (TokenType): The type of token to create (access or
                 refresh).
+            expires_at: Optional explicit expiry (mobile sliding/absolute).
+                When omitted, access uses minutes and refresh uses the web
+                default day count.
 
         Returns:
             tuple[datetime, str]: A tuple containing the token's expiration
@@ -366,9 +371,12 @@ class TokenManager:
         else:
             scope = auth_constants.ADMIN_ACCESS_SCOPE
 
-        exp = datetime.now(UTC) + timedelta(minutes=auth_constants.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
-        if token_type == TokenType.REFRESH:
+        if expires_at is not None:
+            exp = expires_at
+        elif token_type == TokenType.REFRESH:
             exp = datetime.now(UTC) + timedelta(days=auth_constants.JWT_REFRESH_TOKEN_EXPIRE_DAYS)
+        else:
+            exp = datetime.now(UTC) + timedelta(minutes=auth_constants.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
 
         # Set now
         now = int(datetime.now(UTC).timestamp())

@@ -146,6 +146,7 @@ def get_session_with_oauth_state(
 def create_session(
     session: auth_sessions_schema.UsersSessionsInternal,
     db: Session,
+    commit: bool = True,
 ) -> auth_sessions_models.UsersSessions:
     """
     Create a new user session in the database.
@@ -153,6 +154,7 @@ def create_session(
     Args:
         session: The session data to be created.
         db: SQLAlchemy database session.
+        commit: Whether to commit immediately.
 
     Returns:
         The newly created session object.
@@ -162,9 +164,85 @@ def create_session(
     """
     db_session = auth_sessions_models.UsersSessions(**session.model_dump())
     db.add(db_session)
-    db.commit()
-    db.refresh(db_session)
+    if commit:
+        db.commit()
+        db.refresh(db_session)
+    else:
+        db.flush()
     return db_session
+
+
+@core_decorators.handle_db_errors
+def get_session_by_id_for_update(
+    session_id: str,
+    db: Session,
+) -> auth_sessions_models.UsersSessions | None:
+    """
+    Lock and load a session row for update (FOR UPDATE).
+
+    On SQLite ``FOR UPDATE`` is a no-op; callers should open the
+    transaction with ``BEGIN IMMEDIATE`` first.
+
+    Args:
+        session_id: The unique identifier of the session.
+        db: Database session inside an open transaction.
+
+    Returns:
+        Locked session row, or None if missing.
+    """
+    stmt = (
+        select(auth_sessions_models.UsersSessions)
+        .where(auth_sessions_models.UsersSessions.id == session_id)
+        .with_for_update()
+    )
+    return db.execute(stmt).scalar_one_or_none()
+
+
+@core_decorators.handle_db_errors
+def delete_child_sessions_by_parent(
+    parent_session_id: str,
+    db: Session,
+    *,
+    commit: bool = True,
+) -> int:
+    """
+    Delete all WebView child sessions linked to a native parent.
+
+    Args:
+        parent_session_id: Native session id.
+        db: Database session.
+        commit: Whether to commit immediately.
+
+    Returns:
+        Number of child sessions deleted.
+    """
+    child_ids_stmt = select(auth_sessions_models.UsersSessions.id).where(
+        auth_sessions_models.UsersSessions.parent_session_id == parent_session_id
+    )
+    child_ids = list(db.execute(child_ids_stmt).scalars().all())
+    if not child_ids:
+        return 0
+
+    for child_id in child_ids:
+        child = db.execute(
+            select(auth_sessions_models.UsersSessions).where(
+                auth_sessions_models.UsersSessions.id == child_id
+            )
+        ).scalar_one_or_none()
+        if child is None:
+            continue
+        auth_sessions_rotated_tokens_crud.delete_by_family(
+            child.token_family_id, db, commit=False
+        )
+        db.execute(
+            delete(auth_sessions_models.UsersSessions).where(
+                auth_sessions_models.UsersSessions.id == child_id
+            )
+        )
+
+    if commit:
+        db.commit()
+    return len(child_ids)
 
 
 @core_decorators.handle_db_errors

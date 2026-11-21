@@ -124,6 +124,8 @@ def create_tokens(
     user: users_schema.UsersRead,
     token_manager: auth_token_manager.TokenManager,
     session_id: str | None = None,
+    *,
+    refresh_expires_at: datetime | None = None,
 ) -> tuple[str, datetime, str, datetime, str, str]:
     """
     Generates session tokens for a user, including access token, refresh token, and CSRF token.
@@ -132,6 +134,7 @@ def create_tokens(
         user (users_schema.UsersRead): The user object for whom the tokens are being created.
         token_manager (auth_token_manager.TokenManager): The token manager responsible for token creation.
         session_id (str | None, optional): An optional session ID. If not provided, a new unique session ID is generated.
+        refresh_expires_at: Optional explicit refresh JWT/DB expiry (mobile 90/365).
 
     Returns:
         tuple[str, datetime, str, datetime, str, str]:
@@ -151,7 +154,10 @@ def create_tokens(
     access_token_exp, access_token = token_manager.create_token(session_id, user, auth_token_manager.TokenType.ACCESS)
 
     refresh_token_exp, refresh_token = token_manager.create_token(
-        session_id, user, auth_token_manager.TokenType.REFRESH
+        session_id,
+        user,
+        auth_token_manager.TokenType.REFRESH,
+        expires_at=refresh_expires_at,
     )
 
     csrf_token = token_manager.create_csrf_token()
@@ -380,6 +386,13 @@ def complete_login(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    # Mobile: sliding 90d capped by absolute 365d from created_at (= now on login).
+    # Web / WebView exchange: default web refresh TTL (30d).
+    refresh_expires_at = auth_sessions_utils.resolve_refresh_expiry(
+        client_type=client_type,
+        created_at=datetime.now(UTC),
+    )
+
     # Create the tokens
     (
         session_id,
@@ -388,7 +401,7 @@ def complete_login(
         refresh_token_exp,
         refresh_token,
         csrf_token,
-    ) = create_tokens(user, token_manager)
+    ) = create_tokens(user, token_manager, refresh_expires_at=refresh_expires_at)
 
     # Create the session and store it in the database
     # Note: csrf_token is NOT stored on initial login (csrf_token_hash = None).
@@ -402,6 +415,7 @@ def complete_login(
         refresh_token,
         password_hasher,
         db,
+        refresh_token_exp=refresh_token_exp,
     )
 
     # Token delivery based on client type (web cookie vs mobile body) is

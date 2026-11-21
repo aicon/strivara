@@ -50,5 +50,10 @@
   "noLoginMethods": "Auf diesem Server sind keine Anmeldemethoden aktiviert",
   "imageAlt": "Strivara Anmelde-Illustration",
   "tagline1": "Jeden Schritt verfolgen",
-  "tagline2": "Jeden Moment besitzen"
+  "tagline2": "Jeden Moment besitzen",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

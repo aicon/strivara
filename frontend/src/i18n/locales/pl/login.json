@@ -50,5 +50,10 @@
   "noLoginMethods": "Na tym serwerze nie włączono żadnych metod logowania",
   "imageAlt": "Ilustracja logowania Strivara",
   "tagline1": "Śledź każdy ruch",
-  "tagline2": "Posiądź każdą chwilę"
+  "tagline2": "Posiądź każdą chwilę",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

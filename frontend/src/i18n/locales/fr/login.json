@@ -50,5 +50,10 @@
   "noLoginMethods": "Aucune méthode de connexion n'est activée sur ce serveur",
   "imageAlt": "Illustration de connexion Strivara",
   "tagline1": "Suivez chaque mouvement",
-  "tagline2": "Vivez chaque instant"
+  "tagline2": "Vivez chaque instant",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

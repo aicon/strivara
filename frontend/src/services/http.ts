@@ -341,7 +341,8 @@ export async function apiFetch<T>(path: string, init: ApiFetchOptions = {}): Pro
       init.retryOnUnauthorized !== false &&
       path !== '/auth/login' &&
       path !== '/auth/mfa/verify' &&
-      path !== '/auth/refresh'
+      path !== '/auth/refresh' &&
+      path !== '/auth/webview-exchange'
 
     if (!shouldRetry) {
       throw error

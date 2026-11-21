@@ -50,5 +50,10 @@
   "noLoginMethods": "Ingen innloggingsmetoder er aktivert på denne serveren",
   "imageAlt": "Strivara innloggingsillustrasjon",
   "tagline1": "Spor hver bevegelse",
-  "tagline2": "Eie hvert øyeblikk"
+  "tagline2": "Eie hvert øyeblikk",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

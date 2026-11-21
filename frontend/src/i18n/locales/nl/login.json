@@ -50,5 +50,10 @@
   "noLoginMethods": "Er zijn geen inlogmethoden ingeschakeld op deze server",
   "imageAlt": "Strivara inlog-illustratie",
   "tagline1": "Registreer elke beweging",
-  "tagline2": "Bezit elk moment"
+  "tagline2": "Bezit elk moment",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

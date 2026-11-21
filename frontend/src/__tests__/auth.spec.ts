@@ -9,11 +9,17 @@ import { HttpError } from '@/services/http'
 import { queryKeys } from '@/services/queryKeys'
 import { fetchCurrentUser } from '@/features/auth/services/profile'
 import {
+  exchangeWebViewTicket,
   loginWithPassword,
   logoutSession,
   refreshSession,
   verifyMfaLogin,
 } from '@/features/auth/services/session'
+import {
+  isMobileWebView,
+  requestNativeLogout,
+  requestWebViewTicket,
+} from '@/features/auth/services/mobileBridge'
 import { queryClient } from '@/plugins/vueQuery'
 import { useAuthStore } from '@/features/auth/stores/auth'
 
@@ -31,6 +37,14 @@ vi.mock('@/features/auth/services/session', () => ({
   logoutSession: vi.fn<typeof logoutSession>(),
   refreshSession: vi.fn<typeof refreshSession>(),
   verifyMfaLogin: vi.fn<typeof verifyMfaLogin>(),
+  exchangeWebViewTicket: vi.fn<typeof exchangeWebViewTicket>(),
+}))
+
+vi.mock('@/features/auth/services/mobileBridge', () => ({
+  isMobileWebView: vi.fn(() => false),
+  requestWebViewTicket: vi.fn(),
+  openNativeLogin: vi.fn(),
+  requestNativeLogout: vi.fn(),
 }))
 
 const realtimeConnect = vi.fn<() => void>()
@@ -188,5 +202,91 @@ describe('auth store', () => {
 
     // Already cleared — a second signal reports no active session.
     expect(auth.handleSessionExpired()).toBe(false)
+  })
+
+  it('exchanges a native WebView ticket into a web session', async () => {
+    vi.mocked(isMobileWebView).mockReturnValue(true)
+    vi.mocked(requestWebViewTicket).mockResolvedValue('ticket-1')
+    vi.mocked(exchangeWebViewTicket).mockResolvedValue(tokenResponse)
+    vi.mocked(fetchCurrentUser).mockResolvedValue(authUser)
+
+    const auth = useAuthStore()
+    await expect(auth.exchangeFromNativeTicket()).resolves.toBe(true)
+
+    expect(requestWebViewTicket).toHaveBeenCalledTimes(1)
+    expect(exchangeWebViewTicket).toHaveBeenCalledWith('ticket-1')
+    expect(auth.isAuthenticated).toBe(true)
+    expect(setAuthTokens).toHaveBeenCalledWith('access-token', 'csrf-token')
+  })
+
+  it('requests a new ticket after a failed exchange and never reuses the first', async () => {
+    vi.mocked(isMobileWebView).mockReturnValue(true)
+    vi.mocked(requestWebViewTicket)
+      .mockResolvedValueOnce('ticket-a')
+      .mockResolvedValueOnce('ticket-b')
+    vi.mocked(exchangeWebViewTicket)
+      .mockRejectedValueOnce(new HttpError(401, 'Unauthorized', 'consumed', 'ticket-consumed'))
+      .mockResolvedValueOnce(tokenResponse)
+    vi.mocked(fetchCurrentUser).mockResolvedValue(authUser)
+
+    const auth = useAuthStore()
+    await expect(auth.exchangeFromNativeTicket()).resolves.toBe(true)
+
+    expect(requestWebViewTicket).toHaveBeenCalledTimes(2)
+    expect(exchangeWebViewTicket).toHaveBeenNthCalledWith(1, 'ticket-a')
+    expect(exchangeWebViewTicket).toHaveBeenNthCalledWith(2, 'ticket-b')
+    expect(auth.isAuthenticated).toBe(true)
+  })
+
+  it('coalesces concurrent exchanges into a single flight', async () => {
+    vi.mocked(isMobileWebView).mockReturnValue(true)
+    let releaseTicket!: (value: string) => void
+    vi.mocked(requestWebViewTicket).mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          releaseTicket = resolve
+        }),
+    )
+    vi.mocked(exchangeWebViewTicket).mockResolvedValue(tokenResponse)
+    vi.mocked(fetchCurrentUser).mockResolvedValue(authUser)
+
+    const auth = useAuthStore()
+    const first = auth.exchangeFromNativeTicket()
+    const second = auth.exchangeFromNativeTicket()
+    releaseTicket('shared-ticket')
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true])
+
+    expect(requestWebViewTicket).toHaveBeenCalledTimes(1)
+    expect(exchangeWebViewTicket).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses requestNativeLogout in Mobile WebView and skips logoutSession', async () => {
+    vi.mocked(isMobileWebView).mockReturnValue(true)
+    vi.mocked(requestNativeLogout).mockResolvedValue(undefined)
+    vi.mocked(loginWithPassword).mockResolvedValue(tokenResponse)
+    vi.mocked(fetchCurrentUser).mockResolvedValue(authUser)
+
+    const auth = useAuthStore()
+    await auth.login('demo', 'password123')
+    await auth.logout()
+
+    expect(requestNativeLogout).toHaveBeenCalled()
+    expect(logoutSession).not.toHaveBeenCalled()
+    expect(auth.suppressAutoTicket).toBe(true)
+    expect(auth.isAuthenticated).toBe(false)
+  })
+
+  it('falls back to ticket exchange when cookie restore fails in WebView', async () => {
+    vi.mocked(isMobileWebView).mockReturnValue(true)
+    vi.mocked(refreshSession).mockRejectedValue(new HttpError(401, 'Unauthorized'))
+    vi.mocked(requestWebViewTicket).mockResolvedValue('boot-ticket')
+    vi.mocked(exchangeWebViewTicket).mockResolvedValue(tokenResponse)
+    vi.mocked(fetchCurrentUser).mockResolvedValue(authUser)
+
+    const auth = useAuthStore()
+    await auth.restoreSession()
+
+    expect(auth.isAuthenticated).toBe(true)
+    expect(exchangeWebViewTicket).toHaveBeenCalledWith('boot-ticket')
   })
 })

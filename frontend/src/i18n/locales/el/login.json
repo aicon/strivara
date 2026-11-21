@@ -50,5 +50,10 @@
   "noLoginMethods": "Δεν υπάρχουν ενεργές μέθοδοι σύνδεσης σε αυτόν τον διακομιστή",
   "imageAlt": "Εικονογράφηση σύνδεσης Strivara",
   "tagline1": "Κατέγραψε κάθε κίνηση",
-  "tagline2": "Ζήσε κάθε στιγμή"
+  "tagline2": "Ζήσε κάθε στιγμή",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

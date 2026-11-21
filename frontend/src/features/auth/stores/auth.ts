@@ -14,6 +14,12 @@ import { HttpError } from '@/services/http'
 import { queryKeys } from '@/services/queryKeys'
 import { fetchCurrentUser } from '@/features/auth/services/profile'
 import {
+  isMobileWebView,
+  requestNativeLogout,
+  requestWebViewTicket,
+} from '@/features/auth/services/mobileBridge'
+import {
+  exchangeWebViewTicket,
   loginWithPassword,
   logoutSession,
   refreshSession,
@@ -32,6 +38,9 @@ export interface MfaRequiredResult {
 
 export type LoginResult = AuthCompletedResult | MfaRequiredResult
 
+/** Max new tickets after a failed/lost exchange (never reuse the same ticket). */
+const WEBVIEW_TICKET_ATTEMPTS = 2
+
 /**
  * Checks whether an auth error is an expected, non-reportable outcome (an
  * unauthenticated or absent session) rather than a real fault worth capturing.
@@ -44,6 +53,8 @@ function isExpectedAuthError(error: unknown): boolean {
 }
 
 let restorePromise: Promise<void> | null = null
+let exchangePromise: Promise<boolean> | null = null
+let exchangeGeneration = 0
 
 let accountLocaleReady: Promise<void> = Promise.resolve()
 
@@ -103,6 +114,8 @@ export const useAuthStore = defineStore('auth', () => {
   const sessionId = ref<string | null>(null)
   const isReady = ref(false)
   const isAuthenticated = ref(false)
+  /** When true, WebView must not auto-request tickets (native logout in flight). */
+  const suppressAutoTicket = ref(false)
 
   /**
    * Completes a token response by storing tokens and hydrating the profile.
@@ -175,8 +188,67 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
+   * Single-flight WebView ticket exchange with stale-generation guard.
+   *
+   * Never retries the same ticket. On failure asks the bridge for a new ticket
+   * up to {@link WEBVIEW_TICKET_ATTEMPTS} times. An older in-flight generation
+   * must not call {@link completeTokenLogin} after a newer exchange started.
+   *
+   * @returns Whether a web session was established.
+   */
+  async function exchangeFromNativeTicket(): Promise<boolean> {
+    if (suppressAutoTicket.value || !isMobileWebView()) {
+      return false
+    }
+
+    if (exchangePromise) {
+      return exchangePromise
+    }
+
+    const generation = ++exchangeGeneration
+    exchangePromise = (async () => {
+      for (let attempt = 0; attempt < WEBVIEW_TICKET_ATTEMPTS; attempt += 1) {
+        if (generation !== exchangeGeneration || suppressAutoTicket.value) {
+          return false
+        }
+        try {
+          const ticket = await requestWebViewTicket()
+          if (generation !== exchangeGeneration || suppressAutoTicket.value) {
+            return false
+          }
+          const tokens = await exchangeWebViewTicket(ticket)
+          if (generation !== exchangeGeneration || suppressAutoTicket.value) {
+            return false
+          }
+          await completeTokenLogin(tokens)
+          useTelemetry().trackEvent('login_succeeded', { method: 'webview_ticket' })
+          return true
+        } catch (error: unknown) {
+          if (generation !== exchangeGeneration) {
+            return false
+          }
+          if (!isExpectedAuthError(error)) {
+            useTelemetry().captureError(error, {
+              scope: 'exchangeFromNativeTicket',
+              attempt,
+            })
+          }
+          // Next loop iteration requests a *new* ticket — never reuse.
+        }
+      }
+      return false
+    })().finally(() => {
+      if (generation === exchangeGeneration) {
+        exchangePromise = null
+      }
+    })
+
+    return exchangePromise
+  }
+
+  /**
    * Restores a session after page reload using the HTTP-only refresh cookie,
-   * or tokens injected by Strivara Mobile (`window.__strivaraNativeBootstrap`).
+   * legacy native bootstrap tokens, or a WebView ticket exchange.
    */
   async function restoreSession(): Promise<void> {
     if (isReady.value) {
@@ -201,7 +273,7 @@ export const useAuthStore = defineStore('auth', () => {
           if (!isExpectedAuthError(error)) {
             useTelemetry().captureError(error, { scope: 'restoreSession.nativeBootstrap' })
           }
-          // Fall through to cookie refresh.
+          // Fall through to cookie refresh / ticket exchange.
         }
       }
 
@@ -211,6 +283,9 @@ export const useAuthStore = defineStore('auth', () => {
         clearLocalSession()
         if (!isExpectedAuthError(error)) {
           useTelemetry().captureError(error, { scope: 'restoreSession' })
+        }
+        if (isMobileWebView() && !suppressAutoTicket.value) {
+          await exchangeFromNativeTicket()
         }
       }
     })().finally(() => {
@@ -250,9 +325,44 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
+   * After a failed web refresh in the Mobile WebView, try a fresh ticket
+   * exchange before showing the static gate. Desktop callers should not use
+   * this — they go straight to login.
+   *
+   * @returns Whether recovery succeeded.
+   */
+  async function tryRecoverWebViewSession(): Promise<boolean> {
+    if (!isMobileWebView() || suppressAutoTicket.value) {
+      return false
+    }
+    clearLocalSession()
+    return exchangeFromNativeTicket()
+  }
+
+  /**
    * Logs out from the backend and always clears local auth state.
+   *
+   * In the Mobile WebView (plan A-option) delegates to
+   * {@link requestNativeLogout} so Flutter revokes native + child web sessions
+   * in one step and does not auto-ticket mid-teardown.
    */
   async function logout(): Promise<void> {
+    if (isMobileWebView()) {
+      suppressAutoTicket.value = true
+      exchangeGeneration += 1
+      exchangePromise = null
+      try {
+        await requestNativeLogout()
+      } catch (error) {
+        useTelemetry().captureError(error, { scope: 'logout.native' })
+      } finally {
+        clearLocalSession()
+        isReady.value = true
+        useTelemetry().trackEvent('logout')
+      }
+      return
+    }
+
     try {
       await logoutSession()
     } catch (error) {
@@ -270,10 +380,13 @@ export const useAuthStore = defineStore('auth', () => {
     sessionId,
     isReady,
     isAuthenticated,
+    suppressAutoTicket,
     completeTokenLogin,
     login,
     verifyMfa,
     restoreSession,
+    exchangeFromNativeTicket,
+    tryRecoverWebViewSession,
     handleSessionExpired,
     logout,
   }

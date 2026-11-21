@@ -37,6 +37,7 @@ class TestUsersSessionsModel:
         assert hasattr(model, "rotation_count")
         assert hasattr(model, "last_rotation_at")
         assert hasattr(model, "csrf_token_hash")
+        assert hasattr(model, "parent_session_id")
 
     def test_users_sessions_model_primary_key(self):
         """

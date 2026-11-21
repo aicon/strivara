@@ -50,5 +50,10 @@
   "noLoginMethods": "На цьому сервері не увімкнено жодного методу входу",
   "imageAlt": "Ілюстрація входу Strivara",
   "tagline1": "Відстежуйте кожен рух",
-  "tagline2": "Володійте кожною миттю"
+  "tagline2": "Володійте кожною миттю",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

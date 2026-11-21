@@ -56,6 +56,7 @@ const profileRoute = computed<RouteLocationRaw>(() =>
 )
 
 async function signOut(): Promise<void> {
+  // auth.logout() uses requestNativeLogout in the Mobile WebView (A-option).
   await auth.logout()
   await router.push({ name: 'login', query: { logoutSuccess: 'true' } })
 }

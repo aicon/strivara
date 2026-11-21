@@ -12,6 +12,7 @@ import { loadAppConfig } from './features/config/composables/useAppConfig'
 import { useTelemetry } from './composables/useTelemetry'
 import { useToasts } from './composables/useToasts'
 import { VueQueryPlugin, vueQueryOptions } from './plugins/vueQuery'
+import { isMobileWebView } from './features/auth/services/mobileBridge'
 import { onSessionExpired } from './services/sessionExpiry'
 import { holdAccountLocaleUntilInitial, useAuthStore } from './features/auth/stores/auth'
 
@@ -45,13 +46,21 @@ async function bootstrap(): Promise<void> {
   app.use(i18n)
   app.use(VueQueryPlugin, vueQueryOptions)
 
-  // When a mid-session token refresh fails terminally, drop local auth state
-  // and send the user to the login screen with an explanatory message.
+  // When a mid-session token refresh fails terminally, try a WebView ticket
+  // recovery first; otherwise drop local auth and send the user to login/gate.
   const authStore = useAuthStore()
   onSessionExpired(() => {
-    if (authStore.handleSessionExpired() && router.currentRoute.value.name !== 'login') {
-      void router.replace({ name: 'login', query: { sessionExpired: 'true' } })
-    }
+    void (async () => {
+      if (isMobileWebView() && !authStore.suppressAutoTicket) {
+        const recovered = await authStore.tryRecoverWebViewSession()
+        if (recovered) {
+          return
+        }
+      }
+      if (authStore.handleSessionExpired() && router.currentRoute.value.name !== 'login') {
+        void router.replace({ name: 'login', query: { sessionExpired: 'true' } })
+      }
+    })()
   })
 
   const sessionPromise = authStore.restoreSession()

@@ -271,12 +271,14 @@ async def domain_error_handler(request: Request, exc: DomainError) -> JSONRespon
     else:
         logger.debug(f"Domain error on {request.method} {request.url.path}: {exc.detail}", extra=log_context)
 
+    headers = getattr(exc, "headers", None)
     return build_problem_response(
         request=request,
         status_code=exc.status_code,
         code=exc.code,
         title=exc.title,
         detail=exc.detail,
+        headers=headers,
     )
 
 

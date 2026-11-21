@@ -50,5 +50,10 @@
   "noLoginMethods": "Não há métodos de início de sessão ativos neste servidor",
   "imageAlt": "Ilustração de início de sessão do Strivara",
   "tagline1": "Regista cada movimento",
-  "tagline2": "Conquista cada momento"
+  "tagline2": "Conquista cada momento",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

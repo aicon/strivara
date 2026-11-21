@@ -69,3 +69,21 @@ export function logoutSession(): Promise<LogoutResponse> {
     retryOnUnauthorized: false,
   })
 }
+
+/**
+ * Redeems a native-issued WebView ticket into a web session (cookie + tokens).
+ *
+ * Must never trigger the HTTP 401 refresh interceptor — a bad/consumed ticket
+ * is not a recoverable refresh case.
+ *
+ * @param ticket - Opaque ticket from {@link requestWebViewTicket}.
+ * @returns Web token response (refresh arrives as HttpOnly Set-Cookie).
+ */
+export function exchangeWebViewTicket(ticket: string): Promise<AuthTokenResponse> {
+  return apiFetch<AuthTokenResponse>('/auth/webview-exchange', {
+    method: 'POST',
+    body: JSON.stringify({ ticket }),
+    auth: false,
+    retryOnUnauthorized: false,
+  })
+}

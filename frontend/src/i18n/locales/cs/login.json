@@ -50,5 +50,10 @@
   "noLoginMethods": "Na tomto serveru nejsou povoleny žádné metody přihlášení",
   "imageAlt": "Ilustrace přihlášení Strivara",
   "tagline1": "Sledujte každý pohyb",
-  "tagline2": "Vlastněte každý okamžik"
+  "tagline2": "Vlastněte každý okamžik",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

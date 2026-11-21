@@ -94,13 +94,19 @@ def delete_expired_tokens(cutoff_time: datetime, db: Session) -> int:
 
 
 @core_decorators.handle_db_errors
-def delete_by_family(token_family_id: str, db: Session) -> int:
+def delete_by_family(
+    token_family_id: str,
+    db: Session,
+    *,
+    commit: bool = True,
+) -> int:
     """
     Delete all rotated tokens for a specific token family.
 
     Args:
         token_family_id: The family ID to delete tokens for.
         db: SQLAlchemy database session.
+        commit: Whether to commit immediately.
 
     Returns:
         Number of tokens deleted.
@@ -112,5 +118,6 @@ def delete_by_family(token_family_id: str, db: Session) -> int:
         rotated_token_models.RotatedRefreshToken.token_family_id == token_family_id
     )
     result: CursorResult[Any] = db.execute(stmt)
-    db.commit()
+    if commit:
+        db.commit()
     return result.rowcount

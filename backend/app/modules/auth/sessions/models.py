@@ -43,6 +43,8 @@ class UsersSessions(Base):
         last_rotation_at: Timestamp of last token rotation.
         csrf_token_hash: Hashed CSRF token for refresh
             validation.
+        parent_session_id: Native parent session id for
+            WebView child sessions (1:1 linkage).
         oauth_state: Relationship to OAuthState model.
         rotated_refresh_tokens: Relationship to
             RotatedRefreshToken model.
@@ -60,6 +62,13 @@ class UsersSessions(Base):
         nullable=False,
         index=True,
         comment="User ID that the session belongs",
+    )
+    parent_session_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users_sessions.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+        comment="Native parent session for WebView child sessions",
     )
     refresh_token: Mapped[str] = mapped_column(
         String(255),

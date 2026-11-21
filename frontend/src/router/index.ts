@@ -44,7 +44,8 @@ const router = createRouter({
     {
       path: '/login',
       name: 'login',
-      component: () => import('@/features/auth/views/LoginView.vue'),
+      // LoginEntryView picks MobileWebViewGateView vs LoginView by bridge presence.
+      component: () => import('@/features/auth/views/LoginEntryView.vue'),
       meta: { requiresAuth: false, guestOnly: true, bare: true },
     },
     {

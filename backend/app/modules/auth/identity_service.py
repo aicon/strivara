@@ -48,6 +48,7 @@ import modules.auth._internal.token_manager as auth_token_manager
 import modules.auth.api_keys.crud as auth_api_keys_crud
 import modules.auth.api_keys.utils as auth_api_keys_utils
 import modules.auth.credentials.crud as auth_credentials_crud
+import modules.auth.exceptions as auth_exceptions
 import modules.auth.mfa.crud as auth_mfa_crud
 import modules.auth.sessions.crud as auth_sessions_crud
 import modules.auth.utils as auth_utils
@@ -812,7 +813,15 @@ class DefaultIdentityService:
             HTTPException: 401 if the token is expired,
                 invalid, or the user is not found.
         """
-        self._token_manager.validate_access_expiration_logged(access_token)
+        try:
+            self._token_manager.validate_access_expiration_logged(access_token)
+        except HTTPException as http_err:
+            # Stable slug for Flutter: expired access → refresh, not session wipe.
+            if http_err.status_code == status.HTTP_401_UNAUTHORIZED and "expired" in str(
+                http_err.detail
+            ).lower():
+                raise auth_exceptions.AccessTokenExpiredError() from http_err
+            raise
 
         sub = self._token_manager.get_token_claim(access_token, "sub")
         if not isinstance(sub, str) or not sub.isascii() or not sub.isdecimal():

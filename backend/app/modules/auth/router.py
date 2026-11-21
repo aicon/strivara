@@ -22,6 +22,7 @@ import modules.auth._internal.internal_dependencies as auth_internal_dependencie
 import modules.auth._internal.password_hasher as auth_password_hasher
 import modules.auth._internal.security_stores as auth_security_stores
 import modules.auth._internal.token_manager as auth_token_manager
+import modules.auth.exceptions as auth_exceptions
 import modules.auth.identity_providers.utils as idp_utils
 import modules.auth.identity_service as auth_identity_service
 import modules.auth.mfa.service as mfa_service
@@ -29,6 +30,8 @@ import modules.auth.schema as auth_schema
 import modules.auth.sessions.crud as auth_sessions_crud
 import modules.auth.sessions.rotated_refresh_tokens.utils as auth_sessions_rotated_tokens_utils
 import modules.auth.sessions.utils as auth_sessions_utils
+import modules.auth.sessions.webview_tickets.crud as webview_ticket_crud
+import modules.auth.sessions.webview_tickets.utils as webview_ticket_utils
 import modules.auth.utils as auth_utils
 import modules.users.users.crud as users_crud
 import modules.users.users.utils as users_utils
@@ -503,13 +506,12 @@ async def refresh_token(
     # Get the session from the database
     session = auth_sessions_crud.get_session_by_id_not_expired(token_session_id, db)
 
-    # Check if the session was found
+    # Missing/expired session: 401 + stable slug (not 404 — that is for
+    # missing routes / resources and must not clear a native client session).
+    # Also refuses grace replay for sessions deleted by logout (child or
+    # native) even if a rotated_refresh_tokens row somehow remains.
     if session is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Session not found",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise auth_exceptions.SessionNotFoundError()
 
     # Defense-in-depth: ensure the session belongs to the user named in
     # the refresh token's `sub` claim. The refresh-token hash stored on
@@ -522,11 +524,11 @@ async def refresh_token(
         logger.warning(
             f"Refresh token session owner mismatch: token sub={token_user_id}, session user_id={session.user_id}"
         )
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid refresh token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise auth_exceptions.RefreshTokenInvalidError()
+
+    # Mobile absolute lifetime (365d from created_at) before idle/grace paths.
+    if client_type == "mobile":
+        auth_sessions_utils.compute_mobile_refresh_expiry(session.created_at)
 
     # Validate session hasn't exceeded idle or absolute timeout
     auth_sessions_utils.validate_session_timeout(session)
@@ -588,16 +590,19 @@ async def refresh_token(
         # 401 we replay the exact replacement minted on the original rotation.
         # The session is NOT re-rotated (no new rotated record, no
         # rotation_count bump), so duplicate/concurrent refreshes converge.
+        #
+        # Re-check the live session row: native logout may have deleted this
+        # (child) session after rotation but inside the grace window.
+        live_session = auth_sessions_crud.get_session_by_id(session.id, db)
+        if live_session is None:
+            raise auth_exceptions.SessionRevokedError()
+
         replay = auth_sessions_rotated_tokens_utils.get_grace_replay_token(refresh_token_value, db)
 
         if replay is None:
             # Replacement was cleaned up (or never stored); fall back to the
             # standard invalid-token response.
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid refresh token",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+            raise auth_exceptions.RefreshTokenInvalidError()
 
         replay_refresh_token, replay_refresh_token_exp = replay
 
@@ -641,11 +646,7 @@ async def refresh_token(
     is_valid = await asyncio.to_thread(password_hasher.verify_password, refresh_token_value, session.refresh_token)
 
     if not is_valid:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid refresh token",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise auth_exceptions.RefreshTokenInvalidError()
 
     # get user
     user = users_crud.get_user_by_id(token_user_id, db)
@@ -661,6 +662,13 @@ async def refresh_token(
     # Check if the user is active
     users_utils.check_user_is_active(user)
 
+    # Mobile 90/365 sliding; web stays on default refresh TTL. Same value for
+    # JWT exp claim and DB expires_at.
+    refresh_expires_at = auth_sessions_utils.resolve_refresh_expiry(
+        client_type=client_type,
+        created_at=session.created_at,
+    )
+
     # Create the new token bundle first so the rotated record can persist the
     # replacement refresh token used for idempotent in-grace replay.
     (
@@ -670,7 +678,12 @@ async def refresh_token(
         new_refresh_token_exp,
         new_refresh_token,
         new_csrf_token,
-    ) = auth_utils.create_tokens(user, token_manager, session.id)
+    ) = auth_utils.create_tokens(
+        user,
+        token_manager,
+        session.id,
+        refresh_expires_at=refresh_expires_at,
+    )
 
     # Store the rotated (old) refresh token together with the encrypted
     # replacement so a retry within the grace window can replay it.
@@ -695,6 +708,7 @@ async def refresh_token(
         password_hasher,
         db,
         new_csrf_token=new_csrf_token,
+        refresh_token_exp=new_refresh_token_exp,
     )
 
     # Opportunistically refresh IdP tokens for all linked identity providers
@@ -712,6 +726,109 @@ async def refresh_token(
         new_refresh_token,
         new_refresh_token_exp,
         new_csrf_token,
+    )
+
+
+@router.post(
+    "/webview-ticket",
+    response_model=auth_schema.WebViewTicketResponse,
+)
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
+async def create_webview_ticket(
+    request: Request,
+    token_user_id: Annotated[
+        int,
+        Depends(auth_internal_dependencies.get_sub_from_access_token),
+    ],
+    token_session_id: Annotated[
+        str,
+        Depends(auth_internal_dependencies.get_sid_from_access_token),
+    ],
+    db: Annotated[
+        Session,
+        Depends(core_database.get_db),
+    ],
+):
+    """
+    Issue a short-lived opaque ticket for SPA WebView session exchange.
+
+    Requires a valid native access token (``get_sub`` / ``get_sid`` resolve
+    and validate the Bearer JWT). The raw ticket is returned once; only its
+    SHA-256 hash is stored. Prior pending tickets for the same native
+    session are invalidated.
+
+    Args:
+        request: Incoming HTTP request (rate-limit key).
+        token_user_id: User id from the access token ``sub`` claim.
+        token_session_id: Native session id from the access token ``sid``.
+        db: Database session.
+
+    Returns:
+        ``{ ticket, expires_in }``.
+
+    Raises:
+        SessionNotFoundError: Native session missing, expired, or mismatched.
+    """
+    _ = request  # required by rate-limit dependency injection
+    ticket, expires_in = webview_ticket_utils.issue_webview_ticket(
+        user_id=token_user_id,
+        native_session_id=token_session_id,
+        db=db,
+    )
+    return auth_schema.WebViewTicketResponse(ticket=ticket, expires_in=expires_in)
+
+
+@router.post(
+    "/webview-exchange",
+    response_model=auth_schema.TokenResponseWeb,
+)
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
+async def exchange_webview_ticket(
+    body: auth_schema.WebViewExchangeRequest,
+    response: Response,
+    request: Request,
+    password_hasher: Annotated[
+        auth_password_hasher.PasswordHasher,
+        Depends(auth_password_hasher.get_password_hasher),
+    ],
+    token_manager: Annotated[
+        auth_token_manager.TokenManager,
+        Depends(auth_token_manager.get_token_manager),
+    ],
+    db: Annotated[
+        Session,
+        Depends(core_database.get_db),
+    ],
+):
+    """
+    Redeem a WebView ticket into a new web session (1:1 with native).
+
+    Locks the native parent session, atomically consumes the ticket,
+    revokes any prior child web session for that parent, then mints a
+    fresh web token family and sets the HttpOnly refresh cookie.
+
+    Args:
+        body: ``{ ticket }`` from the SPA.
+        response: HTTP response (Set-Cookie).
+        request: Incoming request (device metadata).
+        password_hasher: Refresh-token hasher.
+        token_manager: JWT minting helper.
+        db: Database session.
+
+    Returns:
+        Web token response (access + csrf; refresh as cookie).
+
+    Raises:
+        TicketInvalidError / TicketExpiredError / TicketConsumedError /
+        SessionNotFoundError on failure.
+    """
+    return webview_ticket_utils.exchange_webview_ticket(
+        ticket=body.ticket,
+        response=response,
+        request=request,
+        password_hasher=password_hasher,
+        token_manager=token_manager,
+        db=db,
     )
 
 
@@ -782,17 +899,19 @@ async def logout(
 
         # If the refresh token is not valid, raise an exception
         if not is_valid:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid refresh token",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+            raise auth_exceptions.RefreshTokenInvalidError()
 
-        # Delete the session from the database
-        auth_sessions_crud.delete_session(session.id, token_user_id, db)
-
-        # Clear all IdP refresh tokens for security
-        await idp_utils.clear_all_idp_tokens(token_user_id, db)
+        if client_type == "mobile":
+            # Native logout: revoke linked WebView children + pending tickets,
+            # then the native session itself.
+            auth_sessions_crud.delete_child_sessions_by_parent(session.id, db)
+            webview_ticket_crud.delete_tickets_for_native_session(session.id, db)
+            auth_sessions_crud.delete_session(session.id, token_user_id, db)
+            await idp_utils.clear_all_idp_tokens(token_user_id, db)
+        else:
+            # Web (desktop or WebView child): revoke only this session.
+            # Do not touch parent_session_id / native siblings.
+            auth_sessions_crud.delete_session(session.id, token_user_id, db)
 
     if client_type == "web":
         auth_utils.clear_refresh_token_cookies(response)

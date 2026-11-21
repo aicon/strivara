@@ -167,6 +167,24 @@ describe('apiFetch', () => {
     expect(refreshCount).toBe(0)
   })
 
+  it('does not attempt a refresh for webview-exchange', async () => {
+    let refreshCount = 0
+    fetchMock.mockImplementation((url: string) => {
+      if (url === '/auth/refresh') refreshCount += 1
+      return Promise.resolve(jsonResponse({ detail: 'ticket consumed' }, 401))
+    })
+
+    await expect(
+      apiFetch('/auth/webview-exchange', {
+        method: 'POST',
+        body: JSON.stringify({ ticket: 'x'.repeat(32) }),
+        auth: false,
+        retryOnUnauthorized: false,
+      }),
+    ).rejects.toBeInstanceOf(HttpError)
+    expect(refreshCount).toBe(0)
+  })
+
   it('forwards the caller abort signal verbatim when the timeout is disabled', async () => {
     let forwardedSignal: AbortSignal | null | undefined
     fetchMock.mockImplementation((_url: string, init: RequestInit) => {

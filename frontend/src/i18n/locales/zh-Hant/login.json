@@ -50,5 +50,10 @@
   "noLoginMethods": "此伺服器未啟用任何登入方式",
   "imageAlt": "Strivara 登入插圖",
   "tagline1": "記錄每一步",
-  "tagline2": "掌握每一刻"
+  "tagline2": "掌握每一刻",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }

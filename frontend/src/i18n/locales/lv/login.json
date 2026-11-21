@@ -50,5 +50,10 @@
   "noLoginMethods": "Šajā serverī nav iespējota neviena pieteikšanās metode",
   "imageAlt": "Strivara pieteikšanās ilustrācija",
   "tagline1": "Izseko katru kustību",
-  "tagline2": "Pārvaldi katru mirkli"
+  "tagline2": "Pārvaldi katru mirkli",
+  "mobileGate": {
+    "subtitle": "Continue in the Strivara app to sign in",
+    "continueButton": "Sign in with the app",
+    "hint": "Username and password stay in the app — this screen never asks for them."
+  }
 }
