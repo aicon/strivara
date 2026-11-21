@@ -57,6 +57,10 @@ def app_with_csrf():
     async def test_login():
         return {"message": "Login success"}
 
+    @app.post("/api/v1/auth/webview-exchange")
+    async def test_webview_exchange():
+        return {"message": "WebView exchange success"}
+
     # Public endpoint for testing
     @app.post("/api/v1/public/idp/session/test/callback")
     async def test_public():
@@ -226,6 +230,17 @@ class TestCSRFMiddlewareExemptPaths:
         response = client.post("/api/v1/auth/login", headers={"X-Client-Type": "web"})
         assert response.status_code == 200
         assert response.json() == {"message": "Login success"}
+
+    def test_webview_exchange_exempt_no_csrf_required(self, client):
+        """
+        WebView ticket exchange bootstraps CSRF; must not require a prior token.
+        """
+        response = client.post(
+            "/api/v1/auth/webview-exchange",
+            headers={"X-Client-Type": "web"},
+        )
+        assert response.status_code == 200
+        assert response.json() == {"message": "WebView exchange success"}
 
     def test_public_idp_route_exempt(self, client):
         """

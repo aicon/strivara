@@ -141,6 +141,8 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             "/api/v1/auth/login",
             "/api/v1/auth/mfa/verify",
             "/api/v1/auth/refresh",
+            # Bootstrap: SPA redeems a native ticket before any CSRF binding exists.
+            "/api/v1/auth/webview-exchange",
             "/api/v1/password-reset/request",
             "/api/v1/password-reset/confirm",
             "/api/v1/sign-up/request",
