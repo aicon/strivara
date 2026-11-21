@@ -2214,6 +2214,83 @@ class TestWebViewTicketEndpoints:
         assert response.status_code == 401
         assert response.json()["type"] == "urn:strivara:error:access-token-expired"
 
+    @patch("modules.auth.router.webview_ticket_utils.exchange_webview_ticket")
+    def test_webview_exchange_success(self, mock_exchange, auth_client):
+        mock_exchange.return_value = {
+            "session_id": "web-sid",
+            "access_token": "at",
+            "csrf_token": "csrf",
+            "token_type": "bearer",
+            "expires_in": 900,
+            "refresh_token_expires_in": 2592000,
+        }
+
+        response = auth_client.post(
+            "/auth/webview-exchange",
+            json={"ticket": "a" * 32},
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["session_id"] == "web-sid"
+        assert body["access_token"] == "at"
+        assert body["csrf_token"] == "csrf"
+
+    @patch("modules.auth.router.webview_ticket_utils.exchange_webview_ticket")
+    def test_webview_exchange_bypasses_csrf_middleware_without_header(
+        self,
+        mock_exchange,
+        auth_app,
+    ):
+        """Full CSRF stack: web client, no X-CSRF-Token, must not 403.
+
+        Mirrors the SPA bootstrap (X-Client-Type: web, auth:false) that
+        previously failed with ``CSRF token required`` before the path
+        was added to ``CSRFMiddleware.exempt_paths``.
+        """
+        from core.middleware import CSRFMiddleware
+        from fastapi.testclient import TestClient
+
+        mock_exchange.return_value = {
+            "session_id": "web-sid",
+            "access_token": "at",
+            "csrf_token": "csrf-from-body",
+            "token_type": "bearer",
+            "expires_in": 900,
+            "refresh_token_expires_in": 2592000,
+        }
+
+        # Production mounts CSRF on the app with /api/v1/auth/* paths.
+        stacked = FastAPI()
+        stacked.add_middleware(CSRFMiddleware)
+        stacked.include_router(auth_router.router, prefix="/api/v1/auth")
+        stacked.dependency_overrides.update(auth_app.dependency_overrides)
+
+        client = TestClient(stacked)
+        response = client.post(
+            "/api/v1/auth/webview-exchange",
+            json={"ticket": "a" * 32},
+            headers={"X-Client-Type": "web"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["csrf_token"] == "csrf-from-body"
+        assert "CSRF" not in (response.json().get("detail") or "")
+
+    @patch("modules.auth.router.webview_ticket_utils.exchange_webview_ticket")
+    def test_webview_exchange_ticket_consumed(self, mock_exchange, auth_client):
+        import modules.auth.exceptions as auth_exceptions
+
+        mock_exchange.side_effect = auth_exceptions.TicketConsumedError()
+
+        response = auth_client.post(
+            "/auth/webview-exchange",
+            json={"ticket": "a" * 32},
+        )
+
+        assert response.status_code == 401
+        assert response.json()["type"] == "urn:strivara:error:ticket-consumed"
+
 
 class TestRefreshMobileAbsoluteLifetime:
     """Mobile absolute 365d lifetime on /auth/refresh."""
@@ -2286,39 +2363,3 @@ class TestRefreshMobileAbsoluteLifetime:
         assert response.status_code == 401
         assert response.json()["type"] == "urn:strivara:error:session-revoked"
         mock_grace.assert_not_called()
-
-    @patch("modules.auth.router.webview_ticket_utils.exchange_webview_ticket")
-    def test_webview_exchange_success(self, mock_exchange, auth_client):
-        mock_exchange.return_value = {
-            "session_id": "web-sid",
-            "access_token": "at",
-            "csrf_token": "csrf",
-            "token_type": "bearer",
-            "expires_in": 900,
-            "refresh_token_expires_in": 2592000,
-        }
-
-        response = auth_client.post(
-            "/auth/webview-exchange",
-            json={"ticket": "a" * 32},
-        )
-
-        assert response.status_code == 200
-        body = response.json()
-        assert body["session_id"] == "web-sid"
-        assert body["access_token"] == "at"
-        assert body["csrf_token"] == "csrf"
-
-    @patch("modules.auth.router.webview_ticket_utils.exchange_webview_ticket")
-    def test_webview_exchange_ticket_consumed(self, mock_exchange, auth_client):
-        import modules.auth.exceptions as auth_exceptions
-
-        mock_exchange.side_effect = auth_exceptions.TicketConsumedError()
-
-        response = auth_client.post(
-            "/auth/webview-exchange",
-            json={"ticket": "a" * 32},
-        )
-
-        assert response.status_code == 401
-        assert response.json()["type"] == "urn:strivara:error:ticket-consumed"
