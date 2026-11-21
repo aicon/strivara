@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { RouterLink, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Activity, Calendar, LogOut, Search, Settings, User } from '@lucide/vue'
+import { Activity, Calendar, LogOut, Plus, Search, Settings, User } from '@lucide/vue'
 
 import LocaleSwitcher from '@/components/LocaleSwitcher.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
@@ -13,12 +13,14 @@ import { Card } from '@/components/ui/card'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import { useAuthStore } from '@/features/auth/stores/auth'
 import { useUpdateCheck } from '@/features/core/composables/useUpdateCheck'
+import { useActivityFilePicker } from '@/features/upload/composables/useActivityFilePicker'
 
 const { t } = useI18n()
 const auth = useAuthStore()
 const router = useRouter()
 const { data: currentUser } = useCurrentUser()
 const { updateAvailable, latestVersion } = useUpdateCheck()
+const { fileInput, pickFile, onFileChange, acceptedFileTypes } = useActivityFilePicker()
 
 /**
  * The current user's public profile page. Falls back to profile settings while
@@ -62,8 +64,24 @@ async function signOut(): Promise<void> {
         </RouterLink>
       </Card>
 
-      <!-- Activities / Summary -->
+      <!-- Add activity / Activities / Summary -->
       <Card padding="none" class="overflow-hidden">
+        <button
+          type="button"
+          class="flex w-full items-center gap-3 px-4 py-3 text-start text-sm text-foreground hover:bg-accent hover:text-accent-foreground"
+          @click="pickFile"
+        >
+          <Plus class="size-4" />
+          <span>{{ t('home.addActivity') }}</span>
+        </button>
+        <input
+          ref="fileInput"
+          type="file"
+          class="hidden"
+          :accept="acceptedFileTypes"
+          @change="onFileChange"
+        />
+        <hr class="border-border" />
         <RouterLink
           :to="{ name: 'activities' }"
           class="flex items-center gap-3 px-4 py-3 text-sm text-foreground hover:bg-accent hover:text-accent-foreground"

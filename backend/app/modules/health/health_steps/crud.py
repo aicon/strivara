@@ -191,6 +191,34 @@ def get_health_steps_by_date_and_user_id(
 
 
 @core_decorators.handle_db_errors
+def get_latest_steps_by_user_id(user_id: int, db: Session) -> health_steps_schema.HealthStepsRead | None:
+    """
+    Get the most recent steps record for dashboard display.
+
+    A day with no row is not zero steps. The dashboard shows the latest stored
+    day, the same way weight does, so yesterday's count stays visible.
+
+    Args:
+        user_id: User ID to fetch the latest steps for.
+        db: Database session.
+
+    Returns:
+        HealthStepsRead schema if found, None otherwise.
+
+    Raises:
+        HTTPException: If database error occurs.
+    """
+    stmt = (
+        select(health_steps_models.HealthSteps)
+        .where(health_steps_models.HealthSteps.user_id == user_id)
+        .order_by(desc(health_steps_models.HealthSteps.date))
+        .limit(1)
+    )
+    db_health_steps = db.execute(stmt).scalar_one_or_none()
+    return _transform_health_steps(db_health_steps) if db_health_steps else None
+
+
+@core_decorators.handle_db_errors
 def create_health_steps(
     user_id: int,
     health_steps: health_steps_schema.HealthStepsCreate,

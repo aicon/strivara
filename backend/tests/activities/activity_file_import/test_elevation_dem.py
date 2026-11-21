@@ -33,6 +33,45 @@ def test_a_flat_sawtooth_uses_the_installed_tile(monkeypatch, tmp_path: Path):
     assert refined[-1]["ele"] == 104.0
 
 
+def test_a_short_jump_uses_the_tile_and_leaves_the_street(monkeypatch, tmp_path: Path):
+    _write_tile(tmp_path)
+    monkeypatch.setenv("DEM_TILE_DIR", str(tmp_path))
+    waypoints = [
+        {"time": "t", "ele": 100.0, "lat": 46.2, "lon": 17.4},
+        {"time": "t", "ele": 100.4, "lat": 46.20001, "lon": 17.4},
+        {"time": "t", "ele": 112.0, "lat": 46.20002, "lon": 17.4},
+        {"time": "t", "ele": 100.6, "lat": 46.20003, "lon": 17.4},
+    ]
+    refined = prefer_dem_for_wander(waypoints)
+    assert refined[0]["ele"] == 100.0
+    assert refined[1]["ele"] == 100.4
+    assert refined[2]["ele"] == 104.0
+    assert refined[3]["ele"] == 100.6
+    assert "lat" not in refined[0]
+
+
+def test_a_short_jump_without_a_tile_holds_the_previous_sample(monkeypatch):
+    monkeypatch.delenv("DEM_TILE_DIR", raising=False)
+    waypoints = [
+        {"time": "t", "ele": 150.0, "lat": 46.2, "lon": 17.4},
+        {"time": "t", "ele": 160.0, "lat": 46.20001, "lon": 17.4},
+    ]
+    refined = prefer_dem_for_wander(waypoints)
+    assert refined[1]["ele"] == 150.0
+
+
+def test_a_real_rise_over_distance_stays_recorded(monkeypatch, tmp_path: Path):
+    _write_tile(tmp_path)
+    monkeypatch.setenv("DEM_TILE_DIR", str(tmp_path))
+    waypoints = [
+        {"time": "t", "ele": 150.0, "lat": 46.2, "lon": 17.4},
+        {"time": "t", "ele": 160.0, "lat": 46.202, "lon": 17.4},
+    ]
+    refined = prefer_dem_for_wander(waypoints)
+    assert refined[0]["ele"] == 150.0
+    assert refined[1]["ele"] == 160.0
+
+
 def test_a_climb_keeps_the_recorded_altitude(monkeypatch, tmp_path: Path):
     _write_tile(tmp_path)
     monkeypatch.setenv("DEM_TILE_DIR", str(tmp_path))

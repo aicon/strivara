@@ -1,6 +1,6 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Activity, Bike, Calendar, Heart, List, Search, type LucideIcon } from '@lucide/vue'
+import { Activity, Bike, Calendar, Heart, List, Plus, Search, type LucideIcon } from '@lucide/vue'
 
 import { useAuthStore } from '@/features/auth/stores/auth'
 
@@ -13,12 +13,15 @@ import { useAuthStore } from '@/features/auth/stores/auth'
  * @property icon - Lucide icon component.
  * @property children - Optional sub-destinations; when present the entry
  *   renders as a dropdown instead of a direct link.
+ * @property action - Optional click action instead of a route. `upload-activity`
+ *   opens the activity file picker.
  */
 export interface NavLink {
   name: string
   label: string
   icon: LucideIcon
   children?: NavLink[]
+  action?: 'upload-activity'
 }
 
 /**
@@ -39,6 +42,12 @@ export function useNavigation() {
             label: t('nav.activities'),
             icon: Activity,
             children: [
+              {
+                name: 'add-activity',
+                label: t('home.addActivity'),
+                icon: Plus,
+                action: 'upload-activity',
+              },
               { name: 'activities', label: t('nav.activitiesList'), icon: List },
               { name: 'summary', label: t('nav.summary'), icon: Calendar },
             ],

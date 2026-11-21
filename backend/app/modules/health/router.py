@@ -58,7 +58,7 @@ def read_health_daily_stats(
         HealthDashboardResponse: A consolidated response containing:
             - sleep: Latest sleep record with key metrics
             - weight: Latest weight and BMI data
-            - steps: Today's step count
+            - steps: Latest stored step count
             - fasting: Active or most recent fasting session
             - water: Today's water intake in milliliters
             - poop: Today's bowel movement count
@@ -74,8 +74,9 @@ def read_health_daily_stats(
     # Get latest weight (most recent record)
     latest_weight = health_weight_crud.get_latest_weight_by_user_id(token_user_id, db)
 
-    # Get today's steps
-    today_steps = health_steps_crud.get_health_steps_by_date_and_user_id(token_user_id, today, db)
+    # Latest stored day. Today's row is often missing until the watch syncs,
+    # and an empty today was hiding yesterday's count as "no data".
+    latest_steps = health_steps_crud.get_latest_steps_by_user_id(token_user_id, db)
 
     # Get active fasting or most recent
     active_fasting = health_fasting_crud.get_active_fasting_by_user_id(token_user_id, db)
@@ -114,9 +115,9 @@ def read_health_daily_stats(
         )
 
     steps_data = None
-    if today_steps:
+    if latest_steps:
         steps_data = health_schema.HealthStepsDashboard(
-            steps=today_steps.steps,
+            steps=latest_steps.steps,
         )
 
     fasting_data = None

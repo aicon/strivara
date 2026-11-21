@@ -435,7 +435,7 @@ onBeforeUnmount(() => {
     <button
       v-if="replay && points.length > 1 && open"
       type="button"
-      class="absolute right-3 bottom-3 z-[1100] flex size-10 items-center justify-center rounded-full bg-brand text-white shadow-lg transition-colors hover:bg-brand-mid"
+      class="absolute right-1.5 bottom-1.5 z-[1100] flex size-10 items-center justify-center rounded-full bg-brand text-white shadow-lg transition-colors hover:bg-brand-mid"
       :aria-label="$t('activities.replay.close')"
       @click="closePlayer"
     >
@@ -444,7 +444,7 @@ onBeforeUnmount(() => {
     <button
       v-if="replay && points.length > 1 && !open"
       type="button"
-      class="absolute right-3 bottom-3 z-[1100] flex size-10 items-center justify-center rounded-full bg-brand text-white shadow-lg transition-colors hover:bg-brand-mid"
+      class="absolute right-1.5 bottom-1.5 z-[1100] flex size-10 items-center justify-center rounded-full bg-brand text-white shadow-lg transition-colors hover:bg-brand-mid"
       :aria-label="$t('activities.replay.play')"
       @click="void play()"
     >

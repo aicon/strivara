@@ -206,7 +206,7 @@ class HealthDashboardResponse(BaseModel):
     Attributes:
         sleep: Latest sleep data.
         weight: Latest weight data.
-        steps: Today's step count.
+        steps: Latest stored step count.
         fasting: Active or most recent fasting session.
         water: Today's water intake.
         poop: Today's bowel movement summary.

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Activity as ActivityIcon, Plus, RefreshCw, Users as UsersIcon } from '@lucide/vue'
+import { Activity as ActivityIcon, RefreshCw, Users as UsersIcon } from '@lucide/vue'
 import type { LucideIcon } from '@lucide/vue'
 
 import HomeActivityCalendar from '@/features/home/components/HomeActivityCalendar.vue'
@@ -21,12 +21,7 @@ import { useToasts } from '@/composables/useToasts'
 import { useInfiniteScroll } from '@/composables/useInfiniteScroll'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import { useDisplayUnits } from '@/features/activities/composables/useActivityDetail'
-import { ACTIVITY_FILE_ACCEPT } from '@/features/upload/types'
-import {
-  IngestionJobFailedError,
-  IngestionJobTimeoutError,
-  useUploadActivityFileMutation,
-} from '@/features/upload/composables/useUpload'
+import { useActivityUploadPending } from '@/features/upload/composables/useActivityFilePicker'
 import {
   appendFeedPages,
   loadNextFeedPage,
@@ -150,60 +145,12 @@ useInfiniteScroll(sentinel, () => fetchNextPage(), {
   enabled: () => hasNextPage.value && !isFetchingNextPage.value,
 })
 
-// --- Add activity (file upload) ---
-const fileInput = ref<HTMLInputElement | null>(null)
-const uploadMutation = useUploadActivityFileMutation()
-const acceptedFileTypes = ACTIVITY_FILE_ACCEPT
-
 /**
  * Whether to show a placeholder card at the top of the viewer's own feed while
- * an upload is in flight. Scoped to the "mine" feed because that is where the
- * new activity is pinned to the top once the upload resolves.
+ * an upload started from the activities menu is in flight.
  */
-const showUploadPlaceholder = computed(
-  () => scope.value === 'mine' && uploadMutation.isPending.value,
-)
-
-/** Opens the hidden file picker. */
-function pickFile(): void {
-  fileInput.value?.click()
-}
-
-/**
- * Maps an upload failure to a user-facing message.
- *
- * The import now finishes after the request does, so a failure can come from
- * the upload itself or from the background parse. The backend reports the
- * latter as a closed set of sanitized codes, which are translated here; a
- * timeout is not a failure (the import may still succeed) so it gets its own
- * wording.
- *
- * @param error - The error the mutation rejected with.
- * @returns The localized message to show.
- */
-function uploadErrorMessage(error: unknown): string {
-  if (error instanceof IngestionJobTimeoutError) {
-    return t('home.upload.timeout')
-  }
-  if (error instanceof IngestionJobFailedError && error.code) {
-    return t(`home.upload.failed.${error.code}`)
-  }
-  return t('home.upload.error')
-}
-
-/** Uploads the chosen file, surfacing the outcome as a toast. */
-function onFileChange(event: Event): void {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) {
-    return
-  }
-  uploadMutation.mutate(file, {
-    onSuccess: () => toasts.success(t('home.upload.success')),
-    onError: (error) => toasts.error(uploadErrorMessage(error)),
-  })
-}
+const uploadPending = useActivityUploadPending()
+const showUploadPlaceholder = computed(() => scope.value === 'mine' && uploadPending.value)
 
 // --- Refresh integrations ---
 const refreshMutation = useRefreshActivitiesMutation()
@@ -236,14 +183,8 @@ function onRefresh(): void {
         </Card>
       </div>
 
-      <!-- Actions -->
-      <Card class="flex flex-col gap-2">
-        <Button :disabled="uploadMutation.isPending.value" @click="pickFile">
-          <Plus class="size-4" aria-hidden="true" />
-          {{ uploadMutation.isPending.value ? t('home.upload.uploading') : t('home.addActivity') }}
-        </Button>
+      <Card v-if="canRefresh" class="flex flex-col gap-2">
         <Button
-          v-if="canRefresh"
           variant="outline"
           :disabled="refreshMutation.isPending.value"
           @click="onRefresh"
@@ -256,13 +197,6 @@ function onRefresh(): void {
             refreshMutation.isPending.value ? t('home.refresh.refreshing') : t('home.refresh.label')
           }}
         </Button>
-        <input
-          ref="fileInput"
-          type="file"
-          class="hidden"
-          :accept="acceptedFileTypes"
-          @change="onFileChange"
-        />
       </Card>
 
       <!-- Distance stats — hidden on small screens. -->

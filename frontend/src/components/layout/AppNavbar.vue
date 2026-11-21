@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge'
 import { useAppConfig } from '@/features/config/composables/useAppConfig'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import { useNavigation, type NavLink } from '@/composables/useNavigation'
+import { useActivityFilePicker } from '@/features/upload/composables/useActivityFilePicker'
 import { useAuthStore } from '@/features/auth/stores/auth'
 import { useUpdateCheck } from '@/features/core/composables/useUpdateCheck'
 import { cn } from '@/lib/utils'
@@ -32,6 +33,7 @@ const { data: currentUser } = useCurrentUser()
 const router = useRouter()
 const route = useRoute()
 const { updateAvailable, latestVersion } = useUpdateCheck()
+const { fileInput, pickFile, onFileChange, acceptedFileTypes } = useActivityFilePicker()
 
 /**
  * Whether a nav entry maps to the active route, so its trigger/link can show
@@ -63,6 +65,13 @@ async function signOut(): Promise<void> {
 </script>
 
 <template>
+  <input
+    ref="fileInput"
+    type="file"
+    class="hidden"
+    :accept="acceptedFileTypes"
+    @change="onFileChange"
+  />
   <header class="sticky top-0 z-40 border-b border-border bg-card pt-safe">
     <div class="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-3 sm:px-3">
       <!-- Brand -->
@@ -92,12 +101,18 @@ async function signOut(): Promise<void> {
               <ChevronDown class="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuItem v-for="child in link.children" :key="child.name" as-child>
-                <RouterLink :to="{ name: child.name }">
+              <template v-for="child in link.children" :key="child.name">
+                <DropdownMenuItem v-if="child.action === 'upload-activity'" @select="pickFile">
                   <component :is="child.icon" class="size-4" />
                   <span>{{ child.label }}</span>
-                </RouterLink>
-              </DropdownMenuItem>
+                </DropdownMenuItem>
+                <DropdownMenuItem v-else as-child>
+                  <RouterLink :to="{ name: child.name }">
+                    <component :is="child.icon" class="size-4" />
+                    <span>{{ child.label }}</span>
+                  </RouterLink>
+                </DropdownMenuItem>
+              </template>
             </DropdownMenuContent>
           </DropdownMenu>
 

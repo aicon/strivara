@@ -57,7 +57,7 @@ export interface HealthDashboard {
   weightKg: number | null
   /** Body Mass Index, or `null`. */
   bmi: number | null
-  /** Today's step count, or `null`. */
+  /** Latest stored step count, or `null`. */
   steps: number | null
   /** Active or most recent fasting session, or `null`. */
   fasting: FastingSnapshot | null
