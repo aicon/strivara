@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type ComponentPublicInstance } from 'vue'
 import { RouterLink, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Activity, Calendar, LogOut, Plus, Search, Settings, User } from '@lucide/vue'
@@ -21,6 +21,11 @@ const router = useRouter()
 const { data: currentUser } = useCurrentUser()
 const { updateAvailable, latestVersion } = useUpdateCheck()
 const { fileInput, pickFile, onFileChange, acceptedFileTypes } = useActivityFilePicker()
+
+/** Binds the hidden file input. A string ref is not a read for vue-tsc. */
+function bindFileInput(element: Element | ComponentPublicInstance | null): void {
+  fileInput.value = element instanceof HTMLInputElement ? element : null
+}
 
 /**
  * The current user's public profile page. Falls back to profile settings while
@@ -75,7 +80,7 @@ async function signOut(): Promise<void> {
           <span>{{ t('home.addActivity') }}</span>
         </button>
         <input
-          ref="fileInput"
+          :ref="bindFileInput"
           type="file"
           class="hidden"
           :accept="acceptedFileTypes"

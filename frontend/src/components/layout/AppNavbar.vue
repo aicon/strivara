@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type ComponentPublicInstance } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown, LogOut, Settings } from '@lucide/vue'
@@ -35,6 +35,11 @@ const route = useRoute()
 const { updateAvailable, latestVersion } = useUpdateCheck()
 const { fileInput, pickFile, onFileChange, acceptedFileTypes } = useActivityFilePicker()
 
+/** Binds the hidden file input. A string ref is not a read for vue-tsc. */
+function bindFileInput(element: Element | ComponentPublicInstance | null): void {
+  fileInput.value = element instanceof HTMLInputElement ? element : null
+}
+
 /**
  * Whether a nav entry maps to the active route, so its trigger/link can show
  * the active styling. Grouped entries match when any child route is active;
@@ -66,7 +71,7 @@ async function signOut(): Promise<void> {
 
 <template>
   <input
-    ref="fileInput"
+    :ref="bindFileInput"
     type="file"
     class="hidden"
     :accept="acceptedFileTypes"
