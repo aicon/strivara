@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { createI18n } from 'vue-i18n'
 
 import MobileWebViewGateView from '@/features/auth/views/MobileWebViewGateView.vue'
 import { openNativeLogin } from '@/features/auth/services/mobileBridge'
+import i18n from '@/i18n'
 
 vi.mock('@/features/auth/services/mobileBridge', () => ({
   openNativeLogin: vi.fn().mockResolvedValue(undefined),
@@ -25,22 +25,6 @@ describe('MobileWebViewGateView', () => {
   })
 
   it('renders without a password field and opens native login', async () => {
-    const i18n = createI18n({
-      legacy: false,
-      locale: 'en',
-      messages: {
-        en: {
-          login: {
-            mobileGate: {
-              subtitle: 'Continue in the Strivara app to sign in',
-              continueButton: 'Sign in with the app',
-              hint: 'No password here',
-            },
-          },
-        },
-      },
-    })
-
     const wrapper = mount(MobileWebViewGateView, {
       global: { plugins: [i18n] },
     })
