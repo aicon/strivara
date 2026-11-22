@@ -9,6 +9,7 @@ import pytest
 from modules.activities.activity_file_import.elevation_dem import (
     _anchor_indexes,
     _cut_anchor_spikes,
+    _gaussian_smooth,
     _interpolate_elevations,
     _select_coordinates,
     prefer_dem_for_wander,
@@ -51,7 +52,7 @@ def test_a_track_with_a_tile_follows_the_anchor(monkeypatch, tmp_path: Path):
         {"time": "t", "ele": 100.6, "lat": 46.20003, "lon": 17.4},
     ]
     refined = prefer_dem_for_wander(waypoints)
-    assert [point["ele"] for point in refined] == [104.0, 104.0, 104.0, 104.0]
+    assert [point["ele"] for point in refined] == pytest.approx([104.0, 104.0, 104.0, 104.0])
     assert "lat" not in refined[0]
 
 
@@ -105,6 +106,24 @@ def test_anchors_skip_points_closer_than_fifteen_metres_and_keep_the_finish():
 def test_points_between_anchors_are_a_straight_line():
     filled = _interpolate_elevations([0, 10, 30], [0, 2], [100, 130])
     assert filled == pytest.approx([100, 110, 130])
+
+
+def test_a_shore_bump_flattens_and_a_long_climb_stays():
+    distances: list[float] = []
+    elevations: list[float] = []
+    for step in range(111):
+        distance = step * 10.0
+        distances.append(distance)
+        if 160.0 <= distance <= 240.0:
+            elevations.append(104.0 + 3.0 * (1.0 - abs(distance - 200.0) / 40.0))
+        elif distance <= 400.0:
+            elevations.append(104.0)
+        else:
+            elevations.append(104.0 + 16.0 * (distance - 400.0) / 700.0)
+    smoothed = _gaussian_smooth(distances, elevations, 35.0)
+    shore = [value for distance, value in zip(distances, smoothed, strict=True) if distance <= 300.0]
+    assert max(shore) - 104.0 < 1.5
+    assert smoothed[-1] - smoothed[0] > 14.0
 
 
 def test_a_stop_holds_elevation_until_the_track_moves():

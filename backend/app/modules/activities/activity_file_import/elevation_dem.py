@@ -7,7 +7,8 @@ coordinate with no tile keeps the recorded altitude. The original FIT or GPX
 file is never rewritten; only the stored elevation stream changes.
 
 Phone GPX altitude is replaced from anchors about 15 m apart, including the
-last point. The points between anchors follow ground distance, not time. A
+last point. The points between anchors follow ground distance, not time, and a
+distance blur then flattens a shore bump that is only one DEM cell wide. A
 clean barometric FIT series is left as recorded. When no tile covers the
 track, a jump of several metres inside a few metres of ground is still held
 flat.
@@ -37,6 +38,10 @@ _ANCHOR_SPACING_M = 15.0
 _ANCHOR_SPIKE_GRADE = 0.40
 # A fix that covers this much ground in one second is not a position.
 _MAX_GROUND_SPEED_M_S = 100.0
+# Shore trees and an embankment sit in one DEM cell and read as a bump a few
+# metres high and under a hundred metres wide. This distance blur flattens
+# that bump and leaves a climb that lasts several hundred metres.
+_DEM_SMOOTH_SIGMA_M = 35.0
 
 
 def _tile_dir() -> Path | None:
@@ -227,6 +232,36 @@ def _interpolate_elevations(
     return filled
 
 
+def _gaussian_smooth(distances: list[float], elevations: list[float], sigma: float) -> list[float]:
+    """Blur elevation by metres travelled, not by sample count or time.
+
+    Weight falls off with ground distance. Samples further than three standard
+    deviations do not contribute. A stop, where distance does not advance,
+    does not stretch the blur.
+    """
+    if sigma <= 0 or len(elevations) < 2:
+        return list(elevations)
+    radius = 3.0 * sigma
+    smoothed: list[float] = []
+    start = 0
+    for index, distance in enumerate(distances):
+        while distances[start] < distance - radius:
+            start += 1
+        end = index
+        last = len(distances) - 1
+        while end < last and distances[end + 1] <= distance + radius:
+            end += 1
+        weight_sum = 0.0
+        value_sum = 0.0
+        for cursor in range(start, end + 1):
+            delta = (distances[cursor] - distance) / sigma
+            weight = math.exp(-0.5 * delta * delta)
+            weight_sum += weight
+            value_sum += weight * elevations[cursor]
+        smoothed.append(value_sum / weight_sum if weight_sum else elevations[index])
+    return smoothed
+
+
 def _distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Great-circle distance in metres."""
     radius = 6_371_000.0
@@ -375,10 +410,14 @@ def _resample_from_dem(waypoints: list[dict]) -> list[dict] | None:
         [position for position, _elevation in sampled_anchors],
         [elevation for _position, elevation in sampled_anchors],
     )
-    filled = _interpolate_elevations(
+    filled = _gaussian_smooth(
         distances,
-        [position for position, _elevation in sampled_anchors],
-        anchor_elevations,
+        _interpolate_elevations(
+            distances,
+            [position for position, _elevation in sampled_anchors],
+            anchor_elevations,
+        ),
+        _DEM_SMOOTH_SIGMA_M,
     )
     by_index = {located[offset][0]: elevation for offset, elevation in enumerate(filled)}
     held: float | None = None
