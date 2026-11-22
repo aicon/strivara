@@ -134,6 +134,9 @@ describe('buildStreamChart', () => {
     )
     expect(metric?.render.kind).toBe('line')
     expect(metric?.render.series[0]?.data).toEqual([100, 200])
+    // 100 m of relief keeps the automatic axis.
+    expect(metric?.render.yMin).toBeUndefined()
+    expect(metric?.render.yMax).toBeUndefined()
 
     const imperial = buildStreamChart(
       stream(4, [{ ele: 100 }]),
@@ -141,6 +144,58 @@ describe('buildStreamChart', () => {
       'imperial',
     )
     expect(imperial?.render.series[0]?.data[0]).toBeCloseTo(328.084)
+  })
+
+  it('pads a flat elevation axis to a round 50 m window and leaves other charts alone', () => {
+    const flat = buildStreamChart(
+      stream(4, [{ ele: 104 }, { ele: Number.NaN }, { ele: 122 }]),
+      makeActivity({ activityType: 1, distance: 1000 }),
+      'metric',
+    )
+    expect(flat?.render.yMin).toBe(90)
+    expect(flat?.render.yMax).toBe(140)
+
+    const nearSea = buildStreamChart(
+      stream(4, [{ ele: 2 }, { ele: 10 }]),
+      makeActivity({ activityType: 1, distance: 1000 }),
+      'metric',
+    )
+    expect(nearSea?.render.yMin).toBe(0)
+    expect(nearSea?.render.yMax).toBe(50)
+
+    const belowSea = buildStreamChart(
+      stream(4, [{ ele: -8 }, { ele: 4 }]),
+      makeActivity({ activityType: 1, distance: 1000 }),
+      'metric',
+    )
+    expect(belowSea?.render.yMin).toBe(-25)
+    expect(belowSea?.render.yMax).toBe(25)
+
+    const hill = buildStreamChart(
+      stream(4, [{ ele: 100 }, { ele: 160 }]),
+      makeActivity({ activityType: 1, distance: 1000 }),
+      'metric',
+    )
+    expect(hill?.render.yMin).toBeUndefined()
+    expect(hill?.render.yMax).toBeUndefined()
+
+    const heart = buildStreamChart(
+      stream(1, [{ hr: 120 }, { hr: 130 }]),
+      makeActivity({ activityType: 1, distance: 1000 }),
+      'metric',
+    )
+    expect(heart?.render.yMin).toBeUndefined()
+    expect(heart?.render.yMax).toBeUndefined()
+  })
+
+  it('pads a flat elevation axis in feet without crossing zero', () => {
+    const chart = buildStreamChart(
+      stream(4, [{ ele: 1 }, { ele: 3 }]),
+      makeActivity({ activityType: 1, distance: 1000 }),
+      'imperial',
+    )
+    expect(chart?.render.yMin).toBe(0)
+    expect(chart?.render.yMax).toBe(180)
   })
 
   it('plots pace on a normal (non-inverted) axis and drops outlier samples', () => {

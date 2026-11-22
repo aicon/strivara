@@ -56,6 +56,15 @@ export interface ChartRenderOptions {
    */
   invertY?: boolean
   /**
+   * Fixed y-axis lower bound. Omit it to let the provider auto-scale. The
+   * elevation chart sets both bounds when a walk is flatter than 50 m.
+   */
+  yMin?: number
+  /**
+   * Fixed y-axis upper bound. Set together with {@link yMin}.
+   */
+  yMax?: number
+  /**
    * Enables interactive pan/zoom along the x-axis (wheel + drag on desktop,
    * pinch on touch). Providers without zoom support ignore this.
    */

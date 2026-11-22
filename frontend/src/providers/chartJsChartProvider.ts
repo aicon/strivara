@@ -183,6 +183,8 @@ export function buildChartConfiguration(
         y: {
           display: true,
           reverse: options.invertY ?? false,
+          min: options.yMin,
+          max: options.yMax,
           ticks: options.valueFormat
             ? { callback: (value) => options.valueFormat?.(Number(value)) ?? String(value) }
             : {},
@@ -233,6 +235,12 @@ export function createChartJsChartProvider(config: ChartJsChartProviderConfig = 
             return
           }
           chart.data = nextConfig.data
+          const nextY = nextConfig.options?.scales?.y
+          const liveY = chart.options.scales?.y
+          if (nextY && liveY) {
+            liveY.min = nextY.min
+            liveY.max = nextY.max
+          }
           chart.update()
         },
         fractionAt(clientX: number): number | null {

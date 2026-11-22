@@ -404,6 +404,74 @@ function buildStreamStats(metric: StreamMetric, activity: Activity, units: Units
   return stats
 }
 
+/** Minimum elevation-axis span. A flatter series is padded out to this. */
+const ELEVATION_AXIS_MIN_SPAN_M = 50
+/** Round step for a padded elevation axis, in metres. */
+const ELEVATION_AXIS_STEP_M = 5
+/** Round step for a padded elevation axis, in feet. */
+const ELEVATION_AXIS_STEP_FT = 20
+
+/**
+ * Y-axis bounds for a flat elevation series.
+ *
+ * A walk spanning less than 50 m gets a round window of at least that height,
+ * centred on the samples, so a 2–3 m ripple does not fill the plot. The window
+ * stays at or above zero unless a sample is negative. A hill of 50 m or more
+ * keeps the chart's automatic scale.
+ *
+ * @param values - Elevations in the display unit. Non-finite samples are ignored.
+ * @param units - The user's unit system.
+ * @returns Fixed bounds, or `null` when the axis should auto-scale.
+ */
+function elevationAxisBounds(
+  values: number[],
+  units: Units,
+): { yMin: number; yMax: number } | null {
+  const samples = values.filter((value) => Number.isFinite(value))
+  if (samples.length === 0) {
+    return null
+  }
+  const dataMin = Math.min(...samples)
+  const dataMax = Math.max(...samples)
+  const minSpan = elevationToDisplay(ELEVATION_AXIS_MIN_SPAN_M, units)
+  if (dataMax - dataMin >= minSpan) {
+    return null
+  }
+  const step = units === 'imperial' ? ELEVATION_AXIS_STEP_FT : ELEVATION_AXIS_STEP_M
+  const range = Math.ceil(minSpan / step) * step
+  const center = (dataMin + dataMax) / 2
+  const preferredLo = dataMin - (minSpan - (dataMax - dataMin)) / 2
+  const floor = dataMin < 0 ? Number.NEGATIVE_INFINITY : 0
+  let span = range
+  let lower = floor
+  let upper = floor
+  while (span <= minSpan * 4) {
+    lower = Math.max(floor, Math.ceil((dataMax - span) / step) * step)
+    upper = Math.floor(dataMin / step) * step
+    if (floor === 0) {
+      lower = Math.max(0, lower)
+      upper = Math.max(0, upper)
+    }
+    if (lower <= upper && lower + span >= dataMax) {
+      break
+    }
+    span += step
+  }
+  if (lower > upper) {
+    return null
+  }
+  let bestLo = lower
+  let bestScore = Number.POSITIVE_INFINITY
+  for (let lo = lower; lo <= upper + step * 1e-6; lo += step) {
+    const score = Math.abs(lo + span / 2 - center) * 1000 + Math.abs(lo - preferredLo)
+    if (score < bestScore) {
+      bestScore = score
+      bestLo = lo
+    }
+  }
+  return { yMin: bestLo, yMax: bestLo + span }
+}
+
 /** A renderable metric chart derived from one stream. */
 export interface StreamChart {
   /** The metric this chart plots. */
@@ -442,6 +510,7 @@ export function buildStreamChart(
   }
 
   const xAxis = buildChartXAxis(data.length, activity, units)
+  const elevationAxis = metric === 'elevation' ? elevationAxisBounds(data, units) : null
 
   return {
     metric,
@@ -457,6 +526,7 @@ export function buildStreamChart(
       valueFormat: valueFormatter(metric, type, units),
       zoom: true,
       showTooltip: false,
+      ...(elevationAxis ?? {}),
     },
     stats: buildStreamStats(metric, activity, units),
   }

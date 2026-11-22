@@ -114,8 +114,23 @@ describe('buildChartConfiguration', () => {
 
     const y = config.options?.scales?.y as Record<string, unknown> | undefined
     expect(y?.reverse).toBe(true)
+    expect(y?.min).toBeUndefined()
+    expect(y?.max).toBeUndefined()
     const ticks = y?.ticks as { callback?: (value: number) => string } | undefined
     expect(ticks?.callback?.(120)).toBe('120 bpm')
+  })
+
+  it('pins the y-axis when the elevation chart asks for a fixed window', () => {
+    const config = buildChartConfiguration({
+      kind: 'line',
+      series: [{ label: 'Elevation', data: [104, 122] }],
+      yMin: 90,
+      yMax: 140,
+    })
+
+    const y = config.options?.scales?.y as Record<string, unknown> | undefined
+    expect(y?.min).toBe(90)
+    expect(y?.max).toBe(140)
   })
 
   it('appends the x-axis unit to the tooltip title', () => {
