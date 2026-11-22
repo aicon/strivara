@@ -1,22 +1,26 @@
-"""Replace recorded altitude with DEM samples when a tile is installed.
+"""Replace GPS altitude with DEM samples when a tile is installed.
 
 Tiles are 1° ``.hgt`` files in ``DEM_TILE_DIR``. The container entrypoint fills
 that directory from the configured region pack and skips files that are already
-there, so a corrected pack can be dropped in without a code change. A coordinate
-with no tile keeps the recorded altitude.
+there, so a corrected ``.hgt`` pack can be dropped in without a code change. A
+coordinate with no tile keeps the recorded altitude. The original FIT or GPX
+file is never rewritten; only the stored elevation stream changes.
 
-The recorded height is not smoothed. Anchors about 15 m apart are sampled with
-bilinear interpolation, and the points between them are a straight line. That
-stops a wandering GPS fix from walking across neighbouring DEM cells. When no
-tile covers the track, a jump of several metres inside a few metres of ground
-is still held flat.
+Phone GPX altitude is replaced from anchors about 15 m apart, including the
+last point. The points between anchors follow ground distance, not time. A
+clean barometric FIT series is left as recorded. When no tile covers the
+track, a jump of several metres inside a few metres of ground is still held
+flat.
 """
 
 import math
 import os
 import sys
 from array import array
+from datetime import UTC, datetime
 from pathlib import Path
+
+import modules.activities.computation as activities_computation
 
 _TILES: dict[Path, tuple[int, array]] = {}
 
@@ -26,8 +30,13 @@ _SHORT_JUMP_DISTANCE_M = 20.0
 # A tile far from the barometer would drag the rest of the street onto the DEM.
 _DEM_AGREEMENT_M = 15.0
 # Sample the terrain only after the track has moved this far. Closer GPS fixes
-# are a straight line between those anchors.
+# are a straight line between those anchors. The last point is always sampled.
 _ANCHOR_SPACING_M = 15.0
+# One anchor that leaps off the line and straight back is a bridge or a tree,
+# not a hill. 0.40 is a 40% grade on both sides of that single anchor.
+_ANCHOR_SPIKE_GRADE = 0.40
+# A fix that covers this much ground in one second is not a position.
+_MAX_GROUND_SPEED_M_S = 100.0
 
 
 def _tile_dir() -> Path | None:
@@ -132,8 +141,9 @@ def _sample(folder: Path, latitude: float, longitude: float) -> float | None:
 def _anchor_indexes(distances: list[float], spacing: float) -> list[int]:
     """Indexes at least ``spacing`` metres of ground beyond the previous one.
 
-    The first distance is always an anchor. ``distances`` must be cumulative
-    and non-decreasing.
+    The first distance is always an anchor, and so is the last, even when the
+    finish is closer than ``spacing``. ``distances`` must be cumulative and
+    non-decreasing.
     """
     if not distances:
         return []
@@ -143,7 +153,41 @@ def _anchor_indexes(distances: list[float], spacing: float) -> list[int]:
         if distance - last >= spacing:
             chosen.append(index)
             last = distance
+    if chosen[-1] != len(distances) - 1:
+        chosen.append(len(distances) - 1)
     return chosen
+
+
+def _cut_anchor_spikes(
+    distances: list[float],
+    anchor_indexes: list[int],
+    anchor_elevations: list[float],
+) -> list[float]:
+    """Replace one anchor that spikes up or down and returns on the next.
+
+    A sustained grade is kept. Only a single anchor steeper than
+    ``_ANCHOR_SPIKE_GRADE`` on both sides is pulled back onto the line between
+    its neighbours.
+    """
+    cleaned = list(anchor_elevations)
+    if len(anchor_indexes) < 3:
+        return cleaned
+    for index in range(1, len(anchor_indexes) - 1):
+        before = distances[anchor_indexes[index]] - distances[anchor_indexes[index - 1]]
+        after = distances[anchor_indexes[index + 1]] - distances[anchor_indexes[index]]
+        if before <= 0 or after <= 0:
+            continue
+        rise = cleaned[index] - cleaned[index - 1]
+        fall = cleaned[index] - cleaned[index + 1]
+        spiked = (rise > _ANCHOR_SPIKE_GRADE * before and fall > _ANCHOR_SPIKE_GRADE * after) or (
+            rise < -_ANCHOR_SPIKE_GRADE * before and fall < -_ANCHOR_SPIKE_GRADE * after
+        )
+        if not spiked:
+            continue
+        span = before + after
+        weight = before / span
+        cleaned[index] = cleaned[index - 1] + weight * (cleaned[index + 1] - cleaned[index - 1])
+    return cleaned
 
 
 def _interpolate_elevations(
@@ -242,6 +286,67 @@ def _correct_short_jumps(waypoints: list[dict]) -> list[dict]:
     return _strip(corrected)
 
 
+def _waypoint_time(value: object) -> datetime | None:
+    """Parse a waypoint time, or None when it is not an instant."""
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def _select_coordinates(
+    waypoints: list[dict],
+) -> tuple[list[tuple[int, float, float, float]], set[int]]:
+    """Cumulative ground track, without fixes that jump faster than a vehicle.
+
+    Returns:
+        The kept coordinates as ``(waypoint index, lat, lon, cumulative metres)``
+        and the waypoint indexes that were dropped as impossible jumps.
+    """
+    located: list[tuple[int, float, float, float]] = []
+    skipped: set[int] = set()
+    cumulative = 0.0
+    previous: tuple[float, float, datetime | None] | None = None
+    for index, waypoint in enumerate(waypoints):
+        latitude = waypoint.get("lat")
+        longitude = waypoint.get("lon")
+        if not isinstance(latitude, int | float) or not isinstance(longitude, int | float):
+            continue
+        lat = float(latitude)
+        lon = float(longitude)
+        instant = _waypoint_time(waypoint.get("time"))
+        if previous is not None:
+            step = _distance_m(previous[0], previous[1], lat, lon)
+            elapsed = None if instant is None or previous[2] is None else (instant - previous[2]).total_seconds()
+            if elapsed is not None and elapsed > 0 and step / elapsed > _MAX_GROUND_SPEED_M_S:
+                skipped.add(index)
+                continue
+            cumulative += step
+        located.append((index, lat, lon, cumulative))
+        previous = (lat, lon, instant)
+    return located, skipped
+
+
+def _series_is_gps_altitude(waypoints: list[dict]) -> bool:
+    """Whether the recorded heights look like GPS noise rather than a barometer."""
+    try:
+        values = [float(waypoint["ele"]) for waypoint in waypoints]
+    except (TypeError, ValueError, KeyError):
+        return False
+    if activities_computation.elevation_is_gps_wander(values):
+        return True
+    return activities_computation.detect_elevation_noise(waypoints).is_noisy
+
+
 def _resample_from_dem(waypoints: list[dict]) -> list[dict] | None:
     """Replace heights from anchors when a tile covers the track.
 
@@ -251,20 +356,7 @@ def _resample_from_dem(waypoints: list[dict]) -> list[dict] | None:
     folder = _tile_dir()
     if folder is None:
         return None
-    located: list[tuple[int, float, float, float]] = []
-    cumulative = 0.0
-    previous: tuple[float, float] | None = None
-    for index, waypoint in enumerate(waypoints):
-        latitude = waypoint.get("lat")
-        longitude = waypoint.get("lon")
-        if not isinstance(latitude, int | float) or not isinstance(longitude, int | float):
-            continue
-        lat = float(latitude)
-        lon = float(longitude)
-        if previous is not None:
-            cumulative += _distance_m(previous[0], previous[1], lat, lon)
-        located.append((index, lat, lon, cumulative))
-        previous = (lat, lon)
+    located, skipped = _select_coordinates(waypoints)
     if not located:
         return None
     distances = [item[3] for item in located]
@@ -278,12 +370,30 @@ def _resample_from_dem(waypoints: list[dict]) -> list[dict] | None:
         sampled_anchors.append((position, elevation))
     if not sampled_anchors or len(sampled_anchors) < len(positions) * 0.8:
         return None
-    filled = _interpolate_elevations(
+    anchor_elevations = _cut_anchor_spikes(
         distances,
         [position for position, _elevation in sampled_anchors],
         [elevation for _position, elevation in sampled_anchors],
     )
+    filled = _interpolate_elevations(
+        distances,
+        [position for position, _elevation in sampled_anchors],
+        anchor_elevations,
+    )
     by_index = {located[offset][0]: elevation for offset, elevation in enumerate(filled)}
+    held: float | None = None
+    for index in range(len(waypoints)):
+        if index in by_index:
+            held = by_index[index]
+        elif held is not None and index in skipped:
+            by_index[index] = held
+    if skipped:
+        held = None
+        for index in range(len(waypoints) - 1, -1, -1):
+            if index in by_index:
+                held = by_index[index]
+            elif held is not None and index in skipped:
+                by_index[index] = held
     stripped = _strip(waypoints)
     return [
         waypoint | {"ele": by_index[index]} if index in by_index else waypoint
@@ -291,20 +401,30 @@ def _resample_from_dem(waypoints: list[dict]) -> list[dict] | None:
     ]
 
 
-def prefer_dem_for_wander(waypoints: list[dict]) -> list[dict]:
-    """Use DEM heights when a tile is installed, and drop temporary coordinates.
+def prefer_dem_for_wander(
+    waypoints: list[dict],
+    *,
+    recorded_is_barometric: bool = False,
+) -> list[dict]:
+    """Use DEM heights for GPS altitude, and drop temporary coordinates.
 
     Coordinates may ride on the elevation dicts only until this function runs.
     They are removed either way, so the stored stream stays time and elevation.
-    With a tile, height comes from anchors about 15 m apart. Without one, the
-    recorded series stays, except a short steep jump, which is held flat.
+    The source file is left untouched. With a tile, GPS altitude comes from
+    anchors about 15 m apart plus the finish. A barometric series is kept
+    unless it still looks like GPS noise. Without a tile, the recorded series
+    stays, except a short steep jump, which is held flat.
 
     Args:
         waypoints: Elevation dicts. ``lat`` and ``lon`` are optional.
+        recorded_is_barometric: True for a FIT altitude that came from a
+            barometer. Phone GPX stays false and is replaced when a tile exists.
 
     Returns:
         New dicts without ``lat`` and ``lon``.
     """
+    if recorded_is_barometric and not _series_is_gps_altitude(waypoints):
+        return _correct_short_jumps(waypoints)
     resampled = _resample_from_dem(waypoints)
     if resampled is not None:
         return resampled

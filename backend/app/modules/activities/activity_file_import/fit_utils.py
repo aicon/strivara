@@ -234,8 +234,11 @@ def create_activity_objects(
                     max_cadence = round(cad_max)
 
             if session_record["ele_waypoints"]:
+                # FIT altitude from a watch is barometric. Replace it only when
+                # the series still looks like GPS noise. The source file stays.
                 session_record["ele_waypoints"] = activity_file_import_elevation_dem.prefer_dem_for_wander(
-                    session_record["ele_waypoints"]
+                    session_record["ele_waypoints"],
+                    recorded_is_barometric=True,
                 )
             # Fall back to elevation gain/loss computed from the elevation
             # stream when the session omitted them but elevation exists.
