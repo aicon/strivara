@@ -26,6 +26,7 @@ dependencies = [
     "garminconnect>=0.3.16",
     "websockets>=17.1",
     "timezonefinder>=9.0.0",
+    "tifffile>=2026.3.3",
     "psycopg[binary,pool]>=3.3.6",
     "user-agents>=2.2.0",
     "pydantic[email]>=2.13.5",

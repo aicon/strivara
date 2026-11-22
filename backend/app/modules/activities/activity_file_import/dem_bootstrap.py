@@ -1,24 +1,28 @@
-"""Download missing SRTM tiles into the mounted DEM directory.
+"""Download missing FABDEM tiles into the mounted DEM directory.
 
 The container entrypoint calls :func:`ensure_dem_tiles` once, before the API
-listens. A tile that is already a complete ``.hgt`` file is left on the host
-volume. The default pack is Hungary, which includes the Balaton square
-``N46E017``. Further countries are a comma-separated ``DEM_REGIONS`` list.
-``DEM_REGIONS=none`` creates the directory and downloads nothing.
+listens. Each selected square is fetched from FABDEM V1-2 and stored as a
+1-arc-second ``.hgt`` grid. A tile that is already a complete file is left on
+the host volume. The default pack is Hungary, which includes the Balaton
+square ``N46E017``. Further countries are a comma-separated ``DEM_REGIONS``
+list. ``DEM_REGIONS=none`` creates the directory and downloads nothing.
 """
 
 from __future__ import annotations
 
-import gzip
 import logging
 import math
 import os
 import re
+import shutil
 import sys
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
+
+import numpy as np
+import tifffile
 
 logger = logging.getLogger("dem_tiles")
 if not logger.handlers:
@@ -61,10 +65,21 @@ REGION_GROUPS: dict[str, tuple[str, ...]] = {
 }
 
 _TILE_NAME = re.compile(r"^[NS]\d{2}[EW]\d{3}$")
-_HGT_SIZES = {1201 * 1201 * 2, 3601 * 3601 * 2}
+_HGT_BYTES = 3601 * 3601 * 2
+_RASTER_EDGE = 3600
 _MAX_TILES = 400
-_TILE_URL = "https://elevation-tiles-prod.s3.amazonaws.com/skadi/{folder}/{name}.hgt.gz"
+_FABDEM_URL = "https://huggingface.co/buckets/links-ads/fabdem/resolve/tiles/{block}/{name}_FABDEM_V1-2.tif"
 _DEFAULT_REGIONS = "hungary"
+_DOWNLOAD_TIMEOUT_S = 180
+
+
+class DEMTileNotPublishedError(Exception):
+    """FABDEM does not publish this 1° square."""
+
+    def __init__(self, name: str) -> None:
+        """Remember the unpublished tile name."""
+        self.name = name
+        super().__init__(name)
 
 
 def tile_names_for_box(south: float, west: float, north: float, east: float) -> list[str]:
@@ -150,34 +165,162 @@ def resolve_tile_names(regions: str, extra_tiles: str) -> list[str]:
     return names
 
 
-def _complete(path: Path) -> bool:
-    """Whether ``path`` is a square SRTM grid, not a partial download."""
-    if not path.is_file():
-        return False
-    return path.stat().st_size in _HGT_SIZES
-
-
-def _fetch_gzip(url: str) -> bytes:
-    """Download one gzip body from the fixed SRTM host.
+def fabdem_tile_url(name: str) -> str:
+    """Return the FABDEM V1-2 GeoTIFF URL for one 1° square.
 
     Args:
-        url: An ``https`` URL built from a validated tile name.
+        name: Tile name such as ``N46E017``.
 
     Returns:
-        The gzip bytes.
+        The HTTPS URL of that square's raster.
     """
-    if not url.startswith("https://"):
-        raise ValueError("DEM tile URL must use https")
-    request = urllib.request.Request(url, headers={"User-Agent": "Strivara"})  # noqa: S310
-    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
-        return response.read()
+    lat, lon = _parse_tile(name)
+    lat0 = (lat // 10) * 10
+    lon0 = (lon // 10) * 10
+    block = f"{_format_tile(lat0, lon0)}-{_format_tile(lat0 + 10, lon0 + 10)}_FABDEM_V1-2"
+    return _FABDEM_URL.format(block=block, name=name)
+
+
+def _complete(path: Path) -> bool:
+    """Whether ``path`` is a finished 1-arc-second grid, not a partial download."""
+    if not path.is_file():
+        return False
+    return path.stat().st_size == _HGT_BYTES
+
+
+def _parse_tile(name: str) -> tuple[int, int]:
+    """Return the south-west corner of a tile name."""
+    lat = int(name[1:3]) * (1 if name[0] == "N" else -1)
+    lon = int(name[4:7]) * (1 if name[3] == "E" else -1)
+    return lat, lon
+
+
+def _offset_tile(name: str, lat_delta: int, lon_delta: int) -> str:
+    """Name the square ``lat_delta`` / ``lon_delta`` degrees from ``name``."""
+    lat, lon = _parse_tile(name)
+    return _format_tile(lat + lat_delta, lon + lon_delta)
+
+
+def _assemble_hgt(
+    body: np.ndarray,
+    east: np.ndarray | None,
+    south: np.ndarray | None,
+    corner: np.ndarray | None,
+) -> bytes:
+    """Pack one FABDEM square and its shared edges into a big-endian ``.hgt``.
+
+    Args:
+        body: The square's 3600x3600 elevations, north-west origin.
+        east: The square to the east, or None when that raster is unpublished.
+        south: The square to the south, or None when that raster is unpublished.
+        corner: The south-east square, or None when that raster is unpublished.
+
+    Returns:
+        The 3601x3601 int16 grid, including the shared north and east posts.
+
+    Raises:
+        ValueError: A raster is not the FABDEM 3600x3600 grid.
+    """
+    if body.shape != (_RASTER_EDGE, _RASTER_EDGE):
+        raise ValueError(f"FABDEM raster is {body.shape}, expected 3600x3600")
+    posts = np.empty((_RASTER_EDGE + 1, _RASTER_EDGE + 1), dtype=np.float32)
+    posts[:_RASTER_EDGE, :_RASTER_EDGE] = body
+    posts[:_RASTER_EDGE, _RASTER_EDGE] = body[:, -1] if east is None else east[:, 0]
+    posts[_RASTER_EDGE, :_RASTER_EDGE] = body[-1, :] if south is None else south[0, :]
+    if corner is not None:
+        posts[_RASTER_EDGE, _RASTER_EDGE] = corner[0, 0]
+    elif east is not None:
+        posts[_RASTER_EDGE, _RASTER_EDGE] = east[-1, 0]
+    elif south is not None:
+        posts[_RASTER_EDGE, _RASTER_EDGE] = south[0, -1]
+    else:
+        posts[_RASTER_EDGE, _RASTER_EDGE] = body[-1, -1]
+    nodata = ~np.isfinite(posts) | (posts <= -1000)
+    rounded = np.rint(np.clip(posts, -32767, 32767))
+    rounded[nodata] = -32768
+    return np.ascontiguousarray(rounded.astype(np.int16).astype(">i2")).tobytes()
+
+
+def _read_raster(path: Path, name: str) -> np.ndarray:
+    """Read one FABDEM GeoTIFF into a 3600x3600 float array.
+
+    Args:
+        path: Downloaded raster.
+        name: Tile name the file claims to be.
+
+    Returns:
+        Elevations in metres, north-west origin.
+
+    Raises:
+        ValueError: The file is not the expected FABDEM grid.
+    """
+    lat, lon = _parse_tile(name)
+    with tifffile.TiffFile(path) as tiff:
+        page = tiff.pages[0]
+        scale = page.tags["ModelPixelScaleTag"].value
+        tie = page.tags["ModelTiepointTag"].value
+        raster_type = page.tags["GeoKeyDirectoryTag"].value[11]
+        nodata = float(page.tags["GDAL_NODATA"].value)
+        grid = page.asarray()
+    if raster_type != 2 or nodata != -9999:
+        raise ValueError(f"{name} is not a FABDEM point raster")
+    if abs(scale[0] - 1 / 3600) > 1e-12 or abs(scale[1] - 1 / 3600) > 1e-12:
+        raise ValueError(f"{name} has an unexpected pixel scale")
+    if abs(float(tie[3]) - lon) > 1e-6 or abs(float(tie[4]) - (lat + 1)) > 1e-6:
+        raise ValueError(f"{name} is georeferenced at {tie[3]}, {tie[4]}")
+    if grid.shape != (_RASTER_EDGE, _RASTER_EDGE):
+        raise ValueError(f"{name} is {grid.shape}, expected 3600x3600")
+    return np.asarray(grid, dtype=np.float32)
+
+
+def _download_raster(cache: Path, name: str) -> np.ndarray:
+    """Download one FABDEM raster into ``cache`` and decode it.
+
+    Args:
+        cache: Directory for the temporary GeoTIFF files.
+        name: Tile name.
+
+    Returns:
+        The decoded elevations.
+
+    Raises:
+        DEMTileNotPublishedError: The square is not in the FABDEM set.
+        urllib.error.HTTPError: The host rejected the download.
+        urllib.error.URLError: The host could not be reached.
+        ValueError: The file is not a FABDEM grid.
+    """
+    destination = cache / f"{name}.tif"
+    if not (destination.is_file() and destination.stat().st_size > 1_000_000):
+        cache.mkdir(parents=True, exist_ok=True)
+        url = fabdem_tile_url(name)
+        if not url.startswith("https://"):
+            raise ValueError("DEM tile URL must use https")
+        partial = destination.with_suffix(".partial")
+        request = urllib.request.Request(url, headers={"User-Agent": "Strivara"})  # noqa: S310
+        try:
+            with urllib.request.urlopen(request, timeout=_DOWNLOAD_TIMEOUT_S) as response, partial.open("wb") as handle:  # noqa: S310
+                shutil.copyfileobj(response, handle)
+        except urllib.error.HTTPError as error:
+            partial.unlink(missing_ok=True)
+            if error.code == 404:
+                raise DEMTileNotPublishedError(name) from error
+            raise
+        except Exception:
+            partial.unlink(missing_ok=True)
+            raise
+        partial.replace(destination)
+    try:
+        return _read_raster(destination, name)
+    except (OSError, ValueError, tifffile.TiffFileError):
+        destination.unlink(missing_ok=True)
+        raise
 
 
 def ensure_dem_tiles(
     directory: Path | None = None,
     regions: str | None = None,
     extra_tiles: str | None = None,
-    fetch: Callable[[str], bytes] | None = None,
+    read_raster: Callable[[str], np.ndarray] | None = None,
 ) -> None:
     """Create the tile directory and download every selected tile that is missing.
 
@@ -185,7 +328,7 @@ def ensure_dem_tiles(
         directory: Tile folder. Defaults to ``DEM_TILE_DIR``.
         regions: Region list. Defaults to ``DEM_REGIONS``, or Hungary when unset.
         extra_tiles: Explicit names. Defaults to ``DEM_TILES``.
-        fetch: Gzip downloader, replaced in tests.
+        read_raster: Raster loader, replaced in tests. The default downloads FABDEM.
     """
     folder = directory if directory is not None else _directory_from_env()
     if folder is None:
@@ -194,27 +337,42 @@ def ensure_dem_tiles(
     folder.mkdir(parents=True, exist_ok=True)
     region_value = os.environ.get("DEM_REGIONS", _DEFAULT_REGIONS) if regions is None else regions
     extra_value = extra_tiles if extra_tiles is not None else os.environ.get("DEM_TILES", "")
-    downloader = fetch if fetch is not None else _fetch_gzip
-    _locked(folder, lambda: _fill_missing(folder, region_value, extra_value, downloader))
+    cache = folder / ".fabdem"
+    reader = read_raster if read_raster is not None else lambda name: _download_raster(cache, name)
+    finished = False
+    try:
+        finished = _locked(folder, lambda: _fill_missing(folder, region_value, extra_value, reader))
+    finally:
+        if read_raster is None and finished:
+            shutil.rmtree(cache, ignore_errors=True)
 
 
-def _fill_missing(folder: Path, regions: str, extra_tiles: str, fetch: Callable[[str], bytes]) -> None:
-    """Download the selected tiles that are not already complete files."""
+def _fill_missing(
+    folder: Path,
+    regions: str,
+    extra_tiles: str,
+    read_raster: Callable[[str], np.ndarray],
+) -> bool:
+    """Download the selected tiles that are not already complete files.
+
+    Returns:
+        False when a network failure stopped the batch before it finished.
+    """
     names = resolve_tile_names(regions, extra_tiles)
     if not names:
         logger.info("DEM tile directory ready, no tiles selected: %s", folder)
-        return
+        return True
     missing = [name for name in names if not _complete(folder / f"{name}.hgt")]
     if not missing:
         logger.info("DEM tiles present (%s) in %s", len(names), folder)
-        return
+        return True
     logger.info(
         "DEM tiles: %s present, %s to download in %s",
         len(names) - len(missing),
         len(missing),
         folder,
     )
-    _download_missing(folder, missing, fetch)
+    return _download_missing(folder, missing, read_raster)
 
 
 def _directory_from_env() -> Path | None:
@@ -225,46 +383,82 @@ def _directory_from_env() -> Path | None:
     return Path(configured)
 
 
-def _download_missing(folder: Path, names: list[str], fetch: Callable[[str], bytes]) -> None:
-    """Download ``names`` into ``folder``. A network failure stops the rest."""
+def _load_raster(
+    read_raster: Callable[[str], np.ndarray],
+    name: str,
+) -> tuple[np.ndarray | None, bool]:
+    """Load one source square.
+
+    Returns:
+        The raster, or None when FABDEM does not publish it, and whether the
+        batch has to stop.
+    """
+    try:
+        return read_raster(name), False
+    except DEMTileNotPublishedError:
+        return None, False
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None, False
+        logger.error("DEM download stopped at %s: HTTP %s", name, error.code)
+        return None, True
+    except urllib.error.URLError as error:
+        logger.error("DEM download stopped at %s: %s", name, error.reason)
+        return None, True
+
+
+def _download_missing(folder: Path, names: list[str], read_raster: Callable[[str], np.ndarray]) -> bool:
+    """Build ``names`` into ``folder``. A network failure stops the rest.
+
+    Returns:
+        False when the batch stopped early.
+    """
     for name in names:
-        url = _TILE_URL.format(folder=name[:3], name=name)
+        sources = (
+            name,
+            _offset_tile(name, 0, 1),
+            _offset_tile(name, -1, 0),
+            _offset_tile(name, -1, 1),
+        )
+        loaded: list[np.ndarray | None] = []
+        for source in sources:
+            raster, stop = _load_raster(read_raster, source)
+            if stop:
+                return False
+            loaded.append(raster)
+        body, east, south, corner = loaded
+        if body is None:
+            logger.info("DEM tile %s.hgt is not published; skipping", name)
+            continue
+        copied = [source for source, raster in zip(sources[1:], loaded[1:], strict=True) if raster is None]
+        if copied:
+            logger.info("DEM tile %s.hgt copies its outer edge; %s is not published", name, ", ".join(copied))
         destination = folder / f"{name}.hgt"
         partial = folder / f"{name}.hgt.partial"
         try:
-            payload = fetch(url)
-            grid = gzip.decompress(payload)
-        except urllib.error.HTTPError as error:
-            if error.code == 404:
-                logger.info("DEM tile %s.hgt is not published; skipping", name)
-                continue
-            logger.error("DEM download stopped at %s.hgt: HTTP %s", name, error.code)
-            return
-        except urllib.error.URLError as error:
-            logger.error("DEM download stopped at %s.hgt: %s", name, error.reason)
-            return
-        except (OSError, EOFError, gzip.BadGzipFile) as error:
-            logger.error("DEM tile %s.hgt could not be unpacked: %s", name, error)
+            grid = _assemble_hgt(body, east, south, corner)
+        except (OSError, ValueError, tifffile.TiffFileError) as error:
+            logger.error("DEM tile %s.hgt could not be built: %s", name, error)
             continue
-        if len(grid) not in _HGT_SIZES:
+        if len(grid) != _HGT_BYTES:
             logger.error("DEM tile %s.hgt has an unexpected size (%s bytes); not kept", name, len(grid))
             continue
         partial.write_bytes(grid)
         partial.replace(destination)
         logger.info("DEM tile %s.hgt saved", name)
+    return True
 
 
-def _locked(folder: Path, action: Callable[[], None]) -> None:
+def _locked[T](folder: Path, action: Callable[[], T]) -> T:
     """Hold an exclusive lock when the platform has ``fcntl``."""
     try:
         import fcntl
     except ImportError:
-        action()
-        return
+        return action()
     lock_path = folder / ".download.lock"
     with lock_path.open("a", encoding="utf-8") as handle:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
         try:
-            action()
+            return action()
         finally:
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
