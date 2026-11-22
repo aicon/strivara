@@ -66,7 +66,7 @@ for dir in $REQUIRED_DIRS; do
             fi
             echo_error_log "The bind mount on the host is not writable by container UID $current_uid, GID $current_gid."
             echo_error_log "Fix on the host - run once:"
-            echo_error_log "  sudo chown -R $current_uid:$current_gid /var/opt/strivara/backend"
+            echo_error_log "  sudo chown -R $current_uid:$current_gid ./util/strivara"
             echo_error_log "(Replace /var/opt/strivara with your LOCAL_PATH if set.)"
             echo_error_log "See https://aicon.github.io/strivara-docs/install/"
             exit 1

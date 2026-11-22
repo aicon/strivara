@@ -56,7 +56,7 @@ import modules.server_settings.utils as server_settings_utils
 import modules.strava.provider_registry as strava_provider_registry
 import modules.strava.scheduled_jobs as strava_scheduled_jobs
 from api import router as api_router
-from core.database import SessionLocal
+from core.database import SessionLocal, ensure_application_database
 from core.database import engine as core_db_engine
 
 logger = core_logger.get_logger(__name__)
@@ -216,6 +216,7 @@ async def startup_event(fastapi_app: FastAPI) -> None:
     platform.events.start()
 
     # Phase 1: critical pre-flight tasks.
+    ensure_application_database()
     _run_alembic_migrations()
     core_migrations.bootstrap_substrate_schema()
     await core_migrations.check_migrations()

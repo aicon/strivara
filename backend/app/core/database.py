@@ -1,11 +1,13 @@
 """Database engine, session factory, and declarative base."""
 
+import logging
 import os
+import re
 from collections.abc import Generator
 from datetime import datetime
 
 import jasil.orm as jasil_orm
-from sqlalchemy import DateTime, create_engine, func
+from sqlalchemy import DateTime, create_engine, func, text
 from sqlalchemy.engine.url import URL
 from sqlalchemy.orm import (
     DeclarativeBase,
@@ -14,8 +16,12 @@ from sqlalchemy.orm import (
     mapped_column,
     sessionmaker,
 )
+from sqlalchemy.pool import NullPool
 
 import core.config as core_config
+
+logger = logging.getLogger(__name__)
+_DATABASE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,62}")
 
 # Resolve and validate the database password before
 # building the connection URL so the failure mode is a
@@ -71,6 +77,43 @@ engine = create_engine(
     pool_pre_ping=True,
     connect_args=_connect_args,
 )
+
+
+def application_database_name() -> str:
+    """Return the configured database name, or reject one PostgreSQL cannot use."""
+    name = os.environ.get("DB_DATABASE", "strivara")
+    if _DATABASE_NAME.fullmatch(name) is None:
+        raise RuntimeError(f"DB_DATABASE {name!r} is not a usable PostgreSQL name")
+    return name
+
+
+def ensure_application_database() -> None:
+    """Create the application database when this cluster does not have it yet.
+
+    Connects to the maintenance database with the configured user. A database
+    that is already there is left alone, so a later start does not rebuild it.
+    """
+    name = application_database_name()
+    admin = create_engine(
+        db_url.set(database="postgres"),
+        isolation_level="AUTOCOMMIT",
+        poolclass=NullPool,
+        pool_pre_ping=True,
+        connect_args=_connect_args,
+    )
+    try:
+        with admin.connect() as connection:
+            exists = connection.execute(
+                text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": name}
+            ).scalar()
+            if exists:
+                logger.info("Database %s is present", name)
+                return
+            connection.execute(text(f'CREATE DATABASE "{name}"'))
+            logger.info("Created database %s", name)
+    finally:
+        admin.dispose()
+
 
 # Create a session factory
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

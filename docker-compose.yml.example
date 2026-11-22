@@ -8,8 +8,8 @@ services:
       # The container runs as a non-root user (default UID 1000).
       # Ensure the bind mount directories exist on the host (see getting-started docs).
       # For Linux, run this once before first start:
-      #   sudo chown -R 1000:1000 /var/opt/strivara/backend
-      # If you set LOCAL_PATH in .env, replace /var/opt/strivara with that path.
+      #   sudo chown -R 1000:1000 ./util/strivara
+      # If you set LOCAL_PATH in .env, chown that directory instead.
       # To run with a custom UID, add `user: "<UID>:<GID>"` and chown to match.
     #  - ${LOCAL_PATH:-/var/opt/strivara}/backend/app:/app/backend:Z # Configure volume if you want to edit the code locally by cloning the repo
       - ${LOCAL_PATH:-/var/opt/strivara}/backend/data:/app/backend/data:Z # necessary for activity files, user images and server images persistence on container image updates
