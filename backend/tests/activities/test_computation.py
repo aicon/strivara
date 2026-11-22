@@ -173,6 +173,18 @@ class TestComputeElevationGainAndLoss:
         assert gain == pytest.approx(9.9)
         assert loss == 0.0
 
+    def test_a_one_metre_ripple_is_not_ascent(self):
+        elevations = [{"ele": 100 + (1.0 if i % 2 else 0.0)} for i in range(20)]
+        gain, loss = compute_elevation_gain_and_loss(elevations, median_window=1, avg_window=1)
+        assert gain == 0.0
+        assert loss == 0.0
+
+    def test_a_ten_metre_hill_is_counted_past_the_deadband(self):
+        elevations = [{"ele": 100 + i} for i in range(11)]
+        gain, loss = compute_elevation_gain_and_loss(elevations, median_window=1, avg_window=1)
+        assert gain == pytest.approx(10.0)
+        assert loss == 0.0
+
     def test_wobble_under_the_threshold_is_ignored(self):
         elevations = [{"ele": 100 + (0.04 if i % 2 else -0.04)} for i in range(200)]
         gain, loss = compute_elevation_gain_and_loss(elevations, median_window=1, avg_window=1, threshold=0.1)
@@ -375,10 +387,11 @@ class TestCalculatePaceAcrossDstAndOffsets:
 
 
 class TestElevationSmoothing:
-    def test_parity_with_mobile_app(self):
+    def test_smoothed_climb_counts_past_the_deadband(self):
+        # The last step under 1.5 m is not booked, so this is below the old 0.1 m total.
         elevations = [100 + 0.5 * i + (4 if i % 2 == 0 else -4) for i in range(60)]
         gain, loss = compute_elevation_gain_and_loss([{"ele": e} for e in elevations])
-        assert gain == pytest.approx(22.674242424242422, abs=1e-9)
+        assert gain == pytest.approx(21.39646464646465, abs=1e-9)
         assert loss == 0
 
     def test_stream_smoothing_keeps_time_and_matches_gain(self):
@@ -390,7 +403,7 @@ class TestElevationSmoothing:
         gain, _ = compute_elevation_gain_and_loss(stream, median_window=1, avg_window=1)
         assert gain > 100
         smoothed_gain, _ = compute_elevation_gain_and_loss(smoothed, median_window=1, avg_window=1)
-        assert smoothed_gain == pytest.approx(22.674242424242422, abs=1e-9)
+        assert smoothed_gain == pytest.approx(21.39646464646465, abs=1e-9)
 
     def test_stream_smoothing_returns_input_on_invalid_data(self):
         stream = [{"time": "t", "ele": None}]

@@ -1,11 +1,15 @@
-"""Replace a wandering GPS altitude with a DEM sample when a tile is installed.
+"""Replace recorded altitude with DEM samples when a tile is installed.
 
-Tiles are 1° SRTM ``.hgt`` files in ``DEM_TILE_DIR``. The container entrypoint
-fills that directory from the configured region pack and skips files that are
-already there. A coordinate with no tile keeps the recorded altitude. A quiet
-barometric series is not a wander and is not replaced as a whole. A jump of
-several metres across a few metres of ground is corrected: the DEM cell is
-used only when it stays near the previous sample, otherwise that sample is held.
+Tiles are 1° ``.hgt`` files in ``DEM_TILE_DIR``. The container entrypoint fills
+that directory from the configured region pack and skips files that are already
+there, so a corrected pack can be dropped in without a code change. A coordinate
+with no tile keeps the recorded altitude.
+
+The recorded height is not smoothed. Anchors about 15 m apart are sampled with
+bilinear interpolation, and the points between them are a straight line. That
+stops a wandering GPS fix from walking across neighbouring DEM cells. When no
+tile covers the track, a jump of several metres inside a few metres of ground
+is still held flat.
 """
 
 import math
@@ -14,8 +18,6 @@ import sys
 from array import array
 from pathlib import Path
 
-import modules.activities.computation as activities_computation
-
 _TILES: dict[Path, tuple[int, array]] = {}
 
 # A street does not rise 8 m inside 20 m. That step is a glitch, not terrain.
@@ -23,6 +25,9 @@ _SHORT_JUMP_M = 8.0
 _SHORT_JUMP_DISTANCE_M = 20.0
 # A tile far from the barometer would drag the rest of the street onto the DEM.
 _DEM_AGREEMENT_M = 15.0
+# Sample the terrain only after the track has moved this far. Closer GPS fixes
+# are a straight line between those anchors.
+_ANCHOR_SPACING_M = 15.0
 
 
 def _tile_dir() -> Path | None:
@@ -83,19 +88,99 @@ def _load_tile(folder: Path, name: str) -> tuple[int, array] | None:
 
 
 def _sample(folder: Path, latitude: float, longitude: float) -> float | None:
-    """Nearest-cell elevation in metres, or None when the square is not installed."""
+    """Bilinear elevation in metres, or None when the square is not installed.
+
+    The four surrounding posts are weighted by how far the coordinate sits
+    between them. A void post (``-32768``) makes the sample unusable.
+    """
     loaded = _load_tile(folder, _tile_name(latitude, longitude))
     if loaded is None:
         return None
     size, grid = loaded
     lat_base = math.floor(latitude)
     lon_base = math.floor(longitude)
-    row = min(size - 1, max(0, round((lat_base + 1 - latitude) * (size - 1))))
-    column = min(size - 1, max(0, round((longitude - lon_base) * (size - 1))))
-    elevation = grid[row * size + column]
-    if elevation <= -32768:
+    span = size - 1
+    row_f = min(span, max(0.0, (lat_base + 1 - latitude) * span))
+    column_f = min(span, max(0.0, (longitude - lon_base) * span))
+    row0 = math.floor(row_f)
+    column0 = math.floor(column_f)
+    row1 = min(span, row0 + 1)
+    column1 = min(span, column0 + 1)
+    row_weight = row_f - row0
+    column_weight = column_f - column0
+
+    def cell(row: int, column: int) -> float | None:
+        elevation = grid[row * size + column]
+        if elevation <= -32768:
+            return None
+        return float(elevation)
+
+    northwest = cell(row0, column0)
+    northeast = cell(row0, column1)
+    southwest = cell(row1, column0)
+    southeast = cell(row1, column1)
+    if None in {northwest, northeast, southwest, southeast}:
         return None
-    return float(elevation)
+    return (
+        (1.0 - row_weight) * (1.0 - column_weight) * northwest
+        + (1.0 - row_weight) * column_weight * northeast
+        + row_weight * (1.0 - column_weight) * southwest
+        + row_weight * column_weight * southeast
+    )
+
+
+def _anchor_indexes(distances: list[float], spacing: float) -> list[int]:
+    """Indexes at least ``spacing`` metres of ground beyond the previous one.
+
+    The first distance is always an anchor. ``distances`` must be cumulative
+    and non-decreasing.
+    """
+    if not distances:
+        return []
+    chosen = [0]
+    last = distances[0]
+    for index, distance in enumerate(distances[1:], start=1):
+        if distance - last >= spacing:
+            chosen.append(index)
+            last = distance
+    return chosen
+
+
+def _interpolate_elevations(
+    distances: list[float],
+    anchor_indexes: list[int],
+    anchor_elevations: list[float],
+) -> list[float]:
+    """Straight elevation between anchors, held flat outside them.
+
+    ``anchor_indexes`` refer into ``distances``. Both sequences are in order.
+    """
+    if not anchor_indexes or len(anchor_indexes) != len(anchor_elevations):
+        raise ValueError("anchor indexes and elevations must be a non-empty pair")
+    anchors = list(zip(anchor_indexes, anchor_elevations, strict=True))
+    filled: list[float] = []
+    for distance in distances:
+        if distance <= distances[anchors[0][0]]:
+            filled.append(anchors[0][1])
+            continue
+        if distance >= distances[anchors[-1][0]]:
+            filled.append(anchors[-1][1])
+            continue
+        previous = anchors[0]
+        following = anchors[-1]
+        for anchor in anchors:
+            if distances[anchor[0]] <= distance:
+                previous = anchor
+                continue
+            following = anchor
+            break
+        span = distances[following[0]] - distances[previous[0]]
+        if span <= 0:
+            filled.append(previous[1])
+            continue
+        weight = (distance - distances[previous[0]]) / span
+        filled.append(previous[1] + weight * (following[1] - previous[1]))
+    return filled
 
 
 def _distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -157,13 +242,62 @@ def _correct_short_jumps(waypoints: list[dict]) -> list[dict]:
     return _strip(corrected)
 
 
+def _resample_from_dem(waypoints: list[dict]) -> list[dict] | None:
+    """Replace heights from anchors when a tile covers the track.
+
+    Returns None when there is no tile directory, no coordinate, or fewer than
+    80% of the anchors have a sample. The caller then keeps the recorded series.
+    """
+    folder = _tile_dir()
+    if folder is None:
+        return None
+    located: list[tuple[int, float, float, float]] = []
+    cumulative = 0.0
+    previous: tuple[float, float] | None = None
+    for index, waypoint in enumerate(waypoints):
+        latitude = waypoint.get("lat")
+        longitude = waypoint.get("lon")
+        if not isinstance(latitude, int | float) or not isinstance(longitude, int | float):
+            continue
+        lat = float(latitude)
+        lon = float(longitude)
+        if previous is not None:
+            cumulative += _distance_m(previous[0], previous[1], lat, lon)
+        located.append((index, lat, lon, cumulative))
+        previous = (lat, lon)
+    if not located:
+        return None
+    distances = [item[3] for item in located]
+    positions = _anchor_indexes(distances, _ANCHOR_SPACING_M)
+    sampled_anchors: list[tuple[int, float]] = []
+    for position in positions:
+        _, latitude, longitude, _ = located[position]
+        elevation = _sample(folder, latitude, longitude)
+        if elevation is None:
+            continue
+        sampled_anchors.append((position, elevation))
+    if not sampled_anchors or len(sampled_anchors) < len(positions) * 0.8:
+        return None
+    filled = _interpolate_elevations(
+        distances,
+        [position for position, _elevation in sampled_anchors],
+        [elevation for _position, elevation in sampled_anchors],
+    )
+    by_index = {located[offset][0]: elevation for offset, elevation in enumerate(filled)}
+    stripped = _strip(waypoints)
+    return [
+        waypoint | {"ele": by_index[index]} if index in by_index else waypoint
+        for index, waypoint in enumerate(stripped)
+    ]
+
+
 def prefer_dem_for_wander(waypoints: list[dict]) -> list[dict]:
-    """Use DEM heights for a flat GPS sawtooth, and drop temporary coordinates.
+    """Use DEM heights when a tile is installed, and drop temporary coordinates.
 
     Coordinates may ride on the elevation dicts only until this function runs.
     They are removed either way, so the stored stream stays time and elevation.
-    When the series is not wandering, recorded elevations are kept except for
-    a short steep jump, which is replaced from the tile or held flat.
+    With a tile, height comes from anchors about 15 m apart. Without one, the
+    recorded series stays, except a short steep jump, which is held flat.
 
     Args:
         waypoints: Elevation dicts. ``lat`` and ``lon`` are optional.
@@ -171,29 +305,7 @@ def prefer_dem_for_wander(waypoints: list[dict]) -> list[dict]:
     Returns:
         New dicts without ``lat`` and ``lon``.
     """
-    stripped = _strip(waypoints)
-    try:
-        values = [float(waypoint["ele"]) for waypoint in waypoints]
-    except (TypeError, ValueError, KeyError):
-        return stripped
-    if not activities_computation.elevation_is_gps_wander(values):
-        return _correct_short_jumps(waypoints)
-    folder = _tile_dir()
-    if folder is None:
-        return stripped
-    sampled: list[float] = []
-    hits = 0
-    for waypoint in waypoints:
-        latitude = waypoint.get("lat")
-        longitude = waypoint.get("lon")
-        elevation = None
-        if isinstance(latitude, int | float) and isinstance(longitude, int | float):
-            elevation = _sample(folder, float(latitude), float(longitude))
-        if elevation is None:
-            sampled.append(float(waypoint["ele"]))
-        else:
-            sampled.append(elevation)
-            hits += 1
-    if hits < len(waypoints) * 0.8:
-        return stripped
-    return [waypoint | {"ele": elevation} for waypoint, elevation in zip(stripped, sampled, strict=True)]
+    resampled = _resample_from_dem(waypoints)
+    if resampled is not None:
+        return resampled
+    return _correct_short_jumps(waypoints)

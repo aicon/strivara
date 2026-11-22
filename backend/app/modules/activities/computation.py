@@ -104,7 +104,11 @@ def calculate_instant_speed(
 
 ELEVATION_MEDIAN_WINDOW = 9
 ELEVATION_AVG_WINDOW = 21
-ELEVATION_THRESHOLD = 0.1
+# Book ascent or descent only after the altitude has moved this far in one
+# direction from the last counted point. A shore can ripple by less than this
+# without adding to the total. A real hill still counts: the gate is from the
+# last counted altitude, not from each one-second sample.
+ELEVATION_THRESHOLD = 1.5
 
 # Phone GPS altitude often jumps several metres in one second. Rates at or
 # above this threshold are treated as spikes (see detect_elevation_noise).

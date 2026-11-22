@@ -1,10 +1,16 @@
-"""DEM replacement for a wandering GPS altitude."""
+"""DEM replacement for recorded GPS altitude."""
 
 import array
 import sys
 from pathlib import Path
 
-from modules.activities.activity_file_import.elevation_dem import prefer_dem_for_wander
+import pytest
+
+from modules.activities.activity_file_import.elevation_dem import (
+    _anchor_indexes,
+    _interpolate_elevations,
+    prefer_dem_for_wander,
+)
 
 
 def _write_tile(folder: Path) -> None:
@@ -33,7 +39,7 @@ def test_a_flat_sawtooth_uses_the_installed_tile(monkeypatch, tmp_path: Path):
     assert refined[-1]["ele"] == 104.0
 
 
-def test_a_short_jump_uses_the_tile_and_leaves_the_street(monkeypatch, tmp_path: Path):
+def test_a_track_with_a_tile_follows_the_anchor(monkeypatch, tmp_path: Path):
     _write_tile(tmp_path)
     monkeypatch.setenv("DEM_TILE_DIR", str(tmp_path))
     waypoints = [
@@ -43,10 +49,7 @@ def test_a_short_jump_uses_the_tile_and_leaves_the_street(monkeypatch, tmp_path:
         {"time": "t", "ele": 100.6, "lat": 46.20003, "lon": 17.4},
     ]
     refined = prefer_dem_for_wander(waypoints)
-    assert refined[0]["ele"] == 100.0
-    assert refined[1]["ele"] == 100.4
-    assert refined[2]["ele"] == 104.0
-    assert refined[3]["ele"] == 100.6
+    assert [point["ele"] for point in refined] == [104.0, 104.0, 104.0, 104.0]
     assert "lat" not in refined[0]
 
 
@@ -60,9 +63,20 @@ def test_a_short_jump_without_a_tile_holds_the_previous_sample(monkeypatch):
     assert refined[1]["ele"] == 150.0
 
 
-def test_a_real_rise_over_distance_stays_recorded(monkeypatch, tmp_path: Path):
+def test_a_real_rise_over_distance_follows_the_tile(monkeypatch, tmp_path: Path):
     _write_tile(tmp_path)
     monkeypatch.setenv("DEM_TILE_DIR", str(tmp_path))
+    waypoints = [
+        {"time": "t", "ele": 150.0, "lat": 46.2, "lon": 17.4},
+        {"time": "t", "ele": 160.0, "lat": 46.202, "lon": 17.4},
+    ]
+    refined = prefer_dem_for_wander(waypoints)
+    assert refined[0]["ele"] == 104.0
+    assert refined[1]["ele"] == 104.0
+
+
+def test_a_real_rise_without_a_tile_stays_recorded(monkeypatch):
+    monkeypatch.delenv("DEM_TILE_DIR", raising=False)
     waypoints = [
         {"time": "t", "ele": 150.0, "lat": 46.2, "lon": 17.4},
         {"time": "t", "ele": 160.0, "lat": 46.202, "lon": 17.4},
@@ -72,10 +86,30 @@ def test_a_real_rise_over_distance_stays_recorded(monkeypatch, tmp_path: Path):
     assert refined[1]["ele"] == 160.0
 
 
-def test_a_climb_keeps_the_recorded_altitude(monkeypatch, tmp_path: Path):
+def test_a_climb_on_one_coordinate_follows_the_tile(monkeypatch, tmp_path: Path):
     _write_tile(tmp_path)
     monkeypatch.setenv("DEM_TILE_DIR", str(tmp_path))
     waypoints = [{"time": "t", "ele": 100.0 + i * 0.2, "lat": 46.2, "lon": 17.4} for i in range(400)]
     refined = prefer_dem_for_wander(waypoints)
-    assert refined[0]["ele"] == 100.0
+    assert refined[0]["ele"] == 104.0
+    assert refined[-1]["ele"] == 104.0
     assert "lat" not in refined[0]
+
+
+def test_anchors_skip_points_closer_than_fifteen_metres():
+    assert _anchor_indexes([0, 10, 14.9, 15, 40, 50], 15) == [0, 3, 4]
+
+
+def test_points_between_anchors_are_a_straight_line():
+    filled = _interpolate_elevations([0, 10, 30], [0, 2], [100, 130])
+    assert filled == pytest.approx([100, 110, 130])
+
+
+def test_bilinear_centre_is_the_mean_of_the_four_posts(monkeypatch, tmp_path: Path):
+    grid = array.array("h", [100, 110, 120, 130])
+    if sys.byteorder == "little":
+        grid.byteswap()
+    (tmp_path / "N46E017.hgt").write_bytes(grid.tobytes())
+    monkeypatch.setenv("DEM_TILE_DIR", str(tmp_path))
+    refined = prefer_dem_for_wander([{"time": "t", "ele": 0.0, "lat": 46.5, "lon": 17.5}])
+    assert refined[0]["ele"] == pytest.approx(115.0)
