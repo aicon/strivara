@@ -83,7 +83,7 @@ def test_compute_hr_zone_breakdown_sync_returns_none_without_hr_values():
 
 
 class TestResolveMaxHeartRate:
-    """``220 - age`` needs completed years, not a year subtraction."""
+    """Tanaka fallback uses completed years and respects manual overrides."""
 
     def test_stored_value_wins(self):
         import modules.activities.activity_streams.hr_zones as hr_zones
@@ -105,7 +105,7 @@ class TestResolveMaxHeartRate:
             result = hr_zones.resolve_max_heart_rate(None, date(1990, 12, 25), "UTC")
 
         # On 1 Mar 2026 a 1990-12-25 birthdate is 35, not 36.
-        assert result == 220 - 35
+        assert result == 184
 
     def test_birthday_already_passed_this_year(self):
         from datetime import date
@@ -115,7 +115,17 @@ class TestResolveMaxHeartRate:
         with patch.object(hr_zones.core_timezone, "today_in", return_value=date(2026, 3, 1)):
             result = hr_zones.resolve_max_heart_rate(None, date(1990, 1, 5), "UTC")
 
-        assert result == 220 - 36
+        assert result == 183
+
+    def test_tanaka_estimates_for_ages_15_61_and_85(self):
+        from datetime import date
+
+        import modules.activities.activity_streams.hr_zones as hr_zones
+
+        with patch.object(hr_zones.core_timezone, "today_in", return_value=date(2026, 6, 1)):
+            assert hr_zones.resolve_max_heart_rate(None, date(2011, 1, 1), "UTC") == 198
+            assert hr_zones.resolve_max_heart_rate(None, date(1965, 1, 1), "UTC") == 165
+            assert hr_zones.resolve_max_heart_rate(None, date(1941, 1, 1), "UTC") == 149
 
     def test_age_is_resolved_in_the_users_own_timezone(self):
         """A birthday is a local date: UTC would roll it a day early or late."""

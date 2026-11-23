@@ -14,7 +14,8 @@ import numpy as np
 
 import core.timezone as core_timezone
 
-_DEFAULT_MAX_HEART_RATE: int = 220
+_TANAKA_MAX_HEART_RATE_INTERCEPT: float = 208.0
+_TANAKA_MAX_HEART_RATE_AGE_FACTOR: float = 0.7
 _HR_ZONE_1_PERCENT: float = 0.6
 _HR_ZONE_2_PERCENT: float = 0.7
 _HR_ZONE_3_PERCENT: float = 0.8
@@ -35,12 +36,20 @@ def resolve_max_heart_rate(
         timezone_name: The athlete's IANA timezone, or None to use the server's.
 
     Returns:
-        The stored max HR, the age-derived value (220 - age), or None.
+        The stored max HR, the Tanaka age-derived population estimate, or None.
+
+    Note:
+        Tanaka is a population estimate, not an individual's measured maximum;
+        treat estimates at the 15- and 85-year boundaries with extra caution.
     """
     if max_heart_rate:
         return max_heart_rate
     if birthdate:
-        return _DEFAULT_MAX_HEART_RATE - _age_in_years(birthdate, timezone_name)
+        estimate = _TANAKA_MAX_HEART_RATE_INTERCEPT - (
+            _TANAKA_MAX_HEART_RATE_AGE_FACTOR * _age_in_years(birthdate, timezone_name)
+        )
+        # Half-up rounding matches Dart's round() at exact .5 values.
+        return int(estimate + 0.5)
     return None
 
 
