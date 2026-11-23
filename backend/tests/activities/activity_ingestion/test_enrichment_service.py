@@ -101,3 +101,76 @@ class TestEnrichParsedActivity:
 
         assert activity.garminconnect_activity_id == 555
         assert activity.garminconnect_gear_id == "xyz"
+
+    @patch("modules.activities.activity_ingestion.enrichment_service.users_integration")
+    @patch("modules.health.health_weight.crud.get_latest_weight_by_user_id")
+    def test_balatonakali_gpx_enrichment_recalculates_1028_to_approx_410(self, mock_weight, mock_users):
+        """Balatonakali GPX has total_timer_time, elevation_gain, average_hr.
+
+        Must resolve ~410 kcal and NEVER 0.
+        """
+        from datetime import UTC, datetime
+
+        mock_users.default_visibility_to_int.return_value = 0
+        mock_users.get_default_gear_for_activity_type.return_value = None
+        mock_users.get_user.return_value = SimpleNamespace(
+            gender="male",
+            height=174.0,
+            birthdate=datetime(1963, 1, 1, tzinfo=UTC),
+        )
+        mock_weight.return_value = SimpleNamespace(weight=105.4)
+
+        activity = SimpleNamespace(
+            activity_type=11,  # Walking
+            distance=3980,
+            total_timer_time=4375.0,
+            total_elapsed_time=4400.0,
+            elevation_gain=15,
+            average_hr=105,
+            average_power=None,
+            calories=1028,
+            start_time=datetime(2024, 1, 15, 8, tzinfo=UTC),
+            tracker_manufacturer="Google",
+        )
+
+        enrichment.enrich_parsed_activity(
+            activity,
+            user_id=7,
+            user_privacy_settings=_privacy_settings(),
+            db=MagicMock(),
+        )
+
+        assert 400 <= activity.calories <= 450
+        assert activity.calories != 0
+        assert activity.import_info["raw_calories"] == 1028
+        assert activity.import_info["calorie_status"] == "recalculated"
+        assert 400 <= activity.import_info["estimated_calories"] <= 450
+
+    @patch("modules.activities.activity_ingestion.enrichment_service.users_integration")
+    def test_enrichment_safety_guard_preserves_positive_calories_when_metrics_missing(self, mock_users):
+        """When total_timer_time and distance are 0/None, raw calories must NOT be set to 0."""
+        mock_users.default_visibility_to_int.return_value = 0
+        mock_users.get_default_gear_for_activity_type.return_value = None
+        mock_users.get_user.return_value = None
+
+        activity = SimpleNamespace(
+            activity_type=11,
+            distance=0,
+            total_timer_time=0.0,
+            total_elapsed_time=0.0,
+            elevation_gain=0,
+            calories=1028,
+            start_time=None,
+        )
+
+        enrichment.enrich_parsed_activity(
+            activity,
+            user_id=7,
+            user_privacy_settings=_privacy_settings(),
+            db=MagicMock(),
+        )
+
+        # Safety guard: must preserve 1028, NEVER 0!
+        assert activity.calories == 1028
+        assert activity.calories != 0
+

@@ -205,3 +205,77 @@ class TestVerifyAndResolveCalories:
         assert res.status == "recalculated"
         assert res.raw_calories == 1028
         assert 400 <= res.calories <= 450
+
+    def test_balatonakali_exact_parameters_recalculates_1028_to_400_450_and_never_zero(self):
+        """Mandatory unit test with exact Balatonakali parameters:
+
+        3.98 km, 4375 s moving time, 15 m elevation gain, 105.4 kg, 174 cm, 61y, male, file_kcal = 1028.
+        Must overwrite 1028 to ~400-450 kcal and NEVER produce 0.
+        """
+        # With average heart rate (105 bpm from sensor)
+        res_with_hr = computation.verify_and_resolve_calories(
+            file_kcal=1028,
+            activity_type=11,
+            distance_m=3980.0,
+            moving_seconds=4375.0,
+            elevation_gain_m=15.0,
+            weight_kg=105.4,
+            age_years=61,
+            height_cm=174.0,
+            gender="male",
+            avg_hr=105.0,
+        )
+        assert res_with_hr.status == "recalculated"
+        assert res_with_hr.raw_calories == 1028
+        assert 400 <= res_with_hr.calories <= 450
+        assert res_with_hr.calories != 0
+
+        # Even without HR sensor data, it must produce a valid estimate (~358 kcal) and never 0
+        res_without_hr = computation.verify_and_resolve_calories(
+            file_kcal=1028,
+            activity_type=11,
+            distance_m=3980.0,
+            moving_seconds=4375.0,
+            elevation_gain_m=15.0,
+            weight_kg=105.4,
+            age_years=61,
+            height_cm=174.0,
+            gender="male",
+            avg_hr=None,
+        )
+        assert res_without_hr.status == "recalculated"
+        assert res_without_hr.calories > 0
+        assert 350 <= res_without_hr.calories <= 450
+        assert res_without_hr.calories != 0
+
+    def test_safety_guard_est_kcal_zero_or_negative_never_overwrites_positive_file_calories(self):
+        """Safety guard: if server estimate is <= 0 or cannot be computed,
+
+        never overwrite incoming positive calories with 0! It must accept/preserve the raw value.
+        """
+        # Case 1: moving_seconds is 0 -> estimate is 0
+        res_zero_moving = computation.verify_and_resolve_calories(
+            file_kcal=1028,
+            activity_type=11,
+            distance_m=3980.0,
+            moving_seconds=0.0,
+            elevation_gain_m=15.0,
+            weight_kg=105.4,
+            age_years=61,
+        )
+        assert res_zero_moving.calories == 1028
+        assert res_zero_moving.status == "accepted"
+        assert res_zero_moving.estimated_calories == 0
+        assert res_zero_moving.calories != 0
+
+        # Case 2: negative moving_seconds -> estimate is 0
+        res_neg = computation.verify_and_resolve_calories(
+            file_kcal=500,
+            activity_type=1,
+            distance_m=0.0,
+            moving_seconds=-10.0,
+        )
+        assert res_neg.calories == 500
+        assert res_neg.status == "accepted"
+        assert res_neg.calories != 0
+

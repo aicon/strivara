@@ -778,17 +778,27 @@ def recalculate_activity_calories(
     dist = activity.distance or 0.0
     dist_num = float(dist) if isinstance(dist, (int, float)) else 0.0
 
-    moving_t = activity.moving_time or 0.0
-    moving_t_num = float(moving_t) if isinstance(moving_t, (int, float)) else 0.0
+    moving_t = getattr(activity, "total_timer_time", None)
+    if moving_t is None or float(moving_t) <= 0:
+        moving_t = getattr(activity, "total_elapsed_time", None)
+    if moving_t is None:
+        moving_t = getattr(activity, "moving_time", 0.0)
+    moving_t_num = float(moving_t) if moving_t is not None else 0.0
 
-    ele_gain = activity.total_elevation_gain or 0.0
-    ele_gain_num = float(ele_gain) if isinstance(ele_gain, (int, float)) else 0.0
+    ele_gain = getattr(activity, "elevation_gain", None)
+    if ele_gain is None:
+        ele_gain = getattr(activity, "total_elevation_gain", 0.0)
+    ele_gain_num = float(ele_gain) if ele_gain is not None else 0.0
 
-    hr = activity.avg_hr
-    hr_num = float(hr) if isinstance(hr, (int, float)) else None
+    hr = getattr(activity, "average_hr", None)
+    if hr is None:
+        hr = getattr(activity, "avg_hr", None)
+    hr_num = float(hr) if hr is not None else None
 
-    pwr = activity.avg_power
-    pwr_num = float(pwr) if isinstance(pwr, (int, float)) else None
+    pwr = getattr(activity, "average_power", None)
+    if pwr is None:
+        pwr = getattr(activity, "avg_power", None)
+    pwr_num = float(pwr) if pwr is not None else None
 
     manuf = activity.tracker_manufacturer
     manuf_str = str(manuf) if isinstance(manuf, str) else None

@@ -925,10 +925,20 @@ def verify_and_resolve_calories(
     # Category 2: Missing or non-positive calories
     if raw_int is None or raw_int <= 0:
         return CalorieResolution(
-            calories=est_int,
+            calories=max(0, est_int),
             status="generated",
             raw_calories=raw_int,
-            estimated_calories=est_int,
+            estimated_calories=max(0, est_int),
+        )
+
+    # Safety guard: If the server cannot compute a positive calorie estimate (est_int <= 0),
+    # NEVER overwrite incoming positive calories with 0! Accept the incoming file calories.
+    if est_int <= 0:
+        return CalorieResolution(
+            calories=raw_int,
+            status="accepted",
+            raw_calories=raw_int,
+            estimated_calories=0,
         )
 
     # Category 3: To be checked

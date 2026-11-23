@@ -180,16 +180,27 @@ def enrich_parsed_activity(
     dist = getattr(activity, "distance", 0.0)
     dist_num = float(dist) if isinstance(dist, (int, float)) else 0.0
 
-    moving_t = getattr(activity, "moving_time", 0.0)
+    # ActivityCore uses total_timer_time (active/moving seconds), not moving_time
+    moving_t = getattr(activity, "total_timer_time", None)
+    if moving_t is None or not isinstance(moving_t, (int, float)):
+        # Fallback to total_elapsed_time if timer time is not set
+        moving_t = getattr(activity, "total_elapsed_time", 0.0)
     moving_t_num = float(moving_t) if isinstance(moving_t, (int, float)) else 0.0
 
-    ele_gain = getattr(activity, "total_elevation_gain", 0.0)
+    # ActivityCore uses elevation_gain, not total_elevation_gain
+    ele_gain = getattr(activity, "elevation_gain", 0.0)
     ele_gain_num = float(ele_gain) if isinstance(ele_gain, (int, float)) else 0.0
 
-    hr = getattr(activity, "avg_hr", None)
+    # ActivityCore uses average_hr (and fallback avg_hr)
+    hr = getattr(activity, "average_hr", None)
+    if hr is None:
+        hr = getattr(activity, "avg_hr", None)
     hr_num = float(hr) if isinstance(hr, (int, float)) else None
 
-    pwr = getattr(activity, "avg_power", None)
+    # ActivityCore uses average_power (and fallback avg_power)
+    pwr = getattr(activity, "average_power", None)
+    if pwr is None:
+        pwr = getattr(activity, "avg_power", None)
     pwr_num = float(pwr) if isinstance(pwr, (int, float)) else None
 
     manuf = getattr(activity, "tracker_manufacturer", None)
@@ -210,7 +221,16 @@ def enrich_parsed_activity(
         tracker_manufacturer=manuf_str,
     )
 
-    activity.calories = cal_res.calories
+    # Safety guard: NEVER overwrite a positive raw calorie value with 0 or negative.
+    # If the estimator could not compute a valid estimate (e.g. missing metrics),
+    # keep the original file value rather than zeroing it out.
+    if cal_res.calories is not None and cal_res.calories > 0:
+        activity.calories = cal_res.calories
+    elif raw_cal_num is not None and raw_cal_num > 0:
+        # Estimation failed or returned 0 — preserve the original file value
+        activity.calories = int(round(raw_cal_num))
+    else:
+        activity.calories = cal_res.calories
     import_info = dict(getattr(activity, "import_info", None) or {})
     import_info["raw_calories"] = cal_res.raw_calories
     import_info["calorie_status"] = cal_res.status
