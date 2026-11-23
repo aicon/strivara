@@ -1,6 +1,6 @@
 """Tests for the activities read/stats/feed service orchestration."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, patch
 
@@ -439,3 +439,81 @@ class TestWithThumbnailUrls:
         activity = SimpleNamespace(id=7, map_thumbnail_path=None, map_thumbnail_url="stale")
 
         assert service._with_thumbnail_urls([activity])[0].map_thumbnail_url is None
+
+
+class TestRecalculateActivityCalories:
+    """Recalculating calories re-evaluates the activity with current metrics and updates persistence."""
+
+    def test_activity_not_found_raises(self):
+        from modules.activities.activity import service
+
+        mock_db = MagicMock()
+        with patch("modules.activities.activity.service.activity_crud.get_activity_by_id_from_user_id", return_value=None):
+            with pytest.raises(core_exceptions.NotFoundError):
+                service.recalculate_activity_calories(999, 1, mock_db)
+
+    def test_recalculate_success(self):
+        from modules.activities.activity import service
+
+        mock_db = MagicMock()
+        existing_act = SimpleNamespace(
+            id=42,
+            user_id=1,
+            calories=1028,
+            activity_type=11,
+            distance=3980.0,
+            moving_time=4375.0,
+            total_elevation_gain=15.0,
+            avg_hr=105.0,
+            avg_power=None,
+            tracker_manufacturer=None,
+            import_info={"raw_calories": 1028},
+            start_time=datetime(2024, 1, 15, 8, tzinfo=UTC),
+            map_thumbnail_path=None,
+            map_thumbnail_url=None,
+        )
+        updated_act = SimpleNamespace(
+            id=42,
+            user_id=1,
+            calories=410,
+            activity_type=11,
+            distance=3980.0,
+            moving_time=4375.0,
+            total_elevation_gain=15.0,
+            avg_hr=105.0,
+            avg_power=None,
+            tracker_manufacturer=None,
+            import_info={"raw_calories": 1028, "calorie_status": "recalculated", "estimated_calories": 410},
+            start_time=datetime(2024, 1, 15, 8, tzinfo=UTC),
+            map_thumbnail_path=None,
+            map_thumbnail_url=None,
+        )
+
+        mock_user = SimpleNamespace(
+            gender="male",
+            height=174.0,
+            birthdate=datetime(1963, 1, 1, tzinfo=UTC),
+        )
+
+        mock_weight = SimpleNamespace(weight=105.4)
+
+        with (
+            patch("modules.activities.activity.service.activity_crud.get_activity_by_id_from_user_id", return_value=existing_act),
+            patch("modules.activities.activity.service.users_integration.get_user", return_value=mock_user),
+            patch("modules.health.health_weight.crud.get_latest_weight_by_user_id", return_value=mock_weight),
+            patch("modules.activities.activity.service.activity_crud.update_activity_calories", return_value=updated_act) as mock_update,
+            patch("modules.activities.activity.service.activity_event_publishers.publish_activity_updated") as mock_pub,
+            patch("modules.activities.activity.service.activities_contributor_registry.resolve_thumbnail_url", return_value=None),
+        ):
+            res = service.recalculate_activity_calories(42, 1, mock_db)
+
+            assert res.calories == 410
+            mock_update.assert_called_once()
+            call_args = mock_update.call_args.args
+            assert call_args[0] == 42  # activity_id
+            assert call_args[1] == 1   # user_id
+            assert call_args[2] == 410 # recalculated calories (approx 410 kcal)
+            assert call_args[3]["calorie_status"] == "recalculated"
+            mock_pub.assert_called_once_with(42, 1, mock_db, changed_fields=["calories", "import_info"])
+            mock_db.commit.assert_called_once()
+

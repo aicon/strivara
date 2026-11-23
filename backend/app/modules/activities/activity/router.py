@@ -260,6 +260,36 @@ def download_activity_file(
     )
 
 
+@router.post(
+    "/{activity_id}/recalculate-calories",
+    response_model=activity_schema.ActivityRead,
+)
+@core_rate_limit.limiter.limit(core_rate_limit.WRITE)
+def recalculate_activity_calories(
+    request: Request,
+    activity_id: activity_dependencies.ActivityId,
+    _check_scopes: Annotated[Callable, Security(auth_dependencies.check_scopes, scopes=["activities:write"])],
+    token_user_id: Annotated[
+        int,
+        Depends(auth_dependencies.get_sub_from_access_token),
+    ],
+    db: Annotated[
+        Session,
+        Depends(core_database.get_db),
+    ],
+    response: Response,
+) -> activity_schema.ActivityRead:
+    """Recalculate and update the calorie expenditure for an activity.
+
+    Re-evaluates the activity against the 3-tier calorie decision tree
+    using current user metrics and activity telemetry.
+    """
+    activity = activity_service.recalculate_activity_calories(activity_id, token_user_id, db)
+    if activity.version is not None:
+        response.headers["ETag"] = core_etag.format_etag(activity.version)
+    return activity
+
+
 @router.get(
     "/{activity_id}",
     response_model=activity_schema.ActivityRead,

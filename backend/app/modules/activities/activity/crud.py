@@ -1606,6 +1606,28 @@ def edit_activity(
     return activity_serializers.to_read_schema(db_activity)
 
 
+def update_activity_calories(
+    activity_id: int,
+    user_id: int,
+    calories: int,
+    import_info: dict,
+    db: Session,
+) -> activity_schema.ActivityRead | None:
+    """Update calories and import_info for an activity owned by user_id."""
+    stmt = select(activity_models.Activity).where(
+        activity_models.Activity.user_id == user_id,
+        activity_models.Activity.id == activity_id,
+    )
+    db_activity = db.execute(stmt).scalar_one_or_none()
+    if db_activity is None:
+        return None
+    db_activity.calories = calories
+    db_activity.import_info = import_info
+    db.flush()
+    db.refresh(db_activity)
+    return activity_serializers.to_read_schema(db_activity)
+
+
 def _lock_user_activities(user_id: int, db: Session, activity_ids: Sequence[int] | None = None) -> None:
     """Row-lock a user's activities in id order before a multi-row ``UPDATE``.
 

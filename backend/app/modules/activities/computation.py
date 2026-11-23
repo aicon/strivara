@@ -685,3 +685,280 @@ def calculate_np(data: list[dict]) -> float:
     normalized_power = avg_fourth_power ** (1 / 4)
 
     return normalized_power
+
+
+# ── Calorie & Heart Rate Zone Verification Logic ────────────────────────────
+
+@dataclass(frozen=True)
+class CalorieResolution:
+    """The outcome of verifying and resolving an activity's calories."""
+
+    calories: int
+    status: str  # "trusted", "accepted", "recalculated", "generated"
+    raw_calories: int | None
+    estimated_calories: int
+
+
+TRUSTED_MANUFACTURERS: frozenset[str] = frozenset({
+    "garmin",
+    "polar",
+    "suunto",
+    "coros",
+    "wahoo",
+    "apple",
+    "hammerhead",
+    "bryton",
+    "sigma",
+    "stages",
+    "srm",
+    "favero",
+    "quarq",
+    "4iiii",
+})
+
+_WALK_ACTIVITY_TYPES: frozenset[int] = frozenset({11, 12, 31})  # Walk, Hike, Indoor walking
+_RUN_ACTIVITY_TYPES: frozenset[int] = frozenset({1, 2, 3, 34, 40})  # Run, Trail run, Virtual run, Track run, Treadmill
+_RIDE_ACTIVITY_TYPES: frozenset[int] = frozenset({4, 5, 6, 7, 27, 28, 29, 35, 36})  # Rides
+
+_DEFAULT_SPORT_MET: dict[int, float] = {
+    1: 9.8,
+    2: 10.5,
+    3: 9.8,
+    4: 7.5,
+    5: 8.0,
+    6: 8.5,
+    7: 7.0,
+    8: 8.0,
+    9: 9.0,
+    10: 6.0,
+    11: 3.8,
+    12: 5.3,
+    13: 7.0,
+    14: 3.0,
+    15: 6.0,
+    16: 9.0,
+    17: 5.5,
+    19: 5.0,
+    20: 8.0,
+    21: 7.3,
+    28: 6.8,
+    31: 3.5,
+    40: 9.0,
+    41: 6.5,
+    42: 5.0,
+    46: 8.5,
+}
+
+
+def calculate_mifflin_bmr(
+    weight_kg: float,
+    height_cm: float,
+    age_years: int,
+    is_female: bool = False,
+) -> float:
+    """Calculate Basal Metabolic Rate (BMR in kcal/day) using Mifflin-St Jeor.
+
+    Clamps age to [15, 85], weight to [30, 250], and height to [100, 240].
+    """
+    w = max(30.0, min(250.0, float(weight_kg)))
+    h = max(100.0, min(240.0, float(height_cm)))
+    a = max(15, min(85, int(age_years)))
+    if is_female:
+        return 10.0 * w + 6.25 * h - 5.0 * a - 161.0
+    return 10.0 * w + 6.25 * h - 5.0 * a + 5.0
+
+
+def estimate_gross_calories(
+    activity_type: int | None,
+    distance_m: float,
+    moving_seconds: float,
+    elevation_gain_m: float = 0.0,
+    *,
+    weight_kg: float = 75.0,
+    age_years: int = 30,
+    height_cm: float = 175.0,
+    gender: str | None = None,
+    avg_hr: float | None = None,
+    avg_power: float | None = None,
+) -> float:
+    """Calculate gross reference calories (kcal) for an activity.
+
+    Gross includes active energy expenditure plus the basal metabolic rate (BMR)
+    during moving time, following the Google Fit reference approach.
+    """
+    if moving_seconds <= 0:
+        return 0.0
+
+    moving_min = moving_seconds / 60.0
+    w = max(30.0, min(250.0, float(weight_kg if weight_kg is not None and weight_kg > 0 else 75.0)))
+    h = max(100.0, min(240.0, float(height_cm if height_cm is not None and height_cm > 0 else 175.0)))
+    a = max(15, min(85, int(age_years if age_years is not None and age_years > 0 else 30)))
+    is_female = bool(gender and gender.strip().lower() in ("female", "f", "woman", "nő"))
+
+    bmr_daily = calculate_mifflin_bmr(w, h, a, is_female=is_female)
+    bmr_per_min = bmr_daily / 1440.0
+
+    # Max HR from Tanaka formula: 208 - 0.7 * age
+    max_hr = round(208.0 - 0.7 * a)
+
+    # 1. Walking / Hiking (ACSM gross formula)
+    if activity_type in _WALK_ACTIVITY_TYPES:
+        v_m_min = (distance_m / moving_min) if moving_min > 0 else 0.0
+        grade = (elevation_gain_m / distance_m) if distance_m > 0 else 0.0
+        grade = max(0.0, grade)
+        vo2_gross = 0.1 * v_m_min + 1.8 * v_m_min * grade + 3.5
+        kcal_base = (vo2_gross * w / 200.0) * moving_min
+
+        # Optional gentle HR intensity multiplier (1.00 - 1.20) if avg_hr is recorded
+        if avg_hr is not None and avg_hr > 60.0 and max_hr > 60.0:
+            hrr = (avg_hr - 60.0) / (max_hr - 60.0)
+            hr_mult = min(1.20, max(1.0, 1.0 + (hrr - 0.25) * 0.8))
+            kcal_base *= hr_mult
+        return max(0.0, kcal_base)
+
+    # 2. Running / Trail Running (ACSM gross formula)
+    if activity_type in _RUN_ACTIVITY_TYPES:
+        v_m_min = (distance_m / moving_min) if moving_min > 0 else 0.0
+        grade = (elevation_gain_m / distance_m) if distance_m > 0 else 0.0
+        grade = max(0.0, grade)
+        vo2_gross = 0.2 * v_m_min + 0.9 * v_m_min * grade + 3.5
+        kcal_base = (vo2_gross * w / 200.0) * moving_min
+        if avg_hr is not None and avg_hr > 60.0 and max_hr > 60.0:
+            hrr = (avg_hr - 60.0) / (max_hr - 60.0)
+            hr_mult = min(1.20, max(1.0, 1.0 + (hrr - 0.50) * 0.5))
+            kcal_base *= hr_mult
+        return max(0.0, kcal_base)
+
+    # 3. Cycling
+    if activity_type in _RIDE_ACTIVITY_TYPES:
+        if avg_power is not None and avg_power > 0:
+            # 1 kJ of mechanical work ≈ 1 kcal muscular energy expenditure + BMR during moving time
+            return max(0.0, (avg_power * moving_seconds / 1000.0) + bmr_per_min * moving_min)
+        # Without power meter: speed- and grade-based MET
+        speed_kmh = (distance_m / moving_seconds) * 3.6 if moving_seconds > 0 else 0.0
+        if speed_kmh < 15.0:
+            met = 4.0
+        elif speed_kmh < 19.0:
+            met = 6.0
+        elif speed_kmh < 22.0:
+            met = 8.0
+        elif speed_kmh < 26.0:
+            met = 10.0
+        else:
+            met = 12.0
+        if distance_m > 0 and elevation_gain_m > 0:
+            grade = elevation_gain_m / distance_m
+            if grade > 0.01:
+                met += min(4.0, grade * 50.0)
+        vo2_gross = met * 3.5
+        return max(0.0, (vo2_gross * w / 200.0) * moving_min)
+
+    # 4. Other sports / general
+    default_met = _DEFAULT_SPORT_MET.get(activity_type or 10, 5.0)
+    if avg_hr is not None and avg_hr > 60.0 and max_hr > 60.0:
+        hrr = max(0.0, min(1.0, (avg_hr - 60.0) / (max_hr - 60.0)))
+        met = max(1.5, min(15.0, 1.0 + hrr * (default_met - 1.0) * 1.5))
+    else:
+        met = default_met
+    vo2_gross = met * 3.5
+    return max(0.0, (vo2_gross * w / 200.0) * moving_min)
+
+
+def verify_and_resolve_calories(
+    file_kcal: float | int | None,
+    *,
+    activity_type: int | None,
+    distance_m: float,
+    moving_seconds: float,
+    elevation_gain_m: float = 0.0,
+    weight_kg: float = 75.0,
+    age_years: int = 30,
+    height_cm: float = 175.0,
+    gender: str | None = None,
+    avg_hr: float | None = None,
+    avg_power: float | None = None,
+    tracker_manufacturer: str | None = None,
+    has_power_sensor: bool = False,
+) -> CalorieResolution:
+    """Apply the Strivara 3-category verification and repair hierarchy to activity calories.
+
+    Category 1: Trusted sports devices (Garmin, Polar, Suunto, Apple, etc.) or power meters.
+                Accepted unconditionally unless <= 0 or > 2500 kcal/h.
+    Category 2: Missing calories (None or <= 0).
+                Automatically generated from athlete profile & activity metrics.
+    Category 3: To be checked (phone GPX, Strivara app, unknown devices).
+                Checked against plausibility tolerance gate (0.50x - 1.75x with +-120 kcal buffer
+                for foot sports, 0.40x - 2.00x for cycling). Recalculated if out of tolerance.
+    """
+    est_kcal = estimate_gross_calories(
+        activity_type=activity_type,
+        distance_m=distance_m,
+        moving_seconds=moving_seconds,
+        elevation_gain_m=elevation_gain_m,
+        weight_kg=weight_kg,
+        age_years=age_years,
+        height_cm=height_cm,
+        gender=gender,
+        avg_hr=avg_hr,
+        avg_power=avg_power,
+    )
+    est_int = int(round(est_kcal))
+    raw_int = int(round(file_kcal)) if (file_kcal is not None and isfinite(file_kcal)) else None
+
+    manuf = (tracker_manufacturer or "").lower()
+    is_trusted_manuf = any(trusted in manuf for trusted in TRUSTED_MANUFACTURERS)
+    has_power = has_power_sensor or (avg_power is not None and avg_power > 0)
+
+    # Category 1: Trusted device or power meter
+    if is_trusted_manuf or has_power:
+        if raw_int is not None and raw_int > 0:
+            moving_hours = max(1.0 / 60.0, moving_seconds / 3600.0)
+            burn_rate = raw_int / moving_hours
+            if burn_rate <= 2500.0:
+                return CalorieResolution(
+                    calories=raw_int,
+                    status="trusted",
+                    raw_calories=raw_int,
+                    estimated_calories=est_int,
+                )
+
+    # Category 2: Missing or non-positive calories
+    if raw_int is None or raw_int <= 0:
+        return CalorieResolution(
+            calories=est_int,
+            status="generated",
+            raw_calories=raw_int,
+            estimated_calories=est_int,
+        )
+
+    # Category 3: To be checked
+    # If no GPS distance (indoor/manual), do not override from GPS
+    if distance_m < 50.0 and activity_type not in _WALK_ACTIVITY_TYPES and activity_type not in _RUN_ACTIVITY_TYPES:
+        return CalorieResolution(
+            calories=raw_int,
+            status="accepted",
+            raw_calories=raw_int,
+            estimated_calories=est_int,
+        )
+
+    if activity_type in _RIDE_ACTIVITY_TYPES:
+        lower_bound = max(0.0, 0.40 * est_kcal)
+        upper_bound = 2.00 * est_kcal
+    else:
+        lower_bound = max(0.0, min(0.50 * est_kcal, est_kcal - 120.0))
+        upper_bound = max(1.75 * est_kcal, est_kcal + 120.0)
+
+    if lower_bound <= raw_int <= upper_bound:
+        return CalorieResolution(
+            calories=raw_int,
+            status="accepted",
+            raw_calories=raw_int,
+            estimated_calories=est_int,
+        )
+
+    return CalorieResolution(
+        calories=est_int,
+        status="recalculated",
+        raw_calories=raw_int,
+        estimated_calories=est_int,
+    )

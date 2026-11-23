@@ -723,6 +723,127 @@ def edit_activity(
     return _with_thumbnail_urls([updated])[0]
 
 
+def recalculate_activity_calories(
+    activity_id: int,
+    user_id: int,
+    db: Session,
+) -> activity_schema.ActivityRead:
+    """Recalculate calories for an activity owned by user_id based on the 3-tier hierarchy."""
+    activity = activity_crud.get_activity_by_id_from_user_id(activity_id, user_id, db)
+    if activity is None:
+        logger.debug(
+            "Activity not found for calorie recalculation",
+            extra=core_logger.context(activity_id=activity_id, user_id=user_id),
+        )
+        raise core_exceptions.NotFoundError(f"Activity {activity_id} not found")
+
+    user = users_integration.get_user(user_id, db)
+    weight_kg = 75.0
+    try:
+        import modules.health.health_weight.crud as health_weight_crud
+
+        latest_weight = health_weight_crud.get_latest_weight_by_user_id(user_id, db)
+        if latest_weight is not None and getattr(latest_weight, "weight", None) is not None and latest_weight.weight > 0:
+            weight_kg = float(latest_weight.weight)
+    except Exception:
+        pass
+
+    age_years = 30
+    gender = None
+    height_cm = 175.0
+    if user is not None:
+        if isinstance(getattr(user, "gender", None), str):
+            gender = user.gender
+        u_height = getattr(user, "height", None)
+        if isinstance(u_height, (int, float)) and u_height > 0:
+            height_cm = float(u_height)
+        u_birthdate = getattr(user, "birthdate", None)
+        start_time = getattr(activity, "start_time", None)
+        if u_birthdate is not None and start_time is not None and hasattr(u_birthdate, "year"):
+            act_date = start_time.date() if hasattr(start_time, "date") else start_time
+            if act_date is not None and hasattr(act_date, "year"):
+                age_years = act_date.year - u_birthdate.year - (
+                    (act_date.month, act_date.day) < (u_birthdate.month, u_birthdate.day)
+                )
+
+    import_info = dict(activity.import_info or {})
+    raw_cal = import_info.get("raw_calories")
+    if raw_cal is None:
+        raw_cal = activity.calories
+    raw_cal_num = float(raw_cal) if isinstance(raw_cal, (int, float)) else None
+
+    act_type = activity.activity_type
+    act_type_int = int(act_type) if isinstance(act_type, int) and not isinstance(act_type, bool) else None
+
+    dist = activity.distance or 0.0
+    dist_num = float(dist) if isinstance(dist, (int, float)) else 0.0
+
+    moving_t = activity.moving_time or 0.0
+    moving_t_num = float(moving_t) if isinstance(moving_t, (int, float)) else 0.0
+
+    ele_gain = activity.total_elevation_gain or 0.0
+    ele_gain_num = float(ele_gain) if isinstance(ele_gain, (int, float)) else 0.0
+
+    hr = activity.avg_hr
+    hr_num = float(hr) if isinstance(hr, (int, float)) else None
+
+    pwr = activity.avg_power
+    pwr_num = float(pwr) if isinstance(pwr, (int, float)) else None
+
+    manuf = activity.tracker_manufacturer
+    manuf_str = str(manuf) if isinstance(manuf, str) else None
+
+    import modules.activities.computation as activities_computation
+
+    cal_res = activities_computation.verify_and_resolve_calories(
+        raw_cal_num,
+        activity_type=act_type_int,
+        distance_m=dist_num,
+        moving_seconds=moving_t_num,
+        elevation_gain_m=ele_gain_num,
+        weight_kg=weight_kg,
+        age_years=age_years,
+        height_cm=height_cm,
+        gender=gender,
+        avg_hr=hr_num,
+        avg_power=pwr_num,
+        tracker_manufacturer=manuf_str,
+    )
+
+    import_info["raw_calories"] = cal_res.raw_calories
+    import_info["calorie_status"] = cal_res.status
+    import_info["estimated_calories"] = cal_res.estimated_calories
+
+    updated = activity_crud.update_activity_calories(
+        activity_id,
+        user_id,
+        cal_res.calories,
+        import_info,
+        db,
+    )
+    if updated is None:
+        raise core_exceptions.NotFoundError(f"Activity {activity_id} not found")
+
+    activity_event_publishers.publish_activity_updated(
+        activity_id,
+        user_id,
+        db,
+        changed_fields=["calories", "import_info"],
+    )
+    db.commit()
+    logger.info(
+        "Recalculated calories for activity",
+        extra=core_logger.context(
+            activity_id=activity_id,
+            user_id=user_id,
+            calorie_status=cal_res.status,
+            calories=cal_res.calories,
+        ),
+    )
+    return _with_thumbnail_urls([updated])[0]
+
+
+
 def bulk_edit_activities(
     user_id: int,
     body: activity_schema.ActivitiesBulkEdit,
