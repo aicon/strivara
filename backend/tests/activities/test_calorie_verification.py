@@ -279,3 +279,28 @@ class TestVerifyAndResolveCalories:
         assert res_neg.status == "accepted"
         assert res_neg.calories != 0
 
+    def test_short_walk_underestimated_active_calories_recalculated_to_gross(self):
+        """Today's walk (2.65 km, 45:22 moving, 111 bpm, 12 m elevation, 105.4 kg, 174 cm, 61y):
+
+        Incoming net/70kg estimate of 159 kcal falls below the narrowed 0.65x lower bound
+        (est_kcal ~279 kcal, lower bound ~181 kcal) and is automatically recalculated to ~279 kcal.
+        """
+        moving_sec = 45 * 60 + 22  # 2722 seconds
+        res = computation.verify_and_resolve_calories(
+            file_kcal=159,
+            activity_type=11,  # Walk
+            distance_m=2650.0,
+            moving_seconds=moving_sec,
+            elevation_gain_m=12.0,
+            weight_kg=105.4,
+            age_years=61,
+            height_cm=174.0,
+            gender="male",
+            avg_hr=111.0,
+        )
+        assert res.status == "recalculated"
+        assert res.raw_calories == 159
+        assert 260 <= res.calories <= 300
+        assert res.calories == 279
+
+

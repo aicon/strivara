@@ -955,8 +955,8 @@ def verify_and_resolve_calories(
         lower_bound = max(0.0, 0.40 * est_kcal)
         upper_bound = 2.00 * est_kcal
     else:
-        lower_bound = max(0.0, min(0.50 * est_kcal, est_kcal - 120.0))
-        upper_bound = max(1.75 * est_kcal, est_kcal + 120.0)
+        lower_bound = max(0.0, min(0.65 * est_kcal, est_kcal - 70.0))
+        upper_bound = max(1.75 * est_kcal, est_kcal + 70.0)
 
     if lower_bound <= raw_int <= upper_bound:
         return CalorieResolution(
