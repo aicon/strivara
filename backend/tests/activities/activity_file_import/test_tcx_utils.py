@@ -881,3 +881,85 @@ class TestParseTcxFileElevation:
         assert len(result["ele_waypoints"]) == 20
         assert all(wp["ele"] is not None for wp in result["ele_waypoints"])
         assert result["activity"].elevation_gain is not None
+
+
+class TestTcxWithoutGps:
+    """A TCX without GPS coordinates imports on the non-GPS path."""
+
+    def test_extract_waypoints_skips_entries_without_position(self):
+        dt = datetime(2026, 4, 1, 10, 0, 0, tzinfo=UTC)
+        trackpoints = [
+            {"time": dt, "latitude": None, "longitude": None, "hr_value": 150, "elevation": 100},
+            {
+                "time": dt + timedelta(seconds=10),
+                "latitude": None,
+                "longitude": None,
+                "hr_value": 152,
+                "elevation": 101,
+            },
+        ]
+
+        waypoints = tcx_utils._extract_waypoints(trackpoints, SimpleNamespace(trackpoints=[]))
+
+        assert waypoints["lat_lon_waypoints"] == []
+        assert len(waypoints["hr_waypoints"]) == 2
+        assert [wp["vel"] for wp in waypoints["vel_waypoints"]] == [0, 0]
+
+    def test_extract_waypoints_measures_speed_across_a_gap_without_position(self):
+        dt = datetime(2026, 4, 1, 10, 0, 0, tzinfo=UTC)
+        trackpoints = [
+            {"time": dt, "latitude": 40.0, "longitude": -3.0},
+            {"time": dt + timedelta(seconds=10), "latitude": None, "longitude": None},
+            {"time": dt + timedelta(seconds=20), "latitude": 40.001, "longitude": -3.0},
+        ]
+
+        waypoints = tcx_utils._extract_waypoints(trackpoints, SimpleNamespace(trackpoints=[]))
+
+        assert len(waypoints["lat_lon_waypoints"]) == 2
+        assert waypoints["vel_waypoints"][2]["vel"] == pytest.approx(111.2 / 20, rel=0.01)
+
+    def test_parse_tcx_file_without_gps_uses_default_timezone(self):
+        trackpoints = [
+            {"time": datetime(2026, 6, 20, 8, 0, 0, tzinfo=UTC), "latitude": None, "longitude": None, "hr_value": 120},
+            {"time": datetime(2026, 6, 20, 9, 0, 0, tzinfo=UTC), "latitude": None, "longitude": None, "hr_value": 140},
+        ]
+        tcx = SimpleNamespace(
+            activity_type="Running",
+            distance=None,
+            start_time=datetime(2026, 6, 20, 8, 0, 0, tzinfo=UTC),
+            end_time=datetime(2026, 6, 20, 9, 0, 0, tzinfo=UTC),
+            ascent=None,
+            descent=None,
+            hr_avg=None,
+            hr_max=None,
+            cadence_avg=None,
+            cadence_max=None,
+            calories=None,
+            laps=[],
+            trackpoints=[],
+        )
+        tcx.trackpoints_to_dict = lambda: trackpoints
+
+        with (
+            patch("tcxreader.TCXReader") as mock_reader_class,
+            patch(
+                "modules.activities.activity_file_import.tcx_utils.activity_file_import_parser_utils.resolve_timezone_from_lat_lon",
+            ) as mock_resolve_timezone,
+        ):
+            mock_reader_class.return_value.read.return_value = tcx
+            result = tcx_utils.parse_tcx_file(file="dummy.tcx", user_id=1, default_timezone="Europe/Lisbon")
+
+        assert result["is_lat_lon_set"] is False
+        assert result["lat_lon_waypoints"] == []
+        assert result["is_heart_rate_set"] is True
+        assert result["activity"].timezone == "Europe/Lisbon"
+        mock_resolve_timezone.assert_not_called()
+
+    def test_parse_laps_handles_lap_without_trackpoints(self):
+        dt = datetime(2026, 6, 20, 8, 0, 0, tzinfo=UTC)
+        lap = _make_lap(dt, dt + timedelta(minutes=30), [])
+
+        laps = tcx_utils._parse_laps(SimpleNamespace(laps=[lap]), [])
+
+        assert laps[0]["start_position_lat"] is None
+        assert laps[0]["end_position_long"] is None
