@@ -1183,19 +1183,36 @@ class TestParseGpxMaxSpeedSegmentPlaceholders:
 
 
 class TestGenerateLapsMeasuredSamples:
-    def _laps(self, measured_vel_times):
+    def _laps(self, measured_vel_indices):
         times = [f"2025-01-01T00:00:0{i}" for i in range(5)]
         lat_lon = [{"time": t, "lat": 0.0, "lon": i * 0.0001} for i, t in enumerate(times)]
         vel = [{"time": t, "vel": v} for t, v in zip(times, [0, 0, 0, 3, 3], strict=True)]
         return gpx_utils.activity_file_import_parser_utils.generate_activity_laps(
-            lat_lon, [], [], [], [], vel, measured_vel_times=measured_vel_times
+            lat_lon, [], [], [], [], vel, measured_vel_indices=measured_vel_indices
         )
 
-    def test_unmeasured_samples_are_left_out_of_the_lap_max(self):
-        laps = self._laps({"2025-01-01T00:00:03", "2025-01-01T00:00:04"})
+    def test_unmeasured_samples_are_left_out_of_the_lap_max_and_average(self):
+        laps = self._laps({3, 4})
 
         assert laps[0]["enhanced_max_speed"] == 3
-        assert laps[0]["enhanced_avg_speed"] == pytest.approx(1.2)
+        assert laps[0]["enhanced_avg_speed"] == pytest.approx(3)
 
-    def test_without_measured_times_every_sample_counts(self):
+    def test_a_repeated_timestamp_placeholder_stays_out_of_the_lap_speed(self):
+        times = [f"2025-01-01T00:00:0{i}" for i in range(5)]
+        lat_lon = [{"time": t, "lat": 0.0, "lon": i * 0.0001} for i, t in enumerate(times)]
+        vel = []
+        measured = set()
+        for i, point in enumerate(lat_lon):
+            if i:
+                measured.add(len(vel))
+            vel.append({"time": point["time"], "vel": 3 if i else 0})
+            vel.append({"time": point["time"], "vel": 0})
+        laps = gpx_utils.activity_file_import_parser_utils.generate_activity_laps(
+            lat_lon, [], [], [], [], vel, measured_vel_indices=measured
+        )
+
+        assert laps[0]["enhanced_max_speed"] == 3
+        assert laps[0]["enhanced_avg_speed"] == pytest.approx(3)
+
+    def test_without_measured_indices_every_sample_counts(self):
         assert self._laps(None)[0]["enhanced_max_speed"] == 0

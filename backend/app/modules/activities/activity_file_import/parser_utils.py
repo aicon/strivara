@@ -222,6 +222,32 @@ def slice_lap_elevation(
     return smoothed_ele_waypoints[first : indices[-1] + 1]
 
 
+def _measured_speed_samples(
+    vel_waypoints: list[dict],
+    measured_vel_indices: set[int] | None,
+    indices: list[int] | None = None,
+) -> list[dict]:
+    """Return the velocity samples that are real measurements.
+
+    A GPX segment's first point and a repeated timestamp are stored as 0 m/s
+    placeholders. They share a second-resolution timestamp with a real sample,
+    so the real samples are addressed by their position in the velocity stream.
+
+    Args:
+        vel_waypoints: Full velocity stream.
+        measured_vel_indices: Positions of real measurements. ``None`` treats
+            every candidate as measured.
+        indices: Positions to consider. ``None`` considers the whole stream.
+
+    Returns:
+        The measured samples, in stream order.
+    """
+    candidates = range(len(vel_waypoints)) if indices is None else indices
+    if measured_vel_indices is None:
+        return [vel_waypoints[i] for i in candidates]
+    return [vel_waypoints[i] for i in candidates if i in measured_vel_indices]
+
+
 def _compute_lap_metrics(
     start_time: str,
     end_time: str,
@@ -233,7 +259,7 @@ def _compute_lap_metrics(
     hr_waypoints: list[dict],
     cad_waypoints: list[dict],
     vel_waypoints: list[dict],
-    measured_vel_times: set[str] | None = None,
+    measured_vel_indices: set[int] | None = None,
 ) -> LapMetrics:
     """Compute metrics for a single activity lap.
 
@@ -249,9 +275,9 @@ def _compute_lap_metrics(
         hr_waypoints: Full HR stream.
         cad_waypoints: Full cadence stream.
         vel_waypoints: Full velocity stream.
-        measured_vel_times: Timestamps of velocity samples that are real
-            measurements; max speed ignores the others. ``None`` treats every
-            sample as measured.
+        measured_vel_indices: Positions of velocity samples that are real
+            measurements; average and max speed ignore the others. ``None``
+            treats every sample as measured.
 
     Returns:
         Dict with all computed lap metrics.
@@ -279,11 +305,6 @@ def _compute_lap_metrics(
         start_time,
         end_time,
     )
-    lap_vel = filter_waypoints_by_time_range(
-        vel_waypoints,
-        start_time,
-        end_time,
-    )
 
     ele_gain, ele_loss = None, None
     if lap_ele:
@@ -304,18 +325,13 @@ def _compute_lap_metrics(
         )
 
     avg_speed, max_speed = None, None
-    if lap_vel:
-        avg_speed, max_speed = activities_computation.calculate_avg_and_max(
-            lap_vel,
-            "vel",
-        )
-        max_speed = activities_computation.calculate_robust_max(
-            [
-                waypoint["vel"]
-                for waypoint in lap_vel
-                if measured_vel_times is None or waypoint["time"] in measured_vel_times
-            ],
-        )
+    start_dt = _parse_utc(start_time)
+    end_dt = _parse_utc(end_time)
+    lap_vel_indices = [i for i, wp in enumerate(vel_waypoints) if start_dt <= _parse_utc(wp["time"]) <= end_dt]
+    measured_vel = _measured_speed_samples(vel_waypoints, measured_vel_indices, lap_vel_indices)
+    if measured_vel:
+        avg_speed, _ = activities_computation.calculate_avg_and_max(measured_vel, "vel")
+        max_speed = activities_computation.calculate_robust_max([waypoint["vel"] for waypoint in measured_vel])
 
     avg_power, max_power, norm_power = None, None, None
     if lap_power:
@@ -361,7 +377,7 @@ def generate_activity_laps(
     cad_waypoints: list[dict],
     vel_waypoints: list[dict],
     distance_per_lap_km: float = 1.0,
-    measured_vel_times: set[str] | None = None,
+    measured_vel_indices: set[int] | None = None,
     smoothed_ele_waypoints: list[dict] | None = None,
 ) -> list[LapMetrics]:
     """Split waypoints into distance-based laps and compute metrics.
@@ -374,9 +390,9 @@ def generate_activity_laps(
         cad_waypoints: List of cadence dicts.
         vel_waypoints: List of velocity dicts.
         distance_per_lap_km: Km per lap (default 1.0).
-        measured_vel_times: Timestamps of velocity samples that are real
-            measurements, for sources that emit placeholder samples; ``None``
-            treats every sample as measured.
+        measured_vel_indices: Positions in ``vel_waypoints`` of samples that are
+            real measurements, for sources that emit placeholder samples;
+            ``None`` treats every sample as measured.
         smoothed_ele_waypoints: ``ele_waypoints`` already smoothed once (see
             smooth_elevation_stream). Callers that build laps for several
             segments of one activity pass it to avoid re-smoothing the stream;
@@ -424,7 +440,7 @@ def generate_activity_laps(
                     hr_waypoints=hr_waypoints,
                     cad_waypoints=cad_waypoints,
                     vel_waypoints=vel_waypoints,
-                    measured_vel_times=measured_vel_times,
+                    measured_vel_indices=measured_vel_indices,
                 )
             )
             lap_start = current_point
@@ -443,7 +459,7 @@ def generate_activity_laps(
                 hr_waypoints=hr_waypoints,
                 cad_waypoints=cad_waypoints,
                 vel_waypoints=vel_waypoints,
-                measured_vel_times=measured_vel_times,
+                measured_vel_indices=measured_vel_indices,
             )
         )
 
