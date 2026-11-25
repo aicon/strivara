@@ -58,7 +58,7 @@ def _ensure_safe_url(url: str) -> tuple[str, ...]:
     if reason is not None:
         logger.warning(
             "Rejected an unsafe activity thumbnail tile URL",
-            extra=core_logger.context(reason=reason),
+            extra=core_logger.context(reason=reason, host=urlparse(url).hostname),
         )
         raise UnsafeTileServerError(reason)
     return addresses
@@ -100,14 +100,32 @@ def _pinned_get(url: str, address: str, *, timeout: float, headers: dict[str, st
 
 
 class _GuardedStaticMap(StaticMap):
-    """StaticMap variant that validates every request and refuses redirects."""
+    """StaticMap variant that dials one validated address and refuses redirects.
+
+    The tile host is resolved once per render. Every tile request reuses that
+    address, and a URL that names another host is refused.
+    """
+
+    def __init__(self, *args: Any, pinned_host: str, pinned_address: str, **kwargs: Any) -> None:
+        """Build the map for tiles served by one validated host.
+
+        Args:
+            *args: Positional ``StaticMap`` arguments.
+            pinned_host: The only host tile URLs may name.
+            pinned_address: The validated address every tile request dials.
+            **kwargs: Keyword ``StaticMap`` arguments.
+        """
+        super().__init__(*args, **kwargs)
+        self._pinned_host = pinned_host
+        self._pinned_address = pinned_address
 
     def get(self, url: str, **kwargs: Any) -> tuple[int, bytes]:
-        """Fetch one validated tile without following redirects."""
-        addresses = _ensure_safe_url(url)
+        """Fetch one tile from the validated address without following redirects."""
+        if urlparse(url).hostname != self._pinned_host:
+            raise UnsafeTileServerError("URL names a host other than the validated tile host")
         timeout = kwargs.pop("timeout", None) or _DEFAULT_TILE_REQUEST_TIMEOUT_SECONDS
         headers = kwargs.pop("headers", {})
-        return _pinned_get(url, addresses[0], timeout=timeout, headers=headers)
+        return _pinned_get(url, self._pinned_address, timeout=timeout, headers=headers)
 
 
 def _lon_to_tile_x(lon: float, zoom: int) -> float:
@@ -185,7 +203,8 @@ def render(request: RouteMapRenderRequest) -> bytes:
     if len(request.coordinates) < 2:
         raise ValueError("At least two route coordinates are required")
 
-    _ensure_safe_url(request.tile_url.format(z=0, x=0, y=0))
+    sample_url = request.tile_url.format(z=0, x=0, y=0)
+    addresses = _ensure_safe_url(sample_url)
     static_map = _GuardedStaticMap(
         request.width,
         request.height,
@@ -193,6 +212,8 @@ def render(request: RouteMapRenderRequest) -> bytes:
         tile_request_timeout=request.request_timeout_seconds,
         background_color=request.background_color,
         headers=request.headers,
+        pinned_host=urlparse(sample_url).hostname or "",
+        pinned_address=addresses[0],
     )
     static_map.add_line(Line(list(request.coordinates), request.line_color, request.line_width))
     # The white disc reserves the icon's extent. The play button and the
