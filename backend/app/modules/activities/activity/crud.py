@@ -997,24 +997,6 @@ def lock_user_activity_import(user_id: int, db: Session) -> None:
     )
 
 
-def list_user_activity_ids(user_id: int, db: Session) -> list[int]:
-    """Return every activity id owned by a user, visible rows first.
-
-    Args:
-        user_id: Owner user ID.
-        db: Database session.
-
-    Returns:
-        Activity ids. Hidden rows follow the visible ones.
-    """
-    stmt = (
-        select(activity_models.Activity.id)
-        .where(activity_models.Activity.user_id == user_id)
-        .order_by(activity_models.Activity.is_hidden.asc(), activity_models.Activity.id.asc())
-    )
-    return list(db.execute(stmt).scalars().all())
-
-
 def list_user_activities_starting_near(
     user_id: int,
     activity_type: int,
