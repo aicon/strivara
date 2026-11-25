@@ -1,5 +1,6 @@
 """Unit tests for GPX rebuilt from activity streams."""
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -101,6 +102,52 @@ def test_gpx_keeps_the_stored_distance_moving_time_and_steps():
     assert "<gpxtpx:Steps>4792</gpxtpx:Steps>" in text
     assert "<strivara:Distance>3740</strivara:Distance>" in text
     assert "<strivara:MovingTime>3523</strivara:MovingTime>" in text
+
+
+def test_a_downloaded_file_matches_the_stored_outing_until_the_date_changes(tmp_path, monkeypatch):
+    """The Nov 19 duplicate filter drops an unmodified download and keeps a date edit."""
+    import modules.activities.activity.ingestion_service as ingestion_service
+    import modules.activities.activity_file_import.gpx_utils as gpx_utils
+
+    monkeypatch.setattr(
+        gpx_utils.activity_file_import_parser_utils,
+        "resolve_timezone_from_lat_lon",
+        lambda _lat, _lon, fallback: fallback,
+    )
+    gps = _stream(
+        [
+            {"time": "2026-11-24T15:47:00", "lat": 47.0, "lon": 19.0},
+            {"time": "2026-11-24T15:47:10", "lat": 47.05, "lon": 19.05},
+        ]
+    )
+    activity = _activity(
+        distance=3740,
+        total_elapsed_time=4117,
+        total_timer_time=3523,
+        total_cycles=4792,
+        activity_type=11,
+        calories=232,
+        start_time=datetime(2026, 11, 24, 15, 47, tzinfo=UTC),
+        end_time=datetime(2026, 11, 24, 16, 55, 37, tzinfo=UTC),
+    )
+
+    def _by_type(_activity_id, stream_type, _db):
+        return gps if stream_type == 7 else None
+
+    with patch.object(gpx_export.activity_streams_integration, "get_stream_for_derivation", side_effect=_by_type):
+        payload = gpx_export.gpx_bytes_from_streams(activity, db=None)
+
+    path = tmp_path / "activity.gpx"
+    path.write_bytes(payload)
+    same = gpx_utils.parse_gpx_file(str(path), user_id=1, default_timezone="UTC")
+    assert ingestion_service.recorded_activity_matches(same["activity"], activity)
+
+    path.write_text(payload.decode("utf-8").replace("2026-11-24", "2026-11-23"), encoding="utf-8")
+    shifted = gpx_utils.parse_gpx_file(str(path), user_id=1, default_timezone="UTC")
+    assert shifted["activity"].is_hidden is False
+    assert shifted["activity"].distance == 3740
+    assert shifted["activity"].total_timer_time == 3523
+    assert not ingestion_service.recorded_activity_matches(shifted["activity"], activity)
 
 
 def test_gpx_returns_none_without_gps():

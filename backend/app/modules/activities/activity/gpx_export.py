@@ -92,6 +92,8 @@ def gpx_bytes_from_streams(activity: activity_schema.ActivityRead, db: Session) 
     )
     saved_distance = int(activity.distance) if activity.distance is not None else None
     saved_moving = activity.total_timer_time if activity.total_timer_time and activity.total_timer_time > 0 else None
+    saved_elapsed = activity.total_elapsed_time if activity.total_elapsed_time and activity.total_elapsed_time > 0 else None
+    saved_start = _gpx_time(activity.start_time) if activity.start_time else None
 
     gpx = ET.Element(f"{{{GPX_NS}}}gpx", {"version": "1.1", "creator": _local_creator(activity)})
     track = ET.SubElement(gpx, f"{{{GPX_NS}}}trk")
@@ -102,6 +104,8 @@ def gpx_bytes_from_streams(activity: activity_schema.ActivityRead, db: Session) 
         or steps is not None
         or saved_distance is not None
         or saved_moving is not None
+        or saved_elapsed is not None
+        or saved_start is not None
     ):
         extensions = ET.SubElement(track, f"{{{GPX_NS}}}extensions")
         stats = ET.SubElement(extensions, f"{{{TPX_NS}}}TrackStatsExtension")
@@ -113,6 +117,10 @@ def gpx_bytes_from_streams(activity: activity_schema.ActivityRead, db: Session) 
             ET.SubElement(extensions, f"{{{STRIVARA_NS}}}Distance").text = str(saved_distance)
         if saved_moving is not None:
             ET.SubElement(extensions, f"{{{STRIVARA_NS}}}MovingTime").text = str(round(saved_moving))
+        if saved_elapsed is not None:
+            ET.SubElement(extensions, f"{{{STRIVARA_NS}}}ElapsedTime").text = str(round(saved_elapsed))
+        if saved_start is not None:
+            ET.SubElement(extensions, f"{{{STRIVARA_NS}}}StartTime").text = saved_start
     segment = ET.SubElement(track, f"{{{GPX_NS}}}trkseg")
     for waypoint in gps.stream_waypoints:
         latitude = waypoint.get("lat")

@@ -43,6 +43,8 @@ class ParseState:
     total_cycles: int | None = None
     recorded_distance: float | None = None
     recorded_moving_time: float | None = None
+    recorded_elapsed_time: float | None = None
+    recorded_start_time: str | None = None
     distance: float = 0.0
     avg_hr: float | None = None
     max_hr: float | None = None
@@ -345,6 +347,26 @@ def _strivara_track_number(track: gpxpy.gpx.GPXTrack, local_name: str) -> float 
     return None
 
 
+def _strivara_track_text(track: gpxpy.gpx.GPXTrack, local_name: str) -> str | None:
+    """Read one text value written by a Strivara activity download.
+
+    Args:
+        track: GPX track with optional extension elements.
+        local_name: Element local name in the Strivara GPX namespace.
+
+    Returns:
+        The text, or None when that element is absent.
+    """
+    if not track.extensions:
+        return None
+    tag = f"{{{_STRIVARA_GPX_NS}}}{local_name}"
+    for extension in track.extensions:
+        for element in extension.iter():
+            if element.tag == tag and element.text and element.text.strip():
+                return element.text.strip()
+    return None
+
+
 def _init_parsing_state(
     activity_name_input: str | None,
     timezone: str,
@@ -394,6 +416,10 @@ def _process_track_metadata(
         state.recorded_distance = _strivara_track_number(track, "Distance")
     if state.recorded_moving_time is None:
         state.recorded_moving_time = _strivara_track_number(track, "MovingTime")
+    if state.recorded_elapsed_time is None:
+        state.recorded_elapsed_time = _strivara_track_number(track, "ElapsedTime")
+    if state.recorded_start_time is None:
+        state.recorded_start_time = _strivara_track_text(track, "StartTime")
 
 
 def _process_trackpoint(
@@ -627,14 +653,18 @@ def _build_activity_schema(
     """
     if state.first_waypoint_time is None or state.last_waypoint_time is None:
         raise core_exceptions.ProcessingError("Missing waypoint timestamps in GPX parse state")
-    elapsed = (state.last_waypoint_time - state.first_waypoint_time).total_seconds()
+    point_elapsed = (state.last_waypoint_time - state.first_waypoint_time).total_seconds()
+    elapsed = state.recorded_elapsed_time if state.recorded_elapsed_time is not None else point_elapsed
+    start_time = core_timezone.to_utc_second(state.recorded_start_time) if state.recorded_start_time else None
+    if start_time is None:
+        start_time = core_timezone.to_utc_second(state.first_waypoint_time)
     return activity_contracts.ActivityCore(
         user_id=user_id,
         name=state.activity_name,
         description=state.activity_description,
         distance=round(state.distance) if state.distance else 0,
         activity_type=int(state.activity_type),
-        start_time=core_timezone.to_utc_second(state.first_waypoint_time),
+        start_time=start_time,
         end_time=core_timezone.to_utc_second(state.last_waypoint_time),
         timezone=state.timezone,
         total_elapsed_time=elapsed,
