@@ -2,6 +2,7 @@
 
 import io
 import zipfile
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -555,16 +556,24 @@ class TestExportServiceActivityFiles:
             mock_db = MagicMock(spec=Session)
             service = profile_export_service.ExportService(user_id=1, db=mock_db)
 
+            activity = _make_activity_mock(1)
+            activity.name = "Délutáni séta"
+            activity.start_time = datetime(2026, 11, 24, 14, 47, tzinfo=UTC)
+            activity.timezone = "Europe/Budapest"
+            payload = b"<gpx><extensions>saved</extensions></gpx>"
             with patch(
                 "modules.users.users_profile.export_service.activity_gpx_export.gpx_bytes_from_streams",
-                return_value=b"<gpx></gpx>",
-            ):
-                service.add_activity_files_to_zip(z, [_make_activity_mock(1)])
+                return_value=payload,
+            ) as build:
+                service.add_activity_files_to_zip(z, [activity])
 
         assert service.counts["activity_files"] == 1
+        build.assert_called_once_with(activity, mock_db)
         buf.seek(0)
         with zipfile.ZipFile(buf, "r") as z:
-            assert "activity_files/1.gpx" in z.namelist()
+            name = "activity_files/Délutáni_séta_2026-11-24_15-47.gpx"
+            assert name in z.namelist()
+            assert z.read(name) == payload
 
 
 class TestExportServiceActivityMedia:
@@ -1250,7 +1259,7 @@ class TestExportServiceActivityFilesEdgeCases:
         assert service.counts["activity_files"] == 1
         buf.seek(0)
         with zipfile.ZipFile(buf, "r") as z:
-            assert "activity_files/2.gpx" in z.namelist()
+            assert "activity_files/activity.gpx" in z.namelist()
 
 
 class TestExportServiceActivityMediaEdgeCases:

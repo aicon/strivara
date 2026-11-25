@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from urllib.parse import quote
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy.orm import Session
 
@@ -18,18 +20,44 @@ _CONTENT_TYPES = {
 }
 
 
-def download_filename(name: str, extension: str) -> str:
-    """Build a safe download filename from the activity title.
+def activity_local_start(activity: object) -> datetime | None:
+    """The activity start in the timezone stored on the activity.
+
+    Args:
+        activity: Anything with ``start_time`` and ``timezone``.
+
+    Returns:
+        The local start, or ``None`` when the activity has no start.
+    """
+    start = getattr(activity, "start_time", None)
+    if not isinstance(start, datetime):
+        return None
+    moment = start if start.tzinfo is not None else start.replace(tzinfo=UTC)
+    timezone_name = getattr(activity, "timezone", None)
+    if isinstance(timezone_name, str) and timezone_name:
+        try:
+            return moment.astimezone(ZoneInfo(timezone_name))
+        except (ZoneInfoNotFoundError, ValueError):
+            return moment.astimezone(UTC)
+    return moment.astimezone(UTC)
+
+
+def download_filename(name: str | None, extension: str, when: datetime | None = None) -> str:
+    """Build a safe download filename from the activity title and local start.
 
     Args:
         name: Activity name.
         extension: File extension, with or without a leading dot.
+        when: Local start. The filename then ends with ``YYYY-MM-DD_HH-MM``.
 
     Returns:
-        A single-path-segment filename such as ``Afternoon_Walk.gpx``.
+        A single-path-segment filename such as ``Afternoon_Walk_2026-11-24_15-47.gpx``.
     """
-    stem = re.sub(r"[^\w\s.-]+", "", name, flags=re.UNICODE).strip()
+    title = name.strip() if isinstance(name, str) else ""
+    stem = re.sub(r"[^\w\s.-]+", "", title, flags=re.UNICODE).strip()
     stem = re.sub(r"[\s.]+", "_", stem).strip("._") or "activity"
+    if when is not None:
+        stem = f"{stem}_{when.strftime('%Y-%m-%d_%H-%M')}"
     ext = extension if extension.startswith(".") else f".{extension}"
     return f"{stem}{ext.lower()}"
 
@@ -77,4 +105,8 @@ def download_activity_file(
     payload = activity_gpx_export.gpx_bytes_from_streams(activity, db)
     if payload is None:
         raise core_exceptions.NotFoundError("Activity file not found")
-    return payload, download_filename(activity.name, ".gpx"), _CONTENT_TYPES[".gpx"]
+    return (
+        payload,
+        download_filename(activity.name, ".gpx", when=activity_local_start(activity)),
+        _CONTENT_TYPES[".gpx"],
+    )

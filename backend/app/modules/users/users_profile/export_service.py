@@ -23,6 +23,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 import core.logger as core_logger
+import modules.activities.activity.download_service as activity_download_service
 import modules.activities.activity.gpx_export as activity_gpx_export
 import modules.activities.activity.integration_service as activity_integration
 import modules.activities.activity_media.integration_service as activity_media_integration
@@ -644,8 +645,11 @@ class ExportService:
         """
         Add a corrected GPX for each activity to the ZIP archive.
 
-        Built from the stored streams, including the recording device name, and
-        written as ``activity_files/{id}.gpx``.
+        Built by the same GPX writer as a single activity download, so distance,
+        moving time, elapsed time, start, steps, elevation and the recording
+        device are the stored values. The entry name is the activity name plus
+        its local date and time. An activity with no GPS track is omitted here;
+        its row and streams stay in the JSON files.
 
         Args:
             zipf: ZipFile instance to write to.
@@ -654,12 +658,23 @@ class ExportService:
         if not user_activities:
             return
 
+        used_names: set[str] = set()
         for activity in user_activities:
             try:
                 data = activity_gpx_export.gpx_bytes_from_streams(activity, self.db)
                 if not data:
                     continue
-                zipf.writestr(os.path.join("activity_files", f"{activity.id}.gpx"), data)
+                filename = activity_download_service.download_filename(
+                    getattr(activity, "name", None),
+                    ".gpx",
+                    when=activity_download_service.activity_local_start(activity),
+                )
+                arcname = f"activity_files/{filename}"
+                if arcname in used_names:
+                    stem, ext = os.path.splitext(filename)
+                    arcname = f"activity_files/{stem}_{activity.id}{ext}"
+                used_names.add(arcname)
+                zipf.writestr(arcname, data)
                 self.counts["activity_files"] += 1
             except MemoryAllocationError:
                 raise
