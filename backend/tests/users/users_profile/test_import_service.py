@@ -1397,24 +1397,14 @@ class TestImportServiceAddActivityFiles:
             z.writestr("activity_files/1.gpx", b"<gpx></gpx>")
         zip_data = buf.getvalue()
 
-        mock_validator = MagicMock()
-        mock_validator.config.limits.max_activity_file_size = 1000000
-        with (
-            patch("modules.users.users_profile.import_service.file_uploads.file_validator", mock_validator),
-            patch("modules.users.users_profile.import_service.file_uploads.validate_bytes", new_callable=AsyncMock),
-            patch(
-                "modules.users.users_profile.import_service.activity_file_storage_integration.store_activity_file"
-            ) as mock_store,
-            zipfile.ZipFile(BytesIO(zip_data)) as z,
-        ):
+        with zipfile.ZipFile(BytesIO(zip_data)) as z:
             await service.add_activity_files_from_zip(
                 z,
                 {"activity_files/1.gpx"},
                 {1: 10},
             )
 
-        assert service.counts["activity_files"] == 1
-        mock_store.assert_called_once()
+        assert service.counts.get("activity_files", 0) == 0
 
     async def test_add_activity_files_from_zip_no_mapping(self) -> None:
         mock_db = MagicMock(spec=Session)
@@ -1431,19 +1421,13 @@ class TestImportServiceAddActivityFiles:
             z.writestr("activity_files/999.gpx", b"<gpx></gpx>")
         zip_data = buf.getvalue()
 
-        with (
-            patch(
-                "modules.users.users_profile.import_service.activity_file_storage_integration.store_activity_file"
-            ) as mock_store,
-            zipfile.ZipFile(BytesIO(zip_data)) as z,
-        ):
+        with zipfile.ZipFile(BytesIO(zip_data)) as z:
             await service.add_activity_files_from_zip(
                 z,
                 {"activity_files/999.gpx"},
                 {1: 10},
             )
 
-        mock_store.assert_not_called()
         assert service.counts.get("activity_files", 0) == 0
 
     async def test_add_activity_files_from_zip_domain_error(self) -> None:

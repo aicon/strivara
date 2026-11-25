@@ -11,7 +11,6 @@ Key Features:
 - Memory and timeout monitoring
 """
 
-import asyncio
 import json
 import os
 import time
@@ -28,7 +27,6 @@ import core.logger as core_logger
 import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity.integration_service as activity_integration
 import modules.activities.activity.schema as activity_schema
-import modules.activities.activity_file_storage.integration_service as activity_file_storage_integration
 import modules.activities.activity_media.integration_service as activity_media_integration
 import modules.activities.contributor_registry as activities_contributor_registry
 import modules.gears.gear.crud as gear_crud
@@ -967,63 +965,17 @@ class ImportService:
         file_list: set,
         activities_id_mapping: dict[int, int],
     ) -> None:
-        """
-        Extract and import activity files from ZIP.
+        """Ignore activity files in a profile ZIP.
+
+        Activities restore from their JSON streams. Copying the GPX back into
+        blob storage is not used: a later download rebuilds the corrected file.
 
         Args:
             zipf: ZipFile instance to read from.
             file_list: Set of file paths in ZIP.
             activities_id_mapping: Mapping of old to new IDs.
         """
-        profile_utils.check_memory_usage(
-            "activity files import",
-            self.performance_config.max_memory_mb,
-            self.performance_config.enable_memory_monitoring,
-        )
-
-        for file_path in file_list:
-            path = file_path.replace("\\", "/")
-
-            # Import activity files
-            if path.lower().endswith((".gpx", ".fit", ".tcx")) and path.startswith("activity_files/"):
-                file_id_str = os.path.splitext(os.path.basename(path))[0]
-                ext = os.path.splitext(path)[1]
-                try:
-                    file_id_int = int(file_id_str)
-                    new_id = activities_id_mapping.get(file_id_int)
-
-                    if new_id is None:
-                        continue
-
-                    new_file_name = f"{new_id}{ext}"
-
-                    # Read bytes from ZIP, validate as an activity file, then
-                    # persist through the platform StorageProvider (the same store
-                    # the ingestion path writes to) rather than the local
-                    # processed directory. The blocking save is offloaded so it
-                    # never stalls the import's event loop.
-                    activity_limit = file_uploads.file_validator.config.limits.max_activity_file_size
-                    file_bytes = self._read_zip_entry(zipf, file_path, max_bytes=activity_limit)
-                    try:
-                        await file_uploads.validate_bytes(
-                            file_bytes,
-                            kind=file_uploads.UploadKind.ACTIVITY,
-                            filename=new_file_name,
-                        )
-                    except core_exceptions.DomainError as err:
-                        logger.warning(f"Profile import dropped invalid activity file {new_file_name}: {err.detail}")
-                        continue
-                    await asyncio.to_thread(
-                        activity_file_storage_integration.store_activity_file,
-                        new_id,
-                        ext,
-                        file_bytes,
-                        platform_runtime.get_active_platform().storage,
-                    )
-                    self.counts["activity_files"] += 1
-                except ValueError:
-                    # Skip files that don't have numeric activity IDs
-                    continue
+        del zipf, file_list, activities_id_mapping
 
     async def add_activity_media_from_zip(
         self,

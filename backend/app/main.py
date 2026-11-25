@@ -41,6 +41,7 @@ import core.rate_limit as core_rate_limit
 import core.scheduler as core_scheduler
 import core.signing as core_signing
 import module_registry as runtime_module_registry
+import modules.activities.activity_file_storage.scheduled_jobs as activity_file_storage_scheduled_jobs
 import modules.activities.activity_ingestion.integration_service as activity_ingestion_integration
 import modules.auth.identity_providers.link_tokens.utils as idp_link_token_utils
 import modules.auth.oauth_state.utils as oauth_state_utils
@@ -230,6 +231,11 @@ async def startup_event(fastapi_app: FastAPI) -> None:
             *strava_scheduled_jobs.recurring_jobs(),
             *garmin_scheduled_jobs.recurring_jobs(),
         ]
+    )
+    core_scheduler.run_once(
+        activity_file_storage_scheduled_jobs.sweep_orphaned_activity_files,
+        job_id="strivara_remove_retained_activity_files_oneshot",
+        description="remove retained original activity files",
     )
 
     # Durable job processing (opt-in). Start the in-process worker that drains

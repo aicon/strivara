@@ -23,8 +23,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 import core.logger as core_logger
+import modules.activities.activity.gpx_export as activity_gpx_export
 import modules.activities.activity.integration_service as activity_integration
-import modules.activities.activity_file_storage.integration_service as activity_file_storage_integration
 import modules.activities.activity_media.integration_service as activity_media_integration
 import modules.activities.contributor_registry as activities_contributor_registry
 import modules.gears.gear.crud as gear_crud
@@ -642,11 +642,10 @@ class ExportService:
 
     def add_activity_files_to_zip(self, zipf: zipfile.ZipFile, user_activities: list[Any]):
         """
-        Add activity files to ZIP archive.
+        Add a corrected GPX for each activity to the ZIP archive.
 
-        Reads each activity's retained source file through the platform
-        ``StorageProvider`` (local disk or object storage) and writes it into the
-        archive under ``activity_files/{id}{ext}``.
+        Built from the stored streams, including the recording device name, and
+        written as ``activity_files/{id}.gpx``.
 
         Args:
             zipf: ZipFile instance to write to.
@@ -655,20 +654,15 @@ class ExportService:
         if not user_activities:
             return
 
-        storage = platform_runtime.get_active_platform().storage
         for activity in user_activities:
             try:
-                stored = activity_file_storage_integration.get_activity_file(activity.id, storage)
-                if stored is None:
+                data = activity_gpx_export.gpx_bytes_from_streams(activity, self.db)
+                if not data:
                     continue
-                key, data = stored
-                zipf.writestr(os.path.join("activity_files", key), data)
+                zipf.writestr(os.path.join("activity_files", f"{activity.id}.gpx"), data)
                 self.counts["activity_files"] += 1
             except MemoryAllocationError:
                 raise
-            except OSError as err:
-                logger.warning(f"Failed to add activity file for activity {activity.id}: {err}", exc_info=err)
-                continue
             except Exception as err:
                 logger.warning(f"Unexpected error adding activity file for activity {activity.id}: {err}", exc_info=err)
                 continue

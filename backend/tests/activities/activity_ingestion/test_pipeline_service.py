@@ -96,29 +96,13 @@ class TestParseFileError:
         assert exc.value.status_code == 500
 
 
-class TestRetainSourceFile:
-    def test_stores_one_copy_per_activity_then_removes_the_input(self, tmp_path):
+class TestDiscardSourceFile:
+    def test_removes_the_input_without_storing_it(self, tmp_path):
         source = tmp_path / "ride.gpx"
         source.write_bytes(b"<gpx/>")
 
-        storage = MagicMock()
+        pipeline._discard_source_file(str(source))
 
-        with patch.object(pipeline.activity_file_storage_integration, "store_activity_file_for_ids") as store:
-            pipeline._retain_source_file(str(source), ".gpx", [4, 5], storage)
-
-        assert store.call_args.args[0] == [4, 5]
-        assert store.call_args.args[2] == b"<gpx/>"
-        assert store.call_args.args[3] is storage
-        assert not source.exists()
-
-    def test_removes_the_input_even_when_nothing_was_created(self, tmp_path):
-        source = tmp_path / "ride.gpx"
-        source.write_bytes(b"<gpx/>")
-
-        with patch.object(pipeline.activity_file_storage_integration, "store_activity_file_for_ids") as store:
-            pipeline._retain_source_file(str(source), ".gpx", [], MagicMock())
-
-        store.assert_not_called()
         assert not source.exists()
 
 
@@ -206,7 +190,6 @@ class TestStoreActivitiesFromFile:
             patch.object(pipeline.users_integration, "get_privacy_settings"),
             patch.object(pipeline, "parse_file", return_value=activity_contracts.ParsedFile()),
             patch.object(pipeline.core_file_uploads, "sha256_file", return_value="hash"),
-            patch.object(pipeline.activity_file_storage_integration, "store_activity_file_for_ids") as store,
         ):
             result = pipeline.store_activities_from_file(
                 1,
@@ -219,7 +202,6 @@ class TestStoreActivitiesFromFile:
             )
 
         assert result == []
-        store.assert_not_called()
         assert not source.exists()
 
     def test_the_marker_file_returns_none_without_touching_storage(self, tmp_path):

@@ -6,7 +6,7 @@ provider-sync entry points, the shared pipeline, enrichment and the provider sea
 
 * :mod:`contracts` — what a file came from (upload / Garmin / bulk import), and the
   metadata that source carries.
-* :mod:`pipeline_service` — the one shared path: validate, parse, enrich, store, retain.
+* :mod:`pipeline_service` — the one shared path: validate, parse, enrich, store.
 * :mod:`upload_entry_service` / :mod:`provider_entry_service` — the entry points for one
   file, which differ only in how it arrives and what happens when it fails.
 * :mod:`bulk_import_service` — a bulk import: one job over one staged archive, worked

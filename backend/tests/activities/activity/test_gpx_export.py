@@ -62,6 +62,20 @@ def test_gpx_includes_track_points_hr_and_calories():
     assert "Fitbit Versa 4" in text
 
 
+def test_gpx_creator_keeps_the_recording_device_name():
+    gps = _stream([{"time": "2026-11-05T13:20:00Z", "lat": 46.8, "lon": 17.4}])
+
+    def _by_type(_activity_id, stream_type, _db):
+        return gps if stream_type == 7 else None
+
+    activity = _activity(tracker_manufacturer="Strivara", tracker_model="mobile app")
+    with patch.object(gpx_export.activity_streams_integration, "get_stream_for_derivation", side_effect=_by_type):
+        payload = gpx_export.gpx_bytes_from_streams(activity, db=None)
+
+    assert payload is not None
+    assert 'creator="Strivara mobile app"' in payload.decode("utf-8")
+
+
 def test_gpx_returns_none_without_gps():
     with patch.object(gpx_export.activity_streams_integration, "get_stream_for_derivation", return_value=None):
         assert gpx_export.gpx_bytes_from_streams(_activity(), db=None) is None

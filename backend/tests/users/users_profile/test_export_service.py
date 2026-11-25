@@ -533,7 +533,7 @@ class TestExportServiceActivityFiles:
             service = profile_export_service.ExportService(user_id=1, db=mock_db)
 
             with patch(
-                "modules.users.users_profile.export_service.activity_file_storage_integration.get_activity_file",
+                "modules.users.users_profile.export_service.activity_gpx_export.gpx_bytes_from_streams",
                 return_value=None,
             ):
                 service.add_activity_files_to_zip(z, [_make_activity_mock(1)])
@@ -556,8 +556,8 @@ class TestExportServiceActivityFiles:
             service = profile_export_service.ExportService(user_id=1, db=mock_db)
 
             with patch(
-                "modules.users.users_profile.export_service.activity_file_storage_integration.get_activity_file",
-                return_value=("1.gpx", b"<gpx></gpx>"),
+                "modules.users.users_profile.export_service.activity_gpx_export.gpx_bytes_from_streams",
+                return_value=b"<gpx></gpx>",
             ):
                 service.add_activity_files_to_zip(z, [_make_activity_mock(1)])
 
@@ -1226,7 +1226,7 @@ class TestExportServiceActivityFilesEdgeCases:
             service = profile_export_service.ExportService(user_id=1, db=mock_db)
 
             with patch(
-                "modules.users.users_profile.export_service.activity_file_storage_integration.get_activity_file",
+                "modules.users.users_profile.export_service.activity_gpx_export.gpx_bytes_from_streams",
                 return_value=None,
             ):
                 service.add_activity_files_to_zip(z, [_make_activity_mock(1)])
@@ -1234,15 +1234,15 @@ class TestExportServiceActivityFilesEdgeCases:
         assert service.counts.get("activity_files", 0) == 0
 
     def test_read_error_continues(self) -> None:
-        """An OSError reading one activity's file is caught and the loop continues."""
+        """A failure building one activity's GPX is caught and the loop continues."""
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
             mock_db = MagicMock(spec=Session)
             service = profile_export_service.ExportService(user_id=1, db=mock_db)
 
             with patch(
-                "modules.users.users_profile.export_service.activity_file_storage_integration.get_activity_file",
-                side_effect=[OSError("read failed"), ("2.gpx", b"<gpx></gpx>")],
+                "modules.users.users_profile.export_service.activity_gpx_export.gpx_bytes_from_streams",
+                side_effect=[OSError("read failed"), b"<gpx></gpx>"],
             ):
                 service.add_activity_files_to_zip(z, [_make_activity_mock(1), _make_activity_mock(2)])
 

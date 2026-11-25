@@ -1,8 +1,9 @@
 """Build a GPX 1.1 activity file from stored streams.
 
-Used when an activity has no retained source file (``.gpx`` / ``.tcx`` / ``.fit``).
-The layout matches the FitBridge Strivara upload: track name, Garmin
-TrackPointExtension heart rate and cadence, optional calories on the track.
+This is the activity download. Elevation, heart rate, cadence and calories are
+the values saved at import, including DEM-corrected elevation. The ``creator``
+is the recording device stored on the activity (``tracker_manufacturer`` and
+``tracker_model``).
 """
 
 from __future__ import annotations

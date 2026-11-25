@@ -1,4 +1,4 @@
-"""The ingestion pipeline: validate -> parse -> enrich -> store -> retain.
+"""The ingestion pipeline: validate -> parse -> enrich -> store.
 
 One path, shared by every source. The entry points in :mod:`upload_entry_service`,
 :mod:`provider_entry_service` and :mod:`bulk_import_service` differ only in how they
@@ -35,7 +35,6 @@ import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity.integration_service as activity_integration
 import modules.activities.activity.schema as activity_schema
 import modules.activities.activity_file_import.integration_service as activity_file_import_integration
-import modules.activities.activity_file_storage.integration_service as activity_file_storage_integration
 import modules.activities.activity_ingestion.contracts as activity_ingestion_contracts
 import modules.activities.activity_ingestion.enrichment_service as activity_ingestion_enrichment_service
 import modules.activities.contributor_registry as activities_contributor_registry
@@ -109,37 +108,15 @@ def parse_file(
         raise core_exceptions.ProcessingError() from err
 
 
-def _retain_source_file(
-    file_path: str,
-    file_extension: str,
-    activity_ids: list[int],
-    storage: platform_providers.StorageProvider,
-) -> None:
-    """Persist the source file against each activity parsed from it, then consume it.
+def _discard_source_file(file_path: str) -> None:
+    """Remove the parsed upload once its activities are stored.
 
-    Written through the platform ``StorageProvider`` — the same abstraction
-    thumbnails use — so file-based ingestion works unchanged on local disk or
-    object storage instead of being pinned to this node's disk. Each activity owns
-    its own copy keyed by id, so its lifecycle (profile export, deletion) is
-    independent, including the several activities parsed from a single
-    multi-activity ``.fit``.
+    The corrected streams and the recording device name live on the activity.
+    The original file is not copied into blob storage.
 
     Args:
-        file_path: The parsed file on disk. Removed afterwards.
-        file_extension: The file's extension, used for the stored object's name.
-        activity_ids: IDs of the activities parsed from the file.
-        storage: The blob-storage provider the file is retained in.
+        file_path: The parsed file on disk.
     """
-    if activity_ids:
-        with open(file_path, "rb") as source_file:
-            file_bytes = source_file.read()
-        activity_file_storage_integration.store_activity_file_for_ids(
-            activity_ids,
-            file_extension,
-            file_bytes,
-            storage,
-        )
-
     with contextlib.suppress(OSError):
         os.remove(file_path)
 
@@ -160,7 +137,7 @@ def store_activities_from_file(
     The single ingestion core shared by every source. By the time it runs the file
     has already been validated and (if it was a ``.gz``) decompressed by the
     calling entry point, so it only resolves the owner, parses the file, enriches
-    and persists each activity, retains the source file, and imports any Strava
+    and persists each activity, discards the source file, and imports any Strava
     bulk-export media.
 
     It has a single failure contract: it **raises** on any error. The thin entry
@@ -176,7 +153,8 @@ def store_activities_from_file(
             the Strava bulk-import metadata.
         db: SQLAlchemy database session.
         source: Where the file came from, and any source-specific metadata.
-        storage: The blob-storage provider the source file is retained in.
+        storage: Accepted so every entry point shares one signature. The original
+            file is not stored.
         garmin_connect_activity_id: Garmin Connect activity id parsed from the
             filename, for a Garmin sync.
 
@@ -300,12 +278,7 @@ def store_activities_from_file(
         # together, and a later file failing does not undo this one.
         db.commit()
 
-    _retain_source_file(
-        file_path,
-        file_extension,
-        [activity.id for activity in created_activities if activity.id is not None],
-        storage,
-    )
+    _discard_source_file(file_path)
 
     if bulk_source is not None:
         _finish_bulk_import_file(bulk_source, created_activities, file_base_name, db)
@@ -367,7 +340,8 @@ def validate_prepare_and_store_file(
         file_path: Absolute path to the activity file to parse.
         db: SQLAlchemy database session.
         source: Where the file came from, and any source-specific metadata.
-        storage: The blob-storage provider the source file is retained in.
+        storage: Accepted so every entry point shares one signature. The original
+            file is not stored.
 
     Returns:
         List of created activity schema objects.
