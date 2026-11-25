@@ -146,7 +146,8 @@ class TestStoreActivitiesFromFile:
                 storage=MagicMock(),
             )
 
-        assert result == []
+        assert result.created == []
+        assert result.already_stored == []
         get_contributor.assert_called_once_with("exercise_titles")
         contributor.persist.assert_called_once_with([{"exercise_name": "Press"}], db)
         # One commit ends the read transaction before the parse, one persists the
@@ -201,7 +202,8 @@ class TestStoreActivitiesFromFile:
                 storage=MagicMock(),
             )
 
-        assert result == []
+        assert result.created == []
+        assert result.already_stored == []
         assert not source.exists()
 
     def test_the_marker_file_returns_none_without_touching_storage(self, tmp_path):

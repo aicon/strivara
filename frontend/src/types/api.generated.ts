@@ -5251,6 +5251,18 @@ export interface components {
             /** Wkt Step Name */
             wkt_step_name: string;
         };
+        /** SkippedDuplicateRead */
+        SkippedDuplicateRead: {
+            /** Name */
+            name?: string;
+            /**
+             * Start Time
+             * Format: date-time
+             */
+            start_time?: string | null;
+            /** Timezone */
+            timezone?: string | null;
+        };
         /**
          * ActivityIngestionJobRead
          * @description An accepted ingestion request and the current state of its import.
@@ -5275,6 +5287,7 @@ export interface components {
          *         status: Current lifecycle state.
          *         error_code: Sanitized failure reason when ``status`` is failed.
          *         activity_ids: Ids created by the import once it completes.
+         *         skipped_duplicates: Activities the similarity rule refused to import again.
          *         created_at: When the request was accepted.
          *         updated_at: When the job last changed state.
          *         completed_at: When the job reached a terminal state.
@@ -5285,6 +5298,11 @@ export interface components {
              * @default []
              */
             activity_ids: number[];
+            /**
+             * Skipped Duplicates
+             * @default []
+             */
+            skipped_duplicates?: components["schemas"]["SkippedDuplicateRead"][];
             /** Completed At */
             completed_at?: string | null;
             /**

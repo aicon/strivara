@@ -461,13 +461,20 @@ def release_job(job_id: str, db: Session) -> None:
     db.flush()
 
 
-def mark_completed(job_id: str, activity_ids: list[int], db: Session) -> None:
+def mark_completed(
+    job_id: str,
+    activity_ids: list[int],
+    db: Session,
+    skipped_duplicates: list[dict] | None = None,
+) -> None:
     """Stage a move of a job to the completed state and record what it created.
 
     Args:
         job_id: The job identifier.
         activity_ids: Ids of the activities the import created.
         db: Database session.
+        skipped_duplicates: Name and start of activities the similarity rule
+            refused. ``None`` when nothing was refused.
     """
     orm_job = _get_open_job_for_update(job_id, db)
     if orm_job is None:
@@ -475,6 +482,7 @@ def mark_completed(job_id: str, activity_ids: list[int], db: Session) -> None:
     now = datetime.now(UTC)
     orm_job.status = activity_ingestion_constants.IngestionJobStatus.COMPLETED.value
     orm_job.activity_ids = activity_ids
+    orm_job.skipped_duplicates = skipped_duplicates or None
     orm_job.error_code = None
     orm_job.staged_key = None
     orm_job.updated_at = now

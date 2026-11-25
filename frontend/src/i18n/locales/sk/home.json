@@ -10,6 +10,11 @@
       "invalid_file": "Tento súbor sa nepodarilo prečítať",
       "no_activities_found": "V tomto súbore sa nenašla žiadna aktivita",
       "processing_failed": "Súbor s aktivitou sa nepodarilo importovať"
+    },
+    "alreadyExists": {
+      "title": "Aktivita nebola importovaná",
+      "body": "Aktivita už existuje ({name} - {date}).",
+      "close": "Zavrieť"
     }
   },
   "refresh": {

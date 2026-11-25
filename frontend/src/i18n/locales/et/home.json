@@ -10,6 +10,11 @@
       "invalid_file": "Seda faili ei õnnestunud lugeda",
       "no_activities_found": "Selles failis ei leitud ühtegi tegevust",
       "processing_failed": "Tegevusfaili importimine ebaõnnestus"
+    },
+    "alreadyExists": {
+      "title": "Tegevust ei imporditud",
+      "body": "Tegevus on juba olemas ({name} - {date}).",
+      "close": "Sulge"
     }
   },
   "refresh": {

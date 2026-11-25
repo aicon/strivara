@@ -10,6 +10,11 @@
       "invalid_file": "Bu dosya okunamadı",
       "no_activities_found": "Bu dosyada hiç etkinlik bulunamadı",
       "processing_failed": "Etkinlik dosyası içe aktarılamadı"
+    },
+    "alreadyExists": {
+      "title": "Aktivite içe aktarılmadı",
+      "body": "Bu aktivite zaten var ({name} - {date}).",
+      "close": "Kapat"
     }
   },
   "refresh": {

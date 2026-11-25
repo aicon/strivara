@@ -2,7 +2,8 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useToasts } from '@/composables/useToasts'
-import { ACTIVITY_FILE_ACCEPT } from '@/features/upload/types'
+import type { DuplicateImportNotice } from '@/features/upload/components/DuplicateImportDialog.vue'
+import { ACTIVITY_FILE_ACCEPT, type ActivityIngestionJob } from '@/features/upload/types'
 import {
   IngestionJobFailedError,
   IngestionJobTimeoutError,
@@ -26,7 +27,13 @@ export function useActivityFilePicker() {
   const { t } = useI18n()
   const toasts = useToasts()
   const fileInput = ref<HTMLInputElement | null>(null)
+  const duplicateNotices = ref<DuplicateImportNotice[]>([])
   const uploadMutation = useUploadActivityFileMutation()
+
+  /** Closes the "already exists" dialog. */
+  function dismissDuplicateNotice(): void {
+    duplicateNotices.value = []
+  }
 
   /** Opens the hidden file picker. */
   function pickFile(): void {
@@ -59,7 +66,15 @@ export function useActivityFilePicker() {
     }
     uploadPending.value = true
     uploadMutation.mutate(file, {
-      onSuccess: () => toasts.success(t('home.upload.success')),
+      onSuccess: (job: ActivityIngestionJob) => {
+        const skipped = job.skipped_duplicates ?? []
+        if (skipped.length > 0) {
+          duplicateNotices.value = skipped
+        }
+        if (job.activity_ids.length > 0) {
+          toasts.success(t('home.upload.success'))
+        }
+      },
       onError: (error) => toasts.error(uploadErrorMessage(error)),
       onSettled: () => {
         uploadPending.value = false
@@ -67,5 +82,13 @@ export function useActivityFilePicker() {
     })
   }
 
-  return { fileInput, pickFile, onFileChange, acceptedFileTypes: ACTIVITY_FILE_ACCEPT, uploadPending }
+  return {
+    fileInput,
+    pickFile,
+    onFileChange,
+    acceptedFileTypes: ACTIVITY_FILE_ACCEPT,
+    uploadPending,
+    duplicateNotices,
+    dismissDuplicateNotice,
+  }
 }

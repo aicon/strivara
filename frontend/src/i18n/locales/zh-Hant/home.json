@@ -10,6 +10,11 @@
       "invalid_file": "無法讀取此檔案",
       "no_activities_found": "在此檔案中找不到任何活動",
       "processing_failed": "無法匯入活動檔案"
+    },
+    "alreadyExists": {
+      "title": "活動未匯入",
+      "body": "此活動已存在（{name} - {date}）。",
+      "close": "關閉"
     }
   },
   "refresh": {

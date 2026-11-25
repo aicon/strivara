@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/card'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import { useAuthStore } from '@/features/auth/stores/auth'
 import { useUpdateCheck } from '@/features/core/composables/useUpdateCheck'
+import DuplicateImportDialog from '@/features/upload/components/DuplicateImportDialog.vue'
 import { useActivityFilePicker } from '@/features/upload/composables/useActivityFilePicker'
 
 const { t } = useI18n()
@@ -20,7 +21,14 @@ const auth = useAuthStore()
 const router = useRouter()
 const { data: currentUser } = useCurrentUser()
 const { updateAvailable, latestVersion } = useUpdateCheck()
-const { fileInput, pickFile, onFileChange, acceptedFileTypes } = useActivityFilePicker()
+const {
+  fileInput,
+  pickFile,
+  onFileChange,
+  acceptedFileTypes,
+  duplicateNotices,
+  dismissDuplicateNotice,
+} = useActivityFilePicker()
 
 /** Binds the hidden file input. A string ref is not a read for vue-tsc. */
 function bindFileInput(element: Element | ComponentPublicInstance | null): void {
@@ -86,6 +94,7 @@ async function signOut(): Promise<void> {
           :accept="acceptedFileTypes"
           @change="onFileChange"
         />
+        <DuplicateImportDialog :notices="duplicateNotices" @close="dismissDuplicateNotice" />
         <hr class="border-border" />
         <RouterLink
           :to="{ name: 'activities' }"

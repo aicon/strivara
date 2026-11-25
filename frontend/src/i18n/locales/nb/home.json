@@ -10,6 +10,11 @@
       "invalid_file": "Filen kunne ikke leses",
       "no_activities_found": "Ingen aktivitet ble funnet i filen",
       "processing_failed": "Aktivitetsfilen kunne ikke importeres"
+    },
+    "alreadyExists": {
+      "title": "Aktiviteten ble ikke importert",
+      "body": "Aktiviteten finnes allerede ({name} - {date}).",
+      "close": "Lukk"
     }
   },
   "refresh": {

@@ -10,6 +10,11 @@
       "invalid_file": "Ova datoteka nije mogla biti pročitana",
       "no_activities_found": "U ovoj datoteci nije pronađena nijedna aktivnost",
       "processing_failed": "Datoteku aktivnosti nije moguće uvesti"
+    },
+    "alreadyExists": {
+      "title": "Aktivnost nije uvezena",
+      "body": "Aktivnost već postoji ({name} - {date}).",
+      "close": "Zatvori"
     }
   },
   "refresh": {

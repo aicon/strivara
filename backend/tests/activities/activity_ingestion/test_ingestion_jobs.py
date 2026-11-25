@@ -1,12 +1,14 @@
 """Tests for accepting, running and pruning activity upload jobs."""
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
 import core.exceptions as core_exceptions
 import modules.activities.activity_ingestion.constants as activity_ingestion_constants
+import modules.activities.activity_ingestion.contracts as ingestion_contracts
 import modules.activities.activity_ingestion.events as ingestion_events
 import modules.activities.activity_ingestion.service as ingestion_jobs
 import modules.activities.activity_ingestion.upload_entry_service as upload_entry_service
@@ -142,6 +144,39 @@ class TestRunUploadJob:
         processing.assert_called_once()
         assert completed.call_args.args[0] == "job-1"
         assert completed.call_args.args[1] == [11, 12]
+
+    def test_a_similarity_skip_names_the_activity_that_already_exists(self):
+        existing = SimpleNamespace(
+            id=11,
+            name="Délutáni séta",
+            start_time=datetime(2026, 11, 24, 15, 47, tzinfo=UTC),
+            timezone="Europe/Budapest",
+        )
+        imported = ingestion_contracts.FileImportResult(created=[], already_stored=[existing])
+        with (
+            patch.object(ingestion_jobs.core_database, "SessionLocal") as session_local,
+            patch.object(ingestion_jobs.activity_ingestion_crud, "get_job_work_item", return_value=(7, "abc.gpx")),
+            patch.object(ingestion_jobs.activity_ingestion_crud, "mark_processing"),
+            patch.object(ingestion_jobs.activity_ingestion_crud, "mark_completed") as completed,
+            patch.object(ingestion_jobs.activity_ingestion_crud, "mark_failed") as failed,
+            patch.object(
+                ingestion_jobs.activity_ingestion_upload_entry_service,
+                "process_staged_upload",
+                return_value=imported,
+            ),
+        ):
+            session_local.return_value.__enter__.return_value = MagicMock()
+            ingestion_jobs.run_upload_job("job-1", "storage")
+
+        failed.assert_not_called()
+        assert completed.call_args.args[1] == []
+        assert completed.call_args.kwargs["skipped_duplicates"] == [
+            {
+                "name": "Délutáni séta",
+                "start_time": "2026-11-24T15:47:00+00:00",
+                "timezone": "Europe/Budapest",
+            }
+        ]
 
     @pytest.mark.parametrize("created", [[MagicMock(id=11)], []], ids=["imported", "nothing_parsed"])
     def test_the_blob_is_discarded_only_after_the_outcome_is_committed(self, created):

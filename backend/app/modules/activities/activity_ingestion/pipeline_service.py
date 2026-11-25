@@ -131,7 +131,7 @@ def store_activities_from_file(
     source: activity_ingestion_contracts.IngestionSource,
     storage: platform_providers.StorageProvider,
     garmin_connect_activity_id: str | None = None,
-) -> list[activity_schema.ActivityRead] | None:
+) -> activity_ingestion_contracts.FileImportResult | None:
     """Parse a validated, on-disk activity file and persist its activities.
 
     The single ingestion core shared by every source. By the time it runs the file
@@ -159,7 +159,7 @@ def store_activities_from_file(
             filename, for a Garmin sync.
 
     Returns:
-        List of created activity schemas, or ``None`` if the file yielded no
+        Created rows and similarity skips, or ``None`` if the file yielded no
         parseable activity.
 
     Raises:
@@ -245,6 +245,7 @@ def store_activities_from_file(
     garmin_activity_id = int(garmin_connect_activity_id) if garmin_connect_activity_id else None
 
     created_activities: list[activity_schema.ActivityRead] = []
+    already_stored: list[activity_schema.ActivityRead] = []
     for parsed in parsed_file.activities:
         # Re-attach owner privacy defaults, gear, and Garmin ids before the
         # bulk-import metadata can override the gear.
@@ -273,9 +274,15 @@ def store_activities_from_file(
             bulk_source.apply_metadata(parsed.activity, activity_metadata)
 
         parsed.source = import_source
-        created_activities.append(activity_integration.store_parsed_activity(parsed, db))
+        stored = activity_integration.store_parsed_activity_result(parsed, db)
+        if stored.already_stored:
+            already_stored.append(stored.activity)
+        else:
+            created_activities.append(stored.activity)
         # One commit per activity: the row, its components and the event land
-        # together, and a later file failing does not undo this one.
+        # together, and a later file failing does not undo this one. A
+        # similarity skip stages nothing; the commit still releases the
+        # import lock.
         db.commit()
 
     _discard_source_file(file_path)
@@ -283,7 +290,9 @@ def store_activities_from_file(
     if bulk_source is not None:
         _finish_bulk_import_file(bulk_source, created_activities, file_base_name, db)
 
-    return created_activities
+    return activity_ingestion_contracts.FileImportResult(
+        created=created_activities, already_stored=already_stored
+    )
 
 
 def _finish_bulk_import_file(
@@ -388,7 +397,7 @@ def validate_prepare_and_store_file(
                 kind=core_file_uploads.UploadKind.ACTIVITY,
             )
 
-        created = store_activities_from_file(
+        stored = store_activities_from_file(
             token_user_id,
             file_path,
             file_extension,
@@ -398,6 +407,8 @@ def validate_prepare_and_store_file(
             storage=storage,
             garmin_connect_activity_id=garmin_connect_activity_id,
         )
+        # Tests and older callers may hand back the created list directly.
+        created = stored.created if isinstance(stored, activity_ingestion_contracts.FileImportResult) else stored
         if decompressed_path is not None:
             # The archive is consumed only once its contents are imported, so a
             # failure leaves it for the caller to deal with.

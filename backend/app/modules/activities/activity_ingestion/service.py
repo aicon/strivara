@@ -31,6 +31,7 @@ import core.exceptions as core_exceptions
 import core.logger as core_logger
 import modules.activities.activity.integration_service as activity_integration
 import modules.activities.activity_ingestion.constants as activity_ingestion_constants
+import modules.activities.activity_ingestion.contracts as activity_ingestion_contracts
 import modules.activities.activity_ingestion.crud as activity_ingestion_crud
 import modules.activities.activity_ingestion.dispatch_service as activity_ingestion_dispatch_service
 import modules.activities.activity_ingestion.event_publishers as activity_ingestion_event_publishers
@@ -482,6 +483,47 @@ def _queue_refresh_batch(user_ids: list[int], storage: platform_providers.Storag
     return len(jobs)
 
 
+def _created_and_skipped(imported: object) -> tuple[list, list]:
+    """Split a file import into inserted rows and similarity skips.
+
+    A plain list is treated as inserted rows so callers that still return
+    that shape keep the previous job outcome.
+
+    Args:
+        imported: ``FileImportResult``, a list of activities, or ``None``.
+
+    Returns:
+        The created activities and the ones the similarity rule refused.
+    """
+    if isinstance(imported, activity_ingestion_contracts.FileImportResult):
+        return list(imported.created), list(imported.already_stored)
+    if imported is None:
+        return [], []
+    return list(imported), []
+
+
+def _duplicate_notices(activities: list) -> list[dict]:
+    """Facts the client needs to name the activity that already exists.
+
+    Args:
+        activities: Rows the similarity rule refused to insert.
+
+    Returns:
+        Name, UTC start and timezone for each, in import order.
+    """
+    notices = []
+    for activity in activities:
+        start = getattr(activity, "start_time", None)
+        notices.append(
+            {
+                "name": getattr(activity, "name", None) or "",
+                "start_time": start.isoformat() if hasattr(start, "isoformat") else None,
+                "timezone": getattr(activity, "timezone", None),
+            }
+        )
+    return notices
+
+
 def run_upload_job(job_id: str, storage: platform_providers.StorageProvider) -> None:
     """Import a staged upload, recording the outcome on the job row.
 
@@ -526,7 +568,7 @@ def run_upload_job(job_id: str, storage: platform_providers.StorageProvider) -> 
 
     with core_database.SessionLocal() as db:
         try:
-            created = activity_ingestion_upload_entry_service.process_staged_upload(user_id, staged_key, storage, db)
+            imported = activity_ingestion_upload_entry_service.process_staged_upload(user_id, staged_key, storage, db)
         except (
             core_exceptions.UnsupportedFormatError,
             core_exceptions.InvalidInputError,
@@ -560,8 +602,12 @@ def run_upload_job(job_id: str, storage: platform_providers.StorageProvider) -> 
         # ``Activity.id`` is typed optional on the read model even though a
         # persisted activity always has one, so filter rather than assert: an
         # id-less entry would only mean the client cannot refresh that one row.
-        activity_ids = [activity.id for activity in created or [] if activity.id is not None]
-        if not activity_ids:
+        # A similarity skip is not a created row and not "no activity found":
+        # the file was read, and the owner is told which activity it matched.
+        created, skipped = _created_and_skipped(imported)
+        activity_ids = [activity.id for activity in created if getattr(activity, "id", None) is not None]
+        notices = _duplicate_notices(skipped)
+        if not activity_ids and not notices:
             activity_ingestion_crud.mark_failed(
                 job_id,
                 activity_ingestion_constants.IngestionJobErrorCode.NO_ACTIVITIES_FOUND,
@@ -576,7 +622,7 @@ def run_upload_job(job_id: str, storage: platform_providers.StorageProvider) -> 
                 extra=core_logger.context(user_id=user_id, job_id=job_id),
             )
             return
-        activity_ingestion_crud.mark_completed(job_id, activity_ids, db)
+        activity_ingestion_crud.mark_completed(job_id, activity_ids, db, skipped_duplicates=notices or None)
         db.commit()
         activity_ingestion_upload_entry_service.discard_staged_upload(staged_key, storage)
         logger.info(

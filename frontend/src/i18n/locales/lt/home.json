@@ -10,6 +10,11 @@
       "invalid_file": "Šio failo nepavyko perskaityti",
       "no_activities_found": "Šiame faile veiklos nerasta",
       "processing_failed": "Veiklos failo nepavyko importuoti"
+    },
+    "alreadyExists": {
+      "title": "Veikla neimportuota",
+      "body": "Veikla jau yra ({name} - {date}).",
+      "close": "Uždaryti"
     }
   },
   "refresh": {

@@ -10,6 +10,11 @@
       "invalid_file": "Acest fișier nu a putut fi citit",
       "no_activities_found": "Nu a fost găsită nicio activitate în acest fișier",
       "processing_failed": "Fișierul de activitate nu a putut fi importat"
+    },
+    "alreadyExists": {
+      "title": "Activitatea nu a fost importată",
+      "body": "Activitatea există deja ({name} - {date}).",
+      "close": "Închide"
     }
   },
   "refresh": {

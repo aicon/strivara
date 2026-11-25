@@ -10,6 +10,11 @@
       "invalid_file": "Šo failu nevarēja nolasīt",
       "no_activities_found": "Šajā failā nav atrasta neviena aktivitāte",
       "processing_failed": "Aktivitātes failu nevarēja importēt"
+    },
+    "alreadyExists": {
+      "title": "Aktivitāte netika importēta",
+      "body": "Aktivitāte jau pastāv ({name} - {date}).",
+      "close": "Aizvērt"
     }
   },
   "refresh": {

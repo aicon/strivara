@@ -267,3 +267,16 @@ class BulkImportState:
     files_failed: int
     created_at: datetime
     finished: bool
+
+
+@dataclass(frozen=True)
+class FileImportResult:
+    """Activities a file produced, split by whether a new row was stored.
+
+    Attributes:
+        created: Rows this import inserted.
+        already_stored: Rows the similarity rule refused to insert again.
+    """
+
+    created: list[activity_schema.ActivityRead]
+    already_stored: list[activity_schema.ActivityRead]

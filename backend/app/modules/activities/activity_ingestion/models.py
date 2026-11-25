@@ -191,6 +191,11 @@ class ActivityIngestionJob(Base):
         nullable=True,
         comment="Ids of the activities the import created",
     )
+    skipped_duplicates: Mapped[list[Any] | None] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"),
+        nullable=True,
+        comment="Name and start of activities the similarity rule refused to import again",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

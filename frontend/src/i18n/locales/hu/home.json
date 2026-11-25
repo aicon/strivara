@@ -10,6 +10,11 @@
       "invalid_file": "Ez a fájl nem olvasható",
       "no_activities_found": "Ebben a fájlban nem található tevékenység",
       "processing_failed": "A tevékenységfájlt nem sikerült importálni"
+    },
+    "alreadyExists": {
+      "title": "A tevékenység nem került importálásra",
+      "body": "Az aktivitás már létezik ({name} - {date}).",
+      "close": "Bezárás"
     }
   },
   "refresh": {

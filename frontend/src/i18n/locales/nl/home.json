@@ -10,6 +10,11 @@
       "invalid_file": "Dit bestand kon niet worden gelezen",
       "no_activities_found": "In dit bestand is geen activiteit gevonden",
       "processing_failed": "Het activiteitenbestand kon niet worden geïmporteerd"
+    },
+    "alreadyExists": {
+      "title": "Activiteit niet geïmporteerd",
+      "body": "De activiteit bestaat al ({name} - {date}).",
+      "close": "Sluiten"
     }
   },
   "refresh": {

@@ -7,6 +7,25 @@ from pydantic import BaseModel, ConfigDict
 import modules.activities.activity_ingestion.constants as activity_ingestion_constants
 
 
+class SkippedDuplicateRead(BaseModel):
+    """An activity the similarity rule refused to import again.
+
+    The client formats ``start_time`` in ``timezone`` for the viewer's language.
+    The server does not send a sentence.
+
+    Attributes:
+        name: Name of the activity that is already stored.
+        start_time: When that activity starts, UTC.
+        timezone: IANA timezone the activity was recorded in.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = ""
+    start_time: datetime | None = None
+    timezone: str | None = None
+
+
 class ActivityIngestionJobRead(BaseModel):
     """An accepted ingestion request and the current state of its import.
 
@@ -30,6 +49,8 @@ class ActivityIngestionJobRead(BaseModel):
         status: Current lifecycle state.
         error_code: Sanitized failure reason when ``status`` is failed.
         activity_ids: Ids created by the import once it completes.
+        skipped_duplicates: Activities the similarity rule refused to import
+            again. Empty when every parsed activity was stored.
         created_at: When the request was accepted.
         updated_at: When the job last changed state.
         completed_at: When the job reached a terminal state.
@@ -48,6 +69,7 @@ class ActivityIngestionJobRead(BaseModel):
     status: activity_ingestion_constants.IngestionJobStatus
     error_code: activity_ingestion_constants.IngestionJobErrorCode | None = None
     activity_ids: list[int] = []
+    skipped_duplicates: list[SkippedDuplicateRead] = []
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None = None

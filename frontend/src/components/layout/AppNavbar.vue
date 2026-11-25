@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge'
 import { useAppConfig } from '@/features/config/composables/useAppConfig'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import { useNavigation, type NavLink } from '@/composables/useNavigation'
+import DuplicateImportDialog from '@/features/upload/components/DuplicateImportDialog.vue'
 import { useActivityFilePicker } from '@/features/upload/composables/useActivityFilePicker'
 import { useAuthStore } from '@/features/auth/stores/auth'
 import { useUpdateCheck } from '@/features/core/composables/useUpdateCheck'
@@ -33,7 +34,14 @@ const { data: currentUser } = useCurrentUser()
 const router = useRouter()
 const route = useRoute()
 const { updateAvailable, latestVersion } = useUpdateCheck()
-const { fileInput, pickFile, onFileChange, acceptedFileTypes } = useActivityFilePicker()
+const {
+  fileInput,
+  pickFile,
+  onFileChange,
+  acceptedFileTypes,
+  duplicateNotices,
+  dismissDuplicateNotice,
+} = useActivityFilePicker()
 
 /** Binds the hidden file input. A string ref is not a read for vue-tsc. */
 function bindFileInput(element: Element | ComponentPublicInstance | null): void {
@@ -77,6 +85,7 @@ async function signOut(): Promise<void> {
     :accept="acceptedFileTypes"
     @change="onFileChange"
   />
+  <DuplicateImportDialog :notices="duplicateNotices" @close="dismissDuplicateNotice" />
   <header class="sticky top-0 z-40 border-b border-border bg-card pt-safe">
     <div class="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-3 sm:px-3">
       <!-- Brand -->

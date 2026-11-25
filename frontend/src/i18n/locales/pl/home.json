@@ -10,6 +10,11 @@
       "invalid_file": "Nie udało się odczytać tego pliku",
       "no_activities_found": "W tym pliku nie znaleziono żadnej aktywności",
       "processing_failed": "Nie udało się zaimportować pliku aktywności"
+    },
+    "alreadyExists": {
+      "title": "Aktywność nie została zaimportowana",
+      "body": "Ta aktywność już istnieje ({name} - {date}).",
+      "close": "Zamknij"
     }
   },
   "refresh": {

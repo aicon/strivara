@@ -6,6 +6,7 @@ persists its contributed components, and publishes ``activity.created``.
 """
 
 import math
+from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy.exc import IntegrityError
@@ -21,6 +22,20 @@ import modules.activities.activity.schema as activity_schema
 import modules.activities.contributor_registry as activities_contributor_registry
 
 logger = core_logger.get_logger(__name__)
+
+
+@dataclass(frozen=True)
+class ParsedActivityStoreResult:
+    """What one store attempt did with a parsed activity.
+
+    Attributes:
+        activity: The stored row, whether this call inserted it or found it.
+        already_stored: True when the sport/start/duration/distance rule
+            refused a second copy. The caller did not insert a row.
+    """
+
+    activity: activity_schema.ActivityRead
+    already_stored: bool
 
 # A second recording of the same outing. All four have to hold; any miss keeps
 # both activities, so two real outings that merely start close together stay.
@@ -360,6 +375,18 @@ def store_parsed_activity(
     parsed: activity_contracts.ParsedActivity,
     db: Session,
 ) -> activity_schema.ActivityRead:
+    """Stage a canonical parsed activity and return the stored row.
+
+    A similarity skip still returns the existing row. Callers that need to
+    tell a new row from that skip use :func:`store_parsed_activity_result`.
+    """
+    return store_parsed_activity_result(parsed, db).activity
+
+
+def store_parsed_activity_result(
+    parsed: activity_contracts.ParsedActivity,
+    db: Session,
+) -> ParsedActivityStoreResult:
     """Stage a parsed activity, its children and ``activity.created``.
 
     Nothing is committed: the caller commits, and the event follows that commit.
@@ -370,7 +397,7 @@ def store_parsed_activity(
         db: Database session.
 
     Returns:
-        The created activity schema (with generated id / ``created_at``).
+        The stored activity, and whether the similarity rule refused a new row.
 
     Raises:
         ProcessingError: When the activity could not be created.
@@ -420,7 +447,7 @@ def store_parsed_activity(
                         activity_id=existing.id,
                     ),
                 )
-                return existing
+                return ParsedActivityStoreResult(activity=existing, already_stored=False)
 
         # A different file or provider of the same outing has a different dedup
         # key. Skip it only when sport, start, duration and distance all agree.
@@ -434,7 +461,7 @@ def store_parsed_activity(
                     activity_id=existing_recording.id,
                 ),
             )
-            return existing_recording
+            return ParsedActivityStoreResult(activity=existing_recording, already_stored=True)
 
         created_activity = activity_crud.create_activity(parsed.activity, db, dedup_key=dedup_key)
 
@@ -490,7 +517,7 @@ def store_parsed_activity(
             source=f"ingest:{source_kind}",
         )
 
-        return created_activity
+        return ParsedActivityStoreResult(activity=created_activity, already_stored=False)
     except IntegrityError as err:
         # The pre-insert dedup check above is read-then-write, so a concurrent
         # import of the same activity can pass it and both inserts race. The
@@ -525,7 +552,7 @@ def store_parsed_activity(
                 activity_id=winner.id,
             ),
         )
-        return winner
+        return ParsedActivityStoreResult(activity=winner, already_stored=False)
     except core_exceptions.DomainError:
         # Roll back the in-flight unit of work so no partial rows survive and the
         # session stays clean for the caller (bulk import reuses one session).

@@ -280,7 +280,23 @@ def store_parsed_activity(
     Returns:
         The stored activity.
     """
-    return activity_ingestion_service.store_parsed_activity(parsed, db)
+    return activity_ingestion_service.store_parsed_activity_result(parsed, db).activity
+
+
+def store_parsed_activity_result(
+    parsed: activity_contracts.ParsedActivity,
+    db: Session,
+) -> activity_ingestion_service.ParsedActivityStoreResult:
+    """Stage a parsed activity and say whether the similarity rule refused it.
+
+    Args:
+        parsed: Parsed root and child data to store.
+        db: Database session.
+
+    Returns:
+        The stored activity and whether this call inserted it.
+    """
+    return activity_ingestion_service.store_parsed_activity_result(parsed, db)
 
 
 def resolve_readable_parent(

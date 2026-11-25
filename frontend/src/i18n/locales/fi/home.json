@@ -10,6 +10,11 @@
       "invalid_file": "Tiedostoa ei voitu lukea",
       "no_activities_found": "Tiedostosta ei löytynyt yhtään aktiviteettia",
       "processing_failed": "Aktiviteettitiedostoa ei voitu tuoda"
+    },
+    "alreadyExists": {
+      "title": "Aktiviteettia ei tuotu",
+      "body": "Aktiviteetti on jo olemassa ({name} - {date}).",
+      "close": "Sulje"
     }
   },
   "refresh": {

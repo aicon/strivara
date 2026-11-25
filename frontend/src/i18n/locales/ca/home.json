@@ -10,6 +10,11 @@
       "invalid_file": "No s'ha pogut llegir aquest fitxer",
       "no_activities_found": "No s'ha trobat cap activitat en aquest fitxer",
       "processing_failed": "No s'ha pogut importar el fitxer d'activitat"
+    },
+    "alreadyExists": {
+      "title": "Activitat no importada",
+      "body": "L'activitat ja existeix ({name} - {date}).",
+      "close": "Tanca"
     }
   },
   "refresh": {

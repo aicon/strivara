@@ -10,6 +10,11 @@
       "invalid_file": "Diese Datei konnte nicht gelesen werden",
       "no_activities_found": "In dieser Datei wurde keine Aktivität gefunden",
       "processing_failed": "Die Aktivitätsdatei konnte nicht importiert werden"
+    },
+    "alreadyExists": {
+      "title": "Aktivität nicht importiert",
+      "body": "Die Aktivität existiert bereits ({name} - {date}).",
+      "close": "Schließen"
     }
   },
   "refresh": {

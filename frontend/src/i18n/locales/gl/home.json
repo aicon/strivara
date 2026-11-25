@@ -10,6 +10,11 @@
       "invalid_file": "Non se puido ler este ficheiro",
       "no_activities_found": "Non se atopou ningunha actividade neste ficheiro",
       "processing_failed": "Non se puido importar o ficheiro de actividade"
+    },
+    "alreadyExists": {
+      "title": "Actividade non importada",
+      "body": "A actividade xa existe ({name} - {date}).",
+      "close": "Pechar"
     }
   },
   "refresh": {
