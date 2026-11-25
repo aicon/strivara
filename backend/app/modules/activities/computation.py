@@ -972,3 +972,32 @@ def verify_and_resolve_calories(
         raw_calories=raw_int,
         estimated_calories=est_int,
     )
+
+
+def double_running_cadence(cadence: float | None, fractional: float | None = 0.0) -> int | None:
+    """Convert a single-leg running cadence (rpm) to steps per minute.
+
+    Args:
+        cadence: Single-leg cadence, or ``None``.
+        fractional: FIT ``fractional_cadence`` folded in before doubling.
+
+    Returns:
+        ``round((cadence + fractional) * 2)``, or ``None`` when ``cadence`` is ``None``.
+    """
+    if cadence is None:
+        return None
+    return round((float(cadence) + float(fractional or 0.0)) * 2)
+
+
+def double_cadence_waypoints(waypoints: list[dict]) -> list[dict]:
+    """Return cadence waypoints with every ``cad`` converted from rpm to spm.
+
+    Args:
+        waypoints: Cadence waypoints.
+
+    Returns:
+        New waypoint dicts with ``cad`` doubled. Missing ``cad`` is kept.
+    """
+    return [
+        {**wp, "cad": double_running_cadence(wp.get("cad"))} if wp.get("cad") is not None else wp for wp in waypoints
+    ]

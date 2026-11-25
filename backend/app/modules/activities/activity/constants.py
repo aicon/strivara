@@ -168,6 +168,21 @@ FOOT_STEP_ACTIVITY_TYPES: frozenset[int] = frozenset(
     ACTIVITY_TYPES_BY_SPORT["run"] + ACTIVITY_TYPES_BY_SPORT["walk"] + ACTIVITY_TYPES_BY_SPORT["hike"]
 )
 
+#: Running activity types whose FIT/TCX cadence is a single-leg rate (rpm).
+RUNNING_CADENCE_TYPE_IDS = frozenset(ACTIVITY_TYPES_BY_SPORT["run"])
+
+
+def is_running_cadence_type(activity_type_id: int | None) -> bool:
+    """Return whether FIT/TCX cadence for this type is stored per leg.
+
+    Args:
+        activity_type_id: Numeric activity type, or ``None``.
+
+    Returns:
+        ``True`` for running activity types.
+    """
+    return activity_type_id in RUNNING_CADENCE_TYPE_IDS
+
 
 class ActivitySortField(StrEnum):
     """Sort keys the activity list endpoints accept, in the order they appear in the UI.

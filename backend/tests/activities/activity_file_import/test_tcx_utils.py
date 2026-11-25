@@ -202,6 +202,50 @@ class TestUtilsTcx:
         assert activity.average_hr == 155
         assert activity.max_hr == 160
 
+    def test_running_cadence_is_doubled_to_steps_per_minute(self):
+        dt_start = datetime(2026, 6, 20, 8, 0, 0, tzinfo=UTC)
+        dt_end = datetime(2026, 6, 20, 9, 0, 0, tzinfo=UTC)
+        mock_tcx = SimpleNamespace(
+            activity_type="Running",
+            distance=5000.0,
+            start_time=dt_start,
+            end_time=dt_end,
+            ascent=None,
+            descent=None,
+            hr_avg=None,
+            hr_max=None,
+            cadence_avg=80,
+            cadence_max=90,
+            calories=None,
+            laps=[],
+            trackpoints=[],
+        )
+        mock_tcx.trackpoints_to_dict = lambda: []
+        fake_waypoints = {
+            "lat_lon_waypoints": [],
+            "lat_lon_segments": [],
+            "hr_waypoints": [],
+            "cad_waypoints": [{"time": "2026-06-20T08:00:00", "cad": 80}],
+            "ele_waypoints": [],
+            "power_waypoints": [],
+            "vel_waypoints": [],
+            "pace_waypoints": [],
+            "moving_time": 0.0,
+        }
+        with (
+            patch("tcxreader.TCXReader") as mock_reader_class,
+            patch(
+                "modules.activities.activity_file_import.tcx_utils._extract_waypoints",
+                return_value=fake_waypoints,
+            ),
+        ):
+            mock_reader_class.return_value.read.return_value = mock_tcx
+            result = tcx_utils.parse_tcx_file(file="dummy.tcx", user_id=1, default_timezone=_SERVER_TZ)
+
+        assert result["activity"].average_cad == 160
+        assert result["activity"].max_cad == 180
+        assert result["cad_waypoints"][0]["cad"] == 160
+
     def test_parse_tcx_file_derives_distance_from_gps_track_when_missing(self):
         """Missing tcx_file.distance falls back to the geodesic sum over the GPS track."""
         dt_start = datetime(2026, 6, 20, 8, 20, 3, tzinfo=UTC)

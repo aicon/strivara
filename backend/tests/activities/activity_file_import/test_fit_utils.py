@@ -212,6 +212,23 @@ class TestUtilsFit:
         assert activity.average_cad == 88
         assert activity.max_cad == 95
 
+    def test_running_cadence_is_doubled_to_steps_per_minute(self):
+        record = _session_record(None)
+        record["session"]["activity_type"] = "running"
+        record["session"]["avg_cadence"] = 88
+        record["session"]["max_cadence"] = 95
+        record["cad_waypoints"] = [
+            {"time": "2026-06-20T08:20:03", "cad": 80},
+            {"time": "2026-06-20T08:20:10", "cad": 90},
+        ]
+
+        activities_list = fit_utils.create_activity_objects([record], user_id=1, default_timezone=_SERVER_TZ)
+
+        activity = activities_list[0]["activity"]
+        assert activity.average_cad == 176
+        assert activity.max_cad == 190
+        assert [point["cad"] for point in activities_list[0]["cad_waypoints"]] == [160, 180]
+
     def test_create_activity_objects_computes_elevation_from_waypoints(self):
         """Elevation gain/loss fall back to ele_waypoints when omitted."""
         record = _session_record(None)
@@ -496,7 +513,7 @@ class TestParseFrameSession:
 
     def test_zero_workout_rpe_is_unset(self):
         """Polar writes workout_rpe=0 when no RPE was entered (#820); it is imported as None."""
-        assert fit_frames.parse_frame_session(self._frame(workout_rpe=0))[20] is None
+        assert fit_frames.parse_frame_session(self._frame(workout_rpe=0))[22] is None
 
 
 class TestFindTimezoneName:
