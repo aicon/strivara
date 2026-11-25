@@ -44,7 +44,7 @@ FROM python:3.13-alpine@sha256:2d9aefe2fef018a7eb2c13064c89c71929800fd2e5dccdbf5
 ARG UID=1000
 ARG GID=1000
 ARG APP_USER=appuser
-ARG API_VERSION=v1.0.0
+ARG API_VERSION=v1.0.1
 
 # Install dependencies (privileged — must run before USER)
 RUN apk add --no-cache \
