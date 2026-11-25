@@ -70,7 +70,7 @@ class TestSettings:
     def test_allowed_redirect_schemes_comma_separated(self):
         from core.config import Settings
 
-        s = Settings(_env_file=None, ALLOWED_REDIRECT_SCHEMES="http,https,myapp")
+        s = Settings(_env_file=None, ALLOWED_REDIRECT_SCHEMES="http,https,myapp,not a scheme")
         assert {"http", "https", "myapp"} == s.ALLOWED_REDIRECT_SCHEMES
 
     def test_allowed_redirect_schemes_empty(self):
