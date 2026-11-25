@@ -5,6 +5,7 @@ a format-agnostic :class:`~modules.activities.activity.contracts.ParsedActivity`
 persists its contributed components, and publishes ``activity.created``.
 """
 
+import hashlib
 import math
 from datetime import datetime
 
@@ -18,6 +19,8 @@ import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity.crud as activity_crud
 import modules.activities.activity.event_publishers as activity_event_publishers
 import modules.activities.activity.schema as activity_schema
+import modules.activities.activity_streams.constants as activity_streams_constants
+import modules.activities.activity_streams.integration_service as activity_streams_integration
 import modules.activities.contributor_registry as activities_contributor_registry
 
 logger = core_logger.get_logger(__name__)
@@ -233,6 +236,84 @@ def _matching_stored_activity(
     return None
 
 
+def track_fingerprint(waypoints: list) -> str | None:
+    """Return a time-independent identity for a GPS trace.
+
+    Coordinates are rounded to five decimal places, about one metre, so a
+    download that rewrites the timestamps still matches the stored track.
+    A different outing does not, even on the same roads.
+
+    Args:
+        waypoints: GPS waypoints with ``lat`` and ``lon``.
+
+    Returns:
+        SHA-256 of the coordinate sequence, or None when fewer than two
+        points have coordinates.
+    """
+    coords: list[str] = []
+    for waypoint in waypoints:
+        if not isinstance(waypoint, dict):
+            continue
+        latitude = waypoint.get("lat")
+        longitude = waypoint.get("lon")
+        if latitude is None or longitude is None:
+            continue
+        try:
+            coords.append(f"{round(float(latitude), 5):.5f},{round(float(longitude), 5):.5f}")
+        except (TypeError, ValueError):
+            continue
+    if len(coords) < 2:
+        return None
+    return hashlib.sha256("\n".join(coords).encode()).hexdigest()
+
+
+def _incoming_map_waypoints(parsed: activity_contracts.ParsedActivity) -> list:
+    """Return the GPS waypoints on a parsed activity.
+
+    Args:
+        parsed: The activity about to be stored.
+
+    Returns:
+        Map-stream waypoints, or an empty list when the file has no track.
+    """
+    streams = parsed.components.get("streams") if parsed.components else None
+    if not streams:
+        return []
+    points: list = []
+    for stream in streams:
+        if getattr(stream, "stream_type", None) != activity_streams_constants.STREAM_TYPE_MAP:
+            continue
+        points.extend(getattr(stream, "stream_waypoints", None) or [])
+    return points
+
+
+def _same_track_already_stored(
+    parsed: activity_contracts.ParsedActivity,
+    db: Session,
+) -> bool:
+    """Return whether this user already has the same GPS trace.
+
+    The start time is ignored, so editing the date in a downloaded file does
+    not make the recording look new.
+
+    Args:
+        parsed: The activity about to be stored.
+        db: Database session.
+
+    Returns:
+        True when a stored activity has the same coordinate sequence.
+    """
+    incoming = track_fingerprint(_incoming_map_waypoints(parsed))
+    user_id = parsed.activity.user_id if isinstance(parsed.activity.user_id, int) else None
+    if incoming is None or user_id is None:
+        return False
+    activity_ids = activity_crud.list_user_activity_ids(user_id, db)
+    if not activity_ids:
+        return False
+    stored = activity_streams_integration.get_gps_waypoints_for_activities(activity_ids, db)
+    return any(track_fingerprint(stored.get(activity_id) or []) == incoming for activity_id in activity_ids)
+
+
 def _restore_dedup_key(
     activity: activity_contracts.ActivityCore,
     *,
@@ -435,6 +516,13 @@ def store_parsed_activity(
                 ),
             )
             return existing_recording
+
+        # Same coordinates, different clock (a downloaded file with the date
+        # edited). Keep the row so the owner can see it, but mark it hidden:
+        # the feed badge and the duplicate notification say it is already stored,
+        # and goals do not count a hidden row twice.
+        if _same_track_already_stored(parsed, db) and parsed.activity.is_hidden is not True:
+            parsed.activity = parsed.activity.model_copy(update={"is_hidden": True})
 
         created_activity = activity_crud.create_activity(parsed.activity, db, dedup_key=dedup_key)
 

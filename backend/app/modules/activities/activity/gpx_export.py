@@ -21,6 +21,7 @@ import modules.activities.activity_streams.integration_service as activity_strea
 
 GPX_NS = "http://www.topografix.com/GPX/1/1"
 TPX_NS = "http://www.garmin.com/xmlschemas/TrackPointExtension/v1"
+STRIVARA_NS = "http://strivara.app/gpx/v1"
 
 
 def _local_creator(activity: activity_schema.ActivityRead) -> str:
@@ -84,15 +85,34 @@ def gpx_bytes_from_streams(activity: activity_schema.ActivityRead, db: Session) 
     heart_rate = stream_values(activity_streams_constants.STREAM_TYPE_HR, "hr")
     cadence = stream_values(activity_streams_constants.STREAM_TYPE_CADENCE, "cad")
     sport = activity_constants.ACTIVITY_ID_TO_NAME.get(activity.activity_type, "Workout")
+    steps = (
+        int(activity.total_cycles)
+        if activity.activity_type in activity_constants.FOOT_STEP_ACTIVITY_TYPES and activity.total_cycles
+        else None
+    )
+    saved_distance = int(activity.distance) if activity.distance is not None else None
+    saved_moving = activity.total_timer_time if activity.total_timer_time and activity.total_timer_time > 0 else None
 
     gpx = ET.Element(f"{{{GPX_NS}}}gpx", {"version": "1.1", "creator": _local_creator(activity)})
     track = ET.SubElement(gpx, f"{{{GPX_NS}}}trk")
     ET.SubElement(track, f"{{{GPX_NS}}}name").text = activity.name
     ET.SubElement(track, f"{{{GPX_NS}}}type").text = sport
-    if activity.calories is not None and activity.calories > 0:
+    if (
+        (activity.calories is not None and activity.calories > 0)
+        or steps is not None
+        or saved_distance is not None
+        or saved_moving is not None
+    ):
         extensions = ET.SubElement(track, f"{{{GPX_NS}}}extensions")
         stats = ET.SubElement(extensions, f"{{{TPX_NS}}}TrackStatsExtension")
-        ET.SubElement(stats, f"{{{TPX_NS}}}Calories").text = str(int(activity.calories))
+        if activity.calories is not None and activity.calories > 0:
+            ET.SubElement(stats, f"{{{TPX_NS}}}Calories").text = str(int(activity.calories))
+        if steps is not None:
+            ET.SubElement(stats, f"{{{TPX_NS}}}Steps").text = str(steps)
+        if saved_distance is not None:
+            ET.SubElement(extensions, f"{{{STRIVARA_NS}}}Distance").text = str(saved_distance)
+        if saved_moving is not None:
+            ET.SubElement(extensions, f"{{{STRIVARA_NS}}}MovingTime").text = str(round(saved_moving))
     segment = ET.SubElement(track, f"{{{GPX_NS}}}trkseg")
     for waypoint in gps.stream_waypoints:
         latitude = waypoint.get("lat")
@@ -134,6 +154,7 @@ def gpx_bytes_from_streams(activity: activity_schema.ActivityRead, db: Session) 
     try:
         ET.register_namespace("", GPX_NS)
         ET.register_namespace("gpxtpx", TPX_NS)
+        ET.register_namespace("strivara", STRIVARA_NS)
         return ET.tostring(gpx, encoding="utf-8", xml_declaration=True)
     finally:
         ET._namespace_map.clear()

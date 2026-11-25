@@ -50,6 +50,40 @@ _SERVER_TZ = "UTC"
 class TestParseGpxFile:
     """Test suite for full GPX parser behavior."""
 
+    def test_a_strivara_download_keeps_the_stored_totals(self, tmp_path, monkeypatch):
+        """Reimport of a downloaded file uses the saved distance, time and steps."""
+        _patch_parser_side_effects(monkeypatch)
+        gpx_path = _write_gpx(
+            tmp_path,
+            """
+            <gpx version="1.1" creator="Strivara mobile app"
+                 xmlns="http://www.topografix.com/GPX/1/1"
+                 xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1"
+                 xmlns:strivara="http://strivara.app/gpx/v1">
+              <trk>
+                <name>Afternoon walk</name>
+                <type>Walk</type>
+                <extensions>
+                  <gpxtpx:TrackStatsExtension>
+                    <gpxtpx:Steps>4792</gpxtpx:Steps>
+                  </gpxtpx:TrackStatsExtension>
+                  <strivara:Distance>3740</strivara:Distance>
+                  <strivara:MovingTime>3523</strivara:MovingTime>
+                </extensions>
+                <trkseg>
+                  <trkpt lat="47.0" lon="19.0"><time>2026-11-23T15:47:00Z</time></trkpt>
+                  <trkpt lat="47.02" lon="19.02"><time>2026-11-23T16:55:37Z</time></trkpt>
+                </trkseg>
+              </trk>
+            </gpx>
+            """,
+        )
+        parsed = gpx_utils.parse_gpx_file(gpx_path, user_id=1, default_timezone=_SERVER_TZ)
+        activity = parsed["activity"]
+        assert activity.distance == 3740
+        assert activity.total_timer_time == 3523
+        assert activity.total_cycles == 4792
+
     def test_parse_gpx_file_does_not_bridge_track_segments(
         self,
         tmp_path,

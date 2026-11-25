@@ -360,6 +360,65 @@ class TestStoreParsedActivity:
         mock_pub.publish_activity_created.assert_not_called()
 
 
+class TestSameTrack:
+    def test_a_date_shift_does_not_change_the_track_fingerprint(self):
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        original = [
+            {"time": "2026-11-24T16:47:00", "lat": 47.0, "lon": 19.0},
+            {"time": "2026-11-24T16:47:05", "lat": 47.001, "lon": 19.001},
+        ]
+        shifted = [
+            {"time": "2026-11-23T16:47:00", "lat": 47.0, "lon": 19.0},
+            {"time": "2026-11-23T16:47:05", "lat": 47.001, "lon": 19.001},
+        ]
+        assert ingestion_service.track_fingerprint(original) == ingestion_service.track_fingerprint(shifted)
+
+    @patch("modules.activities.activity.ingestion_service.activity_streams_integration")
+    @patch("modules.activities.activity.ingestion_service.activity_event_publishers")
+    @patch("modules.activities.activity.ingestion_service.activities_contributor_registry")
+    @patch("modules.activities.activity.ingestion_service.activity_crud")
+    def test_the_same_track_on_another_day_is_stored_hidden(
+        self, mock_crud, mock_registry, mock_pub, mock_streams
+    ):
+        import modules.activities.activity.contracts as schema
+        import modules.activities.activity.ingestion_service as ingestion_service
+
+        points = [{"lat": 47.0, "lon": 19.0}, {"lat": 47.001, "lon": 19.001}]
+        activity = schema.ActivityCore(
+            user_id=3,
+            name="Walk",
+            distance=3740,
+            activity_type=11,
+            start_time="2026-11-23T16:47:00Z",
+            end_time="2026-11-23T17:55:37Z",
+            total_elapsed_time=4117,
+            total_timer_time=3523,
+        )
+        hidden = activity.model_copy(update={"is_hidden": True})
+        created = MagicMock(id=8, user_id=3, is_hidden=True)
+        mock_crud.list_user_activity_ids.return_value = [4]
+        mock_crud.list_user_activities_starting_near.return_value = []
+        mock_crud.create_activity.return_value = created
+        mock_registry.get_activity_ingestion_contributor.return_value = MagicMock(key="streams")
+        mock_streams.get_gps_waypoints_for_activities.return_value = {4: points}
+        stream = MagicMock(stream_type=7, stream_waypoints=points)
+
+        ingestion_service.store_parsed_activity(
+            schema.ParsedActivity(
+                activity=activity,
+                components={"streams": [stream]},
+                source=schema.ImportSource(kind="upload"),
+            ),
+            MagicMock(),
+        )
+
+        stored = mock_crud.create_activity.call_args.args[0]
+        assert stored.is_hidden is True
+        assert stored == hidden
+        assert mock_pub.publish_activity_created.call_args.kwargs["duplicate_start_time"] is True
+
+
 class TestRecordedActivityMatches:
     def _activity(self, **overrides):
         import modules.activities.activity.contracts as schema

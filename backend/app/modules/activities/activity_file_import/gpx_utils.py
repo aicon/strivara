@@ -41,6 +41,8 @@ class ParseState:
     activity_description: str | None = None
     calories: int | None = None
     total_cycles: int | None = None
+    recorded_distance: float | None = None
+    recorded_moving_time: float | None = None
     distance: float = 0.0
     avg_hr: float | None = None
     max_hr: float | None = None
@@ -314,6 +316,35 @@ def _sum_track_extension_ints(
     return total
 
 
+_STRIVARA_GPX_NS = "http://strivara.app/gpx/v1"
+
+
+def _strivara_track_number(track: gpxpy.gpx.GPXTrack, local_name: str) -> float | None:
+    """Read one numeric total written by a Strivara activity download.
+
+    Args:
+        track: GPX track with optional extension elements.
+        local_name: Element local name in the Strivara GPX namespace.
+
+    Returns:
+        The number, or None when that element is absent or not numeric.
+    """
+    if not track.extensions:
+        return None
+    tag = f"{{{_STRIVARA_GPX_NS}}}{local_name}"
+    for extension in track.extensions:
+        for element in extension.iter():
+            if element.tag != tag or element.text is None:
+                continue
+            try:
+                number = float(element.text)
+            except (TypeError, ValueError):
+                continue
+            if number >= 0:
+                return number
+    return None
+
+
 def _init_parsing_state(
     activity_name_input: str | None,
     timezone: str,
@@ -356,6 +387,13 @@ def _process_track_metadata(
     steps = _extract_track_steps(track)
     if steps is not None:
         state.total_cycles = (state.total_cycles or 0) + steps
+
+    # Totals written by our own download. A phone GPX does not carry them, so
+    # the first import still computes distance and moving time from the track.
+    if state.recorded_distance is None:
+        state.recorded_distance = _strivara_track_number(track, "Distance")
+    if state.recorded_moving_time is None:
+        state.recorded_moving_time = _strivara_track_number(track, "MovingTime")
 
 
 def _process_trackpoint(
@@ -706,6 +744,12 @@ def parse_gpx_file(
             activity_file_import_parser_utils.compute_distance_from_waypoints(segment_waypoints)
             for segment_waypoints in state.lat_lon_segments
         )
+        # A file we exported already carries the stored totals. Recomputing the
+        # track would drop steps and change distance and moving time.
+        if state.recorded_distance is not None:
+            state.distance = state.recorded_distance
+        if state.recorded_moving_time is not None:
+            state.moving_time = state.recorded_moving_time
 
         _compute_derived_metrics(state)
 

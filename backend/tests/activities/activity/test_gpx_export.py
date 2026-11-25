@@ -76,6 +76,33 @@ def test_gpx_creator_keeps_the_recording_device_name():
     assert 'creator="Strivara mobile app"' in payload.decode("utf-8")
 
 
+def test_gpx_keeps_the_stored_distance_moving_time_and_steps():
+    gps = _stream(
+        [
+            {"time": "2026-11-24T16:47:00", "lat": 47.0, "lon": 19.0},
+            {"time": "2026-11-24T17:55:37", "lat": 47.01, "lon": 19.01},
+        ]
+    )
+
+    def _by_type(_activity_id, stream_type, _db):
+        return gps if stream_type == 7 else None
+
+    activity = _activity(
+        distance=3740,
+        total_timer_time=3523,
+        total_cycles=4792,
+        calories=232,
+        activity_type=11,
+    )
+    with patch.object(gpx_export.activity_streams_integration, "get_stream_for_derivation", side_effect=_by_type):
+        payload = gpx_export.gpx_bytes_from_streams(activity, db=None)
+
+    text = payload.decode("utf-8")
+    assert "<gpxtpx:Steps>4792</gpxtpx:Steps>" in text
+    assert "<strivara:Distance>3740</strivara:Distance>" in text
+    assert "<strivara:MovingTime>3523</strivara:MovingTime>" in text
+
+
 def test_gpx_returns_none_without_gps():
     with patch.object(gpx_export.activity_streams_integration, "get_stream_for_derivation", return_value=None):
         assert gpx_export.gpx_bytes_from_streams(_activity(), db=None) is None
