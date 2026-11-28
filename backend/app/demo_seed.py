@@ -109,7 +109,7 @@ def _create_demo_user(username: str, password: str, identity, db):
         return users_schema.UsersCreate(
             name="Demo",
             username=username,
-            email=f"{username}@demo.strivara.local",
+            email=f"{username}@example.com",
             password=plain,
             access_type=users_schema.UserAccessType.REGULAR,
             active=True,
