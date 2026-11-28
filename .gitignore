@@ -2,6 +2,15 @@
 docker-compose.yml
 .vscode/
 .env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite*
+# Runtime data at the repo root. Do not use a bare `data/` pattern:
+# that would also hide the backend/app/data Python package.
+/data/
 .venv/
 docker_forgejo_runner/data
 .DS_Store
