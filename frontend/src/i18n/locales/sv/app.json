@@ -35,5 +35,10 @@
     "edit": "Redigera",
     "supported": "Markdown stöds",
     "empty": "Inget att förhandsgranska"
+  },
+  "demo": {
+    "banner": "Demoläge – Endast visning",
+    "readOnly": "Detta är demoläge. Av säkerhetsskäl är alla ändringar avstängda.",
+    "signIn": "Logga in i demoläge"
   }
 }

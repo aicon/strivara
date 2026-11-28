@@ -111,6 +111,13 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "info"
     ENVIRONMENT: str = "production"
     TZ: str = "UTC"
+    # Read-only public demo. When true, every write except login, refresh and
+    # logout is rejected, and scheduled sync jobs are not started.
+    DEMO_MODE: bool = False
+    # Create the demo user and sample activities on startup. Idempotent.
+    DEMO_SEED_DATA: bool = False
+    DEMO_USERNAME: str = "demo"
+    DEMO_PASSWORD: str = "Demo-user-1!"  # noqa: S105 — public demo credential, not a secret
 
     # --- Deployment shape ---
     # DEPLOYMENT_PROFILE shapes every infrastructure capability

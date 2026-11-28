@@ -20,6 +20,11 @@
   },
   "dismiss": "Dismiss",
   "language": "Language",
+  "demo": {
+    "banner": "Demo mode – View only",
+    "readOnly": "This is a demo. For safety, every change is disabled.",
+    "signIn": "Sign in to the demo"
+  },
   "theme": {
     "label": "Theme",
     "system": "System",

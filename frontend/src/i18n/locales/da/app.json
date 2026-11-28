@@ -35,5 +35,10 @@
     "edit": "Redigér",
     "supported": "Markdown understøttes",
     "empty": "Intet at forhåndsvise"
+  },
+  "demo": {
+    "banner": "Demotilstand – Kun visning",
+    "readOnly": "Dette er demotilstand. Af sikkerhedshensyn er alle ændringer deaktiveret.",
+    "signIn": "Log ind i demotilstand"
   }
 }

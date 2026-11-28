@@ -35,5 +35,10 @@
     "edit": "Rediģēt",
     "supported": "Markdown tiek atbalstīts",
     "empty": "Nav ko priekšskatīt"
+  },
+  "demo": {
+    "banner": "Demonstrācijas režīms – Tikai skatīšana",
+    "readOnly": "Šis ir demonstrācijas režīms. Drošības nolūkos visas izmaiņas ir atspējotas.",
+    "signIn": "Ieiet demonstrācijas režīmā"
   }
 }

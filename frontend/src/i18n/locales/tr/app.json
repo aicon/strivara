@@ -35,5 +35,10 @@
     "edit": "Düzenle",
     "supported": "Markdown destekleniyor",
     "empty": "Önizlenecek bir şey yok"
+  },
+  "demo": {
+    "banner": "Demo modu – Yalnızca görüntüleme",
+    "readOnly": "Demo modundasınız. Güvenlik nedeniyle tüm değişiklikler devre dışı.",
+    "signIn": "Demo modunda giriş"
   }
 }

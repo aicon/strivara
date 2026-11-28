@@ -1,5 +1,8 @@
 import type { AuthTokenResponse } from '@/types'
 
+import { useToasts } from '@/composables/useToasts'
+import i18n from '@/i18n'
+
 import { clearAuthTokens, getAccessToken, getCsrfToken, setAuthTokens } from './authTokens'
 import { getApiBaseUrl } from './runtime'
 import { emitSessionExpired } from './sessionExpiry'
@@ -44,6 +47,7 @@ export class HttpError extends Error {
     readonly detail: unknown = null,
     readonly type: string | null = null,
     readonly requestId: string | null = null,
+    readonly code: string | null = null,
   ) {
     super(getErrorMessage(status, statusText, detail))
     this.name = 'HttpError'
@@ -62,6 +66,7 @@ interface ParsedError {
   detail: unknown
   type: string | null
   requestId: string | null
+  code: string | null
 }
 
 /**
@@ -90,21 +95,41 @@ function getErrorMessage(status: number, statusText: string, detail: unknown): s
  * @returns The problem type, detail and request id, as far as they are present.
  */
 async function parseError(response: Response): Promise<ParsedError> {
-  const empty: ParsedError = { detail: null, type: null, requestId: null }
+  const empty: ParsedError = { detail: null, type: null, requestId: null, code: null }
   const text = await response.text()
   if (!text) {
     return empty
   }
   try {
-    const parsed = JSON.parse(text) as ProblemDocument
+    const parsed = JSON.parse(text) as ProblemDocument & { code?: unknown }
     return {
       detail: parsed.detail ?? parsed,
       type: typeof parsed.type === 'string' ? parsed.type : null,
       requestId: typeof parsed.request_id === 'string' ? parsed.request_id : null,
+      code: typeof parsed.code === 'string' ? parsed.code : null,
     }
   } catch {
     return { ...empty, detail: text }
   }
+}
+
+/**
+ * Raises an {@link HttpError} and, for a demo-mode refusal, tells the visitor
+ * in the language they currently have selected.
+ */
+function throwHttpError(status: number, statusText: string, parsed: ParsedError): never {
+  const error = new HttpError(
+    status,
+    statusText,
+    parsed.detail,
+    parsed.type,
+    parsed.requestId,
+    parsed.code,
+  )
+  if (error.status === 403 && error.code === 'DEMO_MODE_READ_ONLY') {
+    useToasts().error(i18n.global.t('app.demo.readOnly'))
+  }
+  throw error
 }
 
 /**
@@ -211,13 +236,7 @@ async function rawApiFetch<T>(path: string, init: ApiFetchOptions = {}): Promise
 
   if (!response.ok) {
     const parsed = await parseError(response)
-    throw new HttpError(
-      response.status,
-      response.statusText,
-      parsed.detail,
-      parsed.type,
-      parsed.requestId,
-    )
+    throwHttpError(response.status, response.statusText, parsed)
   }
 
   if (init.responseType === 'void' || response.status === 204) {
@@ -287,13 +306,7 @@ export async function apiDownload(
     })
     if (!response.ok) {
       const parsed = await parseError(response)
-      throw new HttpError(
-        response.status,
-        response.statusText,
-        parsed.detail,
-        parsed.type,
-        parsed.requestId,
-      )
+      throwHttpError(response.status, response.statusText, parsed)
     }
     return {
       blob: await response.blob(),

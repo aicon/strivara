@@ -35,5 +35,10 @@
     "edit": "Uredi",
     "supported": "Markdown podržan",
     "empty": "Nema ničega za pregled"
+  },
+  "demo": {
+    "banner": "Demo način – Samo pregled",
+    "readOnly": "Ovo je demo način. Iz sigurnosnih razloga sve su izmjene onemogućene.",
+    "signIn": "Prijava u demo način"
   }
 }

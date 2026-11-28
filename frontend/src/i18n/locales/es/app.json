@@ -35,5 +35,10 @@
     "edit": "Editar",
     "supported": "Markdown admitido",
     "empty": "Nada que previsualizar"
+  },
+  "demo": {
+    "banner": "Modo demo – Solo lectura",
+    "readOnly": "Estás en modo demo. Por seguridad, todos los cambios están desactivados.",
+    "signIn": "Entrar en modo demo"
   }
 }

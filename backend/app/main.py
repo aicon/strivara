@@ -1,3 +1,4 @@
+import asyncio
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -28,6 +29,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import core.async_bridge as core_async_bridge
 import core.config as core_config
+import core.demo_mode as core_demo_mode
 import core.exceptions as core_exceptions
 import core.geocoding_place as core_geocoding_place
 import core.logger as core_logger
@@ -97,6 +99,13 @@ async def _safe_run_async[T, **P](
     except Exception as err:
         logger.error(f"Startup task '{label}' failed: {type(err).__name__}", exc_info=err)
         return None
+
+
+async def _seed_demo_data() -> None:
+    """Load the demo user and sample activities off the event loop."""
+    import demo_seed
+
+    await asyncio.to_thread(demo_seed.seed_demo_data)
 
 
 def _run_alembic_migrations() -> None:
@@ -221,22 +230,31 @@ async def startup_event(fastapi_app: FastAPI) -> None:
     _run_alembic_migrations()
     core_migrations.bootstrap_substrate_schema()
     await core_migrations.check_migrations()
-    # The composition root collects each module's own declaration; the scheduler
-    # knows how to schedule, never what.
-    core_scheduler.start_scheduler(
-        [
-            *core_scheduler.platform_jobs(),
-            *auth_scheduled_jobs.recurring_jobs(),
-            *runtime_module_registry.recurring_jobs(),
-            *strava_scheduled_jobs.recurring_jobs(),
-            *garmin_scheduled_jobs.recurring_jobs(),
-        ]
-    )
-    core_scheduler.run_once(
-        activity_file_storage_scheduled_jobs.sweep_orphaned_activity_files,
-        job_id="strivara_remove_retained_activity_files_oneshot",
-        description="remove retained original activity files",
-    )
+    if core_config.settings.DEMO_SEED_DATA:
+        logger.info("Seeding demo data", extra=core_logger.context(console=True))
+        await _safe_run_async("seed_demo_data", _seed_demo_data)
+    if core_config.settings.DEMO_MODE:
+        logger.info(
+            "DEMO_MODE: scheduled sync and write jobs are not started",
+            extra=core_logger.context(console=True),
+        )
+    else:
+        # The composition root collects each module's own declaration; the scheduler
+        # knows how to schedule, never what.
+        core_scheduler.start_scheduler(
+            [
+                *core_scheduler.platform_jobs(),
+                *auth_scheduled_jobs.recurring_jobs(),
+                *runtime_module_registry.recurring_jobs(),
+                *strava_scheduled_jobs.recurring_jobs(),
+                *garmin_scheduled_jobs.recurring_jobs(),
+            ]
+        )
+        core_scheduler.run_once(
+            activity_file_storage_scheduled_jobs.sweep_orphaned_activity_files,
+            job_id="strivara_remove_retained_activity_files_oneshot",
+            description="remove retained original activity files",
+        )
 
     # Durable job processing (opt-in). Start the in-process worker that drains
     # processing_jobs and register the outbox relay + lease reaper on the
@@ -245,7 +263,9 @@ async def startup_event(fastapi_app: FastAPI) -> None:
     # single-runner lock is needed. Inert unless JOBS_ENABLED. The in-process
     # worker can be turned off (JOBS_RUN_IN_PROCESS_WORKER=false) when running
     # dedicated worker processes; the API still relays and reaps.
-    if core_config.settings.JOBS_ENABLED:
+    if core_config.settings.DEMO_MODE:
+        logger.info("DEMO_MODE: durable job worker is not started", extra=core_logger.context(console=True))
+    elif core_config.settings.JOBS_ENABLED:
         if core_config.settings.JOBS_RUN_IN_PROCESS_WORKER:
             jobs_service.start_job_worker()
         else:
@@ -276,24 +296,27 @@ async def startup_event(fastapi_app: FastAPI) -> None:
 
     # Phase 2: best-effort background syncs and clean-up. Provider activity syncs
     # are queued per user by activity ingestion's startup task below, so startup
-    # does not wait on every user's provider round trips.
-    logger.info(
-        "Retrieving last day health stats from Garmin Connect on startup", extra=core_logger.context(console=True)
-    )
-    await _safe_run_async(
-        "retrieve_recent_garmin_health",
-        _retrieve_recent_garmin_health,
-    )
+    # does not wait on every user's provider round trips. A read-only demo does
+    # not run them: they write activities, health rows, and tokens.
+    if not core_config.settings.DEMO_MODE:
+        logger.info(
+            "Retrieving last day health stats from Garmin Connect on startup",
+            extra=core_logger.context(console=True),
+        )
+        await _safe_run_async(
+            "retrieve_recent_garmin_health",
+            _retrieve_recent_garmin_health,
+        )
 
-    logger.info(
-        "Purging expired tokens (password reset, sign-up, OAuth state, IdP link)",
-        extra=core_logger.context(console=True),
-    )
-    _safe_run("purge_expired_tokens", _purge_expired_tokens)
+        logger.info(
+            "Purging expired tokens (password reset, sign-up, OAuth state, IdP link)",
+            extra=core_logger.context(console=True),
+        )
+        _safe_run("purge_expired_tokens", _purge_expired_tokens)
 
-    for task in runtime_module_registry.startup_tasks():
-        logger.info(task.description, extra=core_logger.context(console=True))
-        _safe_run(task.name, task.func)
+        for task in runtime_module_registry.startup_tasks():
+            logger.info(task.description, extra=core_logger.context(console=True))
+            _safe_run(task.name, task.func)
 
     logger.info(
         "Initializing allowed tile domains for Content Security Policy", extra=core_logger.context(console=True)
@@ -405,6 +428,9 @@ def create_app() -> FastAPI:
         same_site="lax",
         https_only=is_deployed,
     )
+
+    # Inside CORS so a refused write still carries the CORS headers.
+    fastapi_app.add_middleware(core_demo_mode.DemoReadOnlyMiddleware)
 
     # Add CORS middleware to allow requests from the frontend
     if is_development:

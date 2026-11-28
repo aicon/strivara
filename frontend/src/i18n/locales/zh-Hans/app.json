@@ -35,5 +35,10 @@
     "edit": "编辑",
     "supported": "支持 Markdown",
     "empty": "暂无预览内容"
+  },
+  "demo": {
+    "banner": "演示模式 – 仅供查看",
+    "readOnly": "当前为演示模式。出于安全考虑，所有修改均已禁用。",
+    "signIn": "以演示模式登录"
   }
 }

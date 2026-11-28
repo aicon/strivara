@@ -35,5 +35,10 @@
     "edit": "Redaguoti",
     "supported": "Palaikomas Markdown",
     "empty": "Nėra ką peržiūrėti"
+  },
+  "demo": {
+    "banner": "Demonstracinis režimas – Tik peržiūra",
+    "readOnly": "Tai demonstracinis režimas. Saugumo sumetimais visi pakeitimai išjungti.",
+    "signIn": "Prisijungti demonstraciniu režimu"
   }
 }

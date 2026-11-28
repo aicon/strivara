@@ -35,5 +35,10 @@
     "edit": "Rediger",
     "supported": "Markdown støttes",
     "empty": "Ingenting å forhåndsvise"
+  },
+  "demo": {
+    "banner": "Demomodus – Kun visning",
+    "readOnly": "Dette er demomodus. Av sikkerhetshensyn er alle endringer deaktivert.",
+    "signIn": "Logg inn i demomodus"
   }
 }

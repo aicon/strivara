@@ -35,5 +35,10 @@
     "edit": "Muuda",
     "supported": "Markdown on toetatud",
     "empty": "Pole midagi näidata"
+  },
+  "demo": {
+    "banner": "Demorežiim – Ainult vaatamine",
+    "readOnly": "See on demorežiim. Turvalisuse huvides on kõik muudatused keelatud.",
+    "signIn": "Sisene demorežiimi"
   }
 }

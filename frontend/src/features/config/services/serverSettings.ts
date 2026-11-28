@@ -1,5 +1,6 @@
 import type { PublicServerSettings } from '@/features/config/types'
 
+import { setDemoMode } from '@/features/config/demoMode'
 import { setAllowedRedirectSchemes } from '@/composables/useSafeRedirect'
 import { apiFetch } from '@/services/http'
 
@@ -21,6 +22,7 @@ export const DEFAULT_PUBLIC_SERVER_SETTINGS: PublicServerSettings = {
   tileserver_url: DEFAULT_MAP_CONFIG.tileUrl,
   tileserver_attribution: DEFAULT_MAP_CONFIG.attribution,
   allowed_redirect_schemes: ['strivara'],
+  demo_mode: false,
 }
 
 /**
@@ -36,5 +38,6 @@ export async function fetchPublicServerSettings(): Promise<PublicServerSettings>
     retryOnUnauthorized: false,
   })
   setAllowedRedirectSchemes(settings.allowed_redirect_schemes)
+  setDemoMode(settings.demo_mode === true)
   return settings
 }

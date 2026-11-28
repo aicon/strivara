@@ -35,5 +35,10 @@
     "edit": "Upraviť",
     "supported": "Markdown je podporovaný",
     "empty": "Nie je čo zobraziť"
+  },
+  "demo": {
+    "banner": "Ukážkový režim – Len zobrazenie",
+    "readOnly": "Toto je ukážkový režim. Z bezpečnostných dôvodov sú všetky zmeny zakázané.",
+    "signIn": "Prihlásiť sa v ukážkovom režime"
   }
 }

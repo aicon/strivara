@@ -92,4 +92,11 @@ export type PublicServerSettings = Pick<
   | 'tileserver_url'
   | 'tileserver_attribution'
   | 'allowed_redirect_schemes'
->
+> & {
+  /** Read-only public demo. Absent on older backends, treated as off. */
+  demo_mode?: boolean
+  /** Demo sign-in name. Set only while demo mode is on. */
+  demo_username?: string | null
+  /** Demo sign-in password. Set only while demo mode is on. */
+  demo_password?: string | null
+}

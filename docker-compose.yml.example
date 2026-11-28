@@ -2,6 +2,7 @@ services:
   strivara:
     container_name: strivara-app
     image: ghcr.io/aicon/strivara:latest
+    # Read-only demo stays off unless .env sets DEMO_MODE=true. See .env.example.
     env_file:
       - .env
     volumes:

@@ -104,6 +104,21 @@ function getAuthErrorMessage(error: unknown, duringMfa: boolean): string {
 /**
  * Submits either the password form or the MFA verification form.
  */
+/**
+ * Fills the published demo credentials and signs in. Language and theme stay
+ * in the browser; this only starts the allowed login request.
+ */
+async function signInAsDemo(): Promise<void> {
+  const name = serverSettings.value.demo_username
+  const secret = serverSettings.value.demo_password
+  if (!name || !secret) {
+    return
+  }
+  username.value = name
+  password.value = secret
+  await submitForm()
+}
+
 async function submitForm(): Promise<void> {
   if (!canSubmit.value || isLoading.value) {
     return
@@ -283,6 +298,26 @@ onMounted(async () => {
           />
           <p class="text-hint">{{ t('login.mfaCodeHelp') }}</p>
         </div>
+
+        <Button
+          v-if="!isMfaStep && serverSettings.demo_mode && serverSettings.demo_username"
+          class="w-full"
+          type="button"
+          variant="outline"
+          :disabled="isLoading"
+          @click="signInAsDemo"
+        >
+          {{ t('app.demo.signIn') }}
+        </Button>
+        <p
+          v-if="!isMfaStep && serverSettings.demo_mode && serverSettings.demo_username"
+          class="text-center text-meta text-muted-foreground"
+        >
+          {{ serverSettings.demo_username }}
+          <template v-if="serverSettings.demo_password">
+            / {{ serverSettings.demo_password }}</template
+          >
+        </p>
 
         <Button class="w-full" type="submit" :disabled="!canSubmit || isLoading">
           <LoaderCircle v-if="isLoading" class="size-4 animate-spin" aria-hidden="true" />

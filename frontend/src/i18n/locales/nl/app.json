@@ -35,5 +35,10 @@
     "edit": "Bewerken",
     "supported": "Markdown ondersteund",
     "empty": "Niets om een voorbeeld van te tonen"
+  },
+  "demo": {
+    "banner": "Demomodus – Alleen bekijken",
+    "readOnly": "Dit is een demomodus. Om veiligheidsredenen zijn alle wijzigingen uitgeschakeld.",
+    "signIn": "Aanmelden in demomodus"
   }
 }

@@ -304,6 +304,28 @@ class ServerSettingsReadPublic(ServerSettingsBase):
         """Return the configured custom redirect schemes, sorted."""
         return sorted(core_config.settings.ALLOWED_REDIRECT_SCHEMES)
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def demo_mode(self) -> bool:
+        """Whether this instance rejects every change except signing in."""
+        return core_config.settings.DEMO_MODE
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def demo_username(self) -> str | None:
+        """Demo sign-in name. Present only while demo mode is on."""
+        if not core_config.settings.DEMO_MODE:
+            return None
+        return core_config.settings.DEMO_USERNAME
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def demo_password(self) -> str | None:
+        """Demo sign-in password. Present only while demo mode is on."""
+        if not core_config.settings.DEMO_MODE:
+            return None
+        return core_config.settings.DEMO_PASSWORD
+
 
 class TileMapsTemplate(BaseModel):
     """

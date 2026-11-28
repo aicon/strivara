@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { RouterView, useRoute } from 'vue-router'
 
 import AppNavbar from '@/components/layout/AppNavbar.vue'
@@ -10,12 +11,15 @@ import ToastHost from '@/components/layout/ToastHost.vue'
 import { Card } from '@/components/ui/card'
 import ConfigErrorOverlay from '@/features/config/components/ConfigErrorOverlay.vue'
 import { useAppConfig } from '@/features/config/composables/useAppConfig'
+import { useDemoMode } from '@/features/config/demoMode'
 
 const route = useRoute()
 
 // Set at boot when the backend host is unreachable (misconfigured
 // STRIVARA_HOST); when set, nothing else can work so we block the whole shell.
 const { configError } = useAppConfig()
+const { demoMode } = useDemoMode()
+const { t } = useI18n()
 
 // Auth screens (login/signup) render bare — no navbar, footer, or bottom nav.
 const showChrome = computed(() => !route.meta.bare)
@@ -27,6 +31,12 @@ const showCard = computed(() => showChrome.value && !route.meta.cardless)
 <template>
   <ConfigErrorOverlay v-if="configError && route.name !== 'dev-blood-pressure'" />
   <div v-else class="flex min-h-svh flex-col bg-background text-foreground">
+    <p
+      v-if="demoMode"
+      class="border-b border-border bg-card px-3 py-1.5 text-center text-meta text-muted-foreground"
+    >
+      {{ t('app.demo.banner') }}
+    </p>
     <AppNavbar v-if="showChrome" />
     <main class="flex flex-1 flex-col">
       <div

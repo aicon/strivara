@@ -20,6 +20,11 @@
   },
   "dismiss": "Bezárás",
   "language": "Nyelv",
+  "demo": {
+    "banner": "Demo mód – Csak megtekintés",
+    "readOnly": "Demo módban van, biztonsági okokból minden módosítás letiltva.",
+    "signIn": "Belépés Demo módban"
+  },
   "theme": {
     "label": "Téma",
     "system": "Rendszer",

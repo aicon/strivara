@@ -35,5 +35,10 @@
     "edit": "Editează",
     "supported": "Markdown acceptat",
     "empty": "Nimic de previzualizat"
+  },
+  "demo": {
+    "banner": "Mod demo – Doar vizualizare",
+    "readOnly": "Acesta este modul demo. Din motive de siguranță, toate modificările sunt dezactivate.",
+    "signIn": "Intră în modul demo"
   }
 }

@@ -13,6 +13,7 @@ import { clearAuthTokens, setAuthTokens } from '@/services/authTokens'
 import { HttpError } from '@/services/http'
 import { queryKeys } from '@/services/queryKeys'
 import { fetchCurrentUser } from '@/features/auth/services/profile'
+import { isDemoMode } from '@/features/config/demoMode'
 import {
   isMobileWebView,
   requestNativeLogout,
@@ -145,11 +146,15 @@ export const useAuthStore = defineStore('auth', () => {
     isReady.value = true
     // The account language is display work. It waits for the initial locale,
     // then loads without holding the session or the first paint.
-    void applyPreferredLocale(nextUser).catch((error: unknown) => {
-      useTelemetry().captureError(error, { scope: 'applyPreferredLocale' })
-    })
-    // Open the realtime channel now that a session is established.
-    useRealtime().connect()
+    // Demo keeps the language the visitor already chose in the browser.
+    // The account's preferred language is not written back, and the websocket
+    // ticket is a POST the read-only guard would refuse.
+    if (!isDemoMode()) {
+      void applyPreferredLocale(nextUser).catch((error: unknown) => {
+        useTelemetry().captureError(error, { scope: 'applyPreferredLocale' })
+      })
+      useRealtime().connect()
+    }
     return { status: 'authenticated', user: nextUser }
   }
 

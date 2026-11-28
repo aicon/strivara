@@ -35,5 +35,10 @@
     "edit": "Edytuj",
     "supported": "Obsługa Markdown",
     "empty": "Nie ma nic do podglądu"
+  },
+  "demo": {
+    "banner": "Tryb demo – Tylko podgląd",
+    "readOnly": "To tryb demo. Ze względów bezpieczeństwa wszystkie zmiany są wyłączone.",
+    "signIn": "Zaloguj się w trybie demo"
   }
 }

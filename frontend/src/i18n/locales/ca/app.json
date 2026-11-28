@@ -35,5 +35,10 @@
     "edit": "Edita",
     "supported": "Markdown compatible",
     "empty": "Res per previsualitzar"
+  },
+  "demo": {
+    "banner": "Mode de demostració – Només lectura",
+    "readOnly": "Esteu en mode de demostració. Per seguretat, tots els canvis estan desactivats.",
+    "signIn": "Entrar en mode de demostració"
   }
 }
