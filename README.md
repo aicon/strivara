@@ -132,6 +132,12 @@ Strivara Server runs as a containerized stack with persistent mounted storage fo
 
 Strivara is a free, non-profit hobby project. If you enjoy it, you can help cover the one-time $25 Google Play Developer fee to bring the Android app to the Play Store!
 
+From January 2027, Google tightens installation on certified Android devices: the straightforward path is the Play Store, and installing an APK another way becomes a much harder, limited flow. Support now is what keeps phone updates installable after that change. Play closed-test volunteers are needed too.
+
+- Download the signed `.apk` from [GitHub Releases](https://github.com/aicon/strivara-mobile/releases).
+- Track and install those releases with [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https%3A%2F%2Fgithub.com%2Faicon%2Fstrivara-mobile). Obtainium itself is available from [obtainium.imranr.dev](https://obtainium.imranr.dev/).
+- Sponsors can help on [Ko-fi](https://ko-fi.com/aiconwg). Testers can say they are available by opening an issue on [aicon/strivara-mobile](https://github.com/aicon/strivara-mobile/issues).
+
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support-ff5e5b?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/aiconwg)
 
 ---
