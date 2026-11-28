@@ -11,16 +11,12 @@ export type ThemePreference = 'system' | 'light' | 'dark'
 export type Theme = 'light' | 'dark'
 
 /**
- * Header and bottom-bar colour (`--card` in `main.css`). Also the
- * `theme-color` meta value. Keep these in sync with the inline script in
- * `index.html`.
+ * Page background (`--background` in `main.css`) and the browser-chrome
+ * colour. Chrome on Android ignores a white `theme-color` and will not
+ * repaint the navigation bar if an existing tag is only edited, so these
+ * values are written onto fresh meta tags. Keep them in sync with the inline
+ * script in `index.html`.
  */
-const CHROME: Record<Theme, string> = {
-  light: '#ffffff',
-  dark: '#27272a',
-}
-
-/** Page background (`--background` in `main.css`). Same sync rule as CHROME. */
 const PAGE: Record<Theme, string> = {
   light: '#f0f7fa',
   dark: '#18181b',
@@ -58,18 +54,53 @@ function normalizePreference(stored: unknown): ThemePreference {
 }
 
 /**
- * Applies a resolved theme to the document and the browser chrome.
+ * Replaces every `theme-color` tag. Editing one in place does not move the
+ * Android navigation bar. System mode uses a media query on each tag so the
+ * bar follows the device without waiting for a script.
  *
- * @param value - The theme to paint.
+ * @param value - The saved preference.
  */
-function paint(value: Theme): void {
+function replaceThemeColor(value: ThemePreference): void {
+  document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove())
+
+  const add = (content: string, media?: string): void => {
+    const meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    meta.content = content
+    if (media) {
+      meta.media = media
+    }
+    document.head.appendChild(meta)
+  }
+
+  if (value === 'light') {
+    add(PAGE.light)
+    return
+  }
+  if (value === 'dark') {
+    add(PAGE.dark)
+    return
+  }
+  add(PAGE.dark, '(prefers-color-scheme: dark)')
+  add(PAGE.light, '(prefers-color-scheme: light)')
+}
+
+/**
+ * Applies a preference to the document and the browser chrome.
+ *
+ * @param value - The preference to paint.
+ */
+function paint(value: ThemePreference): void {
+  const resolved = resolveTheme(value)
   const root = document.documentElement
-  theme.value = value
-  root.classList.toggle('dark', value === 'dark')
-  root.dataset.theme = value
-  root.style.colorScheme = value
-  root.style.backgroundColor = PAGE[value]
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', CHROME[value])
+  theme.value = resolved
+  root.classList.toggle('dark', resolved === 'dark')
+  root.dataset.theme = resolved
+  // `light dark` lets the Android navigation bar follow the device. A forced
+  // value locks it, which is what Light and Dark are for.
+  root.style.colorScheme = value === 'system' ? 'light dark' : value
+  root.style.backgroundColor = PAGE[resolved]
+  replaceThemeColor(value)
 }
 
 /**
@@ -79,7 +110,7 @@ function paint(value: Theme): void {
  */
 function applyPreference(value: ThemePreference): void {
   preference.value = value
-  paint(resolveTheme(value))
+  paint(value)
 }
 
 /**
@@ -87,7 +118,7 @@ function applyPreference(value: ThemePreference): void {
  */
 function onSystemThemeChange(): void {
   if (preference.value === 'system') {
-    paint(resolveTheme('system'))
+    paint('system')
   }
 }
 

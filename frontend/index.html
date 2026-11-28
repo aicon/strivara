@@ -3,14 +3,16 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#ffffff">
+    <meta name="theme-color" content="#f0f7fa">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <!--
       Applies the saved or system theme before first paint. The colours match
-      useTheme.ts (header --card, page --background). Keep them together.
+      useTheme.ts (page --background). Keep them together. Fresh theme-color
+      tags are required: Android does not repaint the navigation bar when an
+      existing tag is only edited.
     -->
-    <script>(function(){var stored=null;try{var raw=localStorage.getItem('strivara:theme');stored=raw?JSON.parse(raw):null}catch(e){stored=null}var preference=stored==='light'||stored==='dark'?stored:'system';var dark=preference==='dark'||(preference==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var root=document.documentElement;root.classList.toggle('dark',dark);root.dataset.theme=dark?'dark':'light';root.style.colorScheme=dark?'dark':'light';root.style.backgroundColor=dark?'#18181b':'#f0f7fa';var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute('content',dark?'#27272a':'#ffffff')})()</script>
+    <script>(function(){var stored=null;try{var raw=localStorage.getItem('strivara:theme');stored=raw?JSON.parse(raw):null}catch(e){stored=null}var preference=stored==='light'||stored==='dark'?stored:'system';var dark=preference==='dark'||(preference==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var root=document.documentElement;root.classList.toggle('dark',dark);root.dataset.theme=dark?'dark':'light';root.style.colorScheme=preference==='system'?'light dark':preference;root.style.backgroundColor=dark?'#18181b':'#f0f7fa';document.querySelectorAll('meta[name="theme-color"]').forEach(function(el){el.remove()});function add(content,media){var meta=document.createElement('meta');meta.setAttribute('name','theme-color');meta.setAttribute('content',content);if(media)meta.setAttribute('media',media);document.head.appendChild(meta)}if(preference==='light')add('#f0f7fa');else if(preference==='dark')add('#18181b');else{add('#18181b','(prefers-color-scheme: dark)');add('#f0f7fa','(prefers-color-scheme: light)')}})()</script>
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">

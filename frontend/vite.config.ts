@@ -25,7 +25,7 @@ const CONTENT_SECURITY_POLICY = [
   "object-src 'none'",
   // The sha256 allows the theme bootstrap in index.html. It has to run inline,
   // before first paint, and this policy otherwise forbids inline scripts.
-  "script-src 'self' 'sha256-11kf2WXdf57NzYFuvXYQaYHRyNhrKyvdtQvZgrXPEWg='",
+  "script-src 'self' 'sha256-BOTBafSv6OMVuadElYnvQ6wZEsLBV4DYIjGtd1oY+j0='",
   // Reka UI / Vue write inline `style` attributes for positioning and
   // transitions, which require 'unsafe-inline' for styles only.
   "style-src 'self' 'unsafe-inline'",
