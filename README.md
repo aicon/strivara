@@ -130,9 +130,9 @@ Strivara Server runs as a containerized stack with persistent mounted storage fo
 
 ## Support
 
-If you enjoy Strivara and want to support its maintenance and ongoing development:
+Strivara is a free, non-profit hobby project. If you enjoy it, you can help cover the one-time $25 Google Play Developer fee to bring the Android app to the Play Store!
 
-[![Buy Me a Coffee](https://img.shields.io/badge/Ko--fi-Buy%20me%20a%20coffee-ff5e5b?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/aiconwg)
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support-ff5e5b?style=for-the-badge&logo=ko-fi)](https://ko-fi.com/aiconwg)
 
 ---
 
