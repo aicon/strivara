@@ -91,6 +91,9 @@ def _ensure_user(db) -> int:
     else:
         _repair_stored_enums(existing)
         user_id = existing.id
+        # An earlier seed committed the user, then failed before the
+        # companion rows. Profile and activity import both require them.
+        _ensure_default_data(user_id, identity, db)
 
     _activate_demo_user(user_id, db)
     _sync_password(user_id, password, identity, db)
@@ -166,6 +169,33 @@ def _repair_stored_enums(row) -> None:
         current = getattr(row, field)
         if isinstance(current, str) and current in names:
             setattr(row, field, names[current])
+
+
+def _ensure_default_data(user_id: int, identity, db) -> None:
+    """Create the companion rows a profile read and an activity import require."""
+    from fastapi import HTTPException
+    from sqlalchemy.exc import IntegrityError
+
+    import modules.health.health_targets.crud as health_targets_crud
+    import modules.users.users_default_gear.crud as user_default_gear_crud
+    import modules.users.users_integrations.crud as user_integrations_crud
+    import modules.users.users_privacy_settings.crud as users_privacy_settings_crud
+
+    steps = (
+        lambda: user_integrations_crud.create_user_integrations(user_id, db),
+        lambda: users_privacy_settings_crud.create_user_privacy_settings(user_id, db),
+        lambda: health_targets_crud.create_health_targets(user_id, db),
+        lambda: user_default_gear_crud.create_user_default_gear(user_id, db),
+        lambda: identity.initialize_user_mfa(user_id),
+    )
+    for step in steps:
+        try:
+            step()
+        except HTTPException as err:
+            if err.status_code != 409:
+                raise
+        except IntegrityError:
+            db.rollback()
 
 
 def _activate_demo_user(user_id: int, db) -> None:
