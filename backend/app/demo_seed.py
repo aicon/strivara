@@ -73,7 +73,6 @@ def _ensure_user(db) -> int:
     import modules.auth._internal.password_hasher as auth_password_hasher
     import modules.auth._internal.token_manager as auth_token_manager
     import modules.auth.identity_service as auth_identity_service
-    import modules.users.users.crud as users_crud
     import modules.users.users.utils as users_utils
 
     username = core_config.settings.DEMO_USERNAME
@@ -83,13 +82,14 @@ def _ensure_user(db) -> int:
         auth_token_manager.get_token_manager(),
         auth_password_hasher.get_password_hasher(),
     )
-    existing = users_crud.get_user_by_username(username, db)
+    existing = _demo_user_row(username, db)
     if existing is None:
         created = _create_demo_user(username, password, identity, db)
         users_utils.create_user_default_data(created.id, identity, db)
         logger.info("Created demo user %s", username)
         user_id = created.id
     else:
+        _repair_stored_enums(existing)
         user_id = existing.id
 
     _activate_demo_user(user_id, db)
@@ -129,6 +129,43 @@ def _create_demo_user(username: str, password: str, identity, db):
         # placeholder here; _sync_password replaces it with the published value.
         placeholder = auth_password_hasher.PasswordHasher.generate_password(32)
         return users_crud.create_user(build(placeholder), identity, db)
+
+
+# Postgres stores a Python enum's name when the insert passes the enum object.
+# UsersRead only accepts the lowercase values.
+_STORED_ENUM_VALUES: dict[str, dict[str, str]] = {
+    "gender": {"MALE": "male", "FEMALE": "female", "UNSPECIFIED": "unspecified"},
+    "units": {"METRIC": "metric", "IMPERIAL": "imperial"},
+    "first_day_of_week": {
+        "SUNDAY": "sunday",
+        "MONDAY": "monday",
+        "TUESDAY": "tuesday",
+        "WEDNESDAY": "wednesday",
+        "THURSDAY": "thursday",
+        "FRIDAY": "friday",
+        "SATURDAY": "saturday",
+    },
+    "currency": {"EURO": "euro", "DOLLAR": "dollar", "POUND": "pound"},
+}
+
+
+def _demo_user_row(username: str, db):
+    """Load the demo user as an ORM row, without the read-schema enum check."""
+    from sqlalchemy import select
+
+    import modules.users.users.models as users_models
+
+    return db.execute(
+        select(users_models.Users).where(users_models.Users.username == username.lower())
+    ).scalar_one_or_none()
+
+
+def _repair_stored_enums(row) -> None:
+    """Rewrite enum names already stored on the demo user to the values the schema accepts."""
+    for field, names in _STORED_ENUM_VALUES.items():
+        current = getattr(row, field)
+        if isinstance(current, str) and current in names:
+            setattr(row, field, names[current])
 
 
 def _activate_demo_user(user_id: int, db) -> None:

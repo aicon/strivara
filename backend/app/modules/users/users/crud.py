@@ -502,7 +502,7 @@ def create_user(
 
         # Create a new user
         db_users = users_models.Users(
-            **user.model_dump(exclude={"password", "access_type", "mfa_enabled"}),
+            **user.model_dump(mode="json", exclude={"password", "access_type", "mfa_enabled"}),
             access_type=access_type_value,
         )
 
@@ -583,6 +583,7 @@ def create_signup_user(
         # Create a new user
         db_users = users_models.Users(
             **user.model_dump(
+                mode="json",
                 exclude={
                     "username",
                     "email",
