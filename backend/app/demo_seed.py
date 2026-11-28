@@ -181,7 +181,6 @@ def _ensure_default_data(user_id: int, identity, db) -> None:
     from sqlalchemy.exc import IntegrityError
 
     import modules.health.health_targets.crud as health_targets_crud
-    import modules.users.users_default_gear.crud as user_default_gear_crud
     import modules.users.users_integrations.crud as user_integrations_crud
     import modules.users.users_privacy_settings.crud as users_privacy_settings_crud
 
@@ -189,7 +188,7 @@ def _ensure_default_data(user_id: int, identity, db) -> None:
         lambda: user_integrations_crud.create_user_integrations(user_id, db),
         lambda: users_privacy_settings_crud.create_user_privacy_settings(user_id, db),
         lambda: health_targets_crud.create_health_targets(user_id, db),
-        lambda: user_default_gear_crud.create_user_default_gear(user_id, db),
+        lambda: _ensure_one_default_gear(user_id, db),
         lambda: identity.initialize_user_mfa(user_id),
     )
     for step in steps:
@@ -200,6 +199,34 @@ def _ensure_default_data(user_id: int, identity, db) -> None:
                 raise
         except IntegrityError:
             db.rollback()
+
+
+def _ensure_one_default_gear(user_id: int, db) -> None:
+    """Keep a single default-gear row.
+
+    The table does not enforce one row per user, and an activity import
+    refuses to continue when it finds more than one. Earlier demo starts
+    inserted a new row on every boot.
+    """
+    from sqlalchemy import select
+
+    import modules.users.users_default_gear.crud as user_default_gear_crud
+    import modules.users.users_default_gear.models as users_default_gear_models
+
+    rows = list(
+        db.scalars(
+            select(users_default_gear_models.UsersDefaultGear)
+            .where(users_default_gear_models.UsersDefaultGear.user_id == user_id)
+            .order_by(users_default_gear_models.UsersDefaultGear.id)
+        ).all()
+    )
+    if not rows:
+        user_default_gear_crud.create_user_default_gear(user_id, db)
+        return
+    for extra in rows[1:]:
+        db.delete(extra)
+    if len(rows) > 1:
+        db.commit()
 
 
 def _activate_demo_user(user_id: int, db) -> None:
