@@ -11,8 +11,21 @@
 
 **A self-hosted fitness tracking service**
 
-  <img src="screenshot_01.png" alt="Strivara Screenshot">
+  <img src="demo_img/demo_dark.png" alt="Strivara Screenshot">
+  <img src="demo_img/demo_light.png" alt="Strivara Screenshot">
 </div>
+
+## Try the Demo
+
+Look around Strivara without installing it:
+
+**Demo URL:** [https://demo-strivara.776515.xyz/](https://demo-strivara.776515.xyz/)
+
+- **Username:** `demo`
+- **Password:** `Demo-user-1!`
+- **Calendar refresh:** Daily at 03:00 (Europe/Budapest)
+
+> ⚠️ **Note:** The demo is view-only. Sign-in works, and changes are disabled. The 03:00 restart does not wipe the database: it moves the sample activities so the calendar stays in the last 60 days, with four of them in the past week. More sample recordings are added at the start of each week. Do not store important data here.
 
 **Documentation:** [aicon.github.io/strivara-docs](https://aicon.github.io/strivara-docs/)
 
