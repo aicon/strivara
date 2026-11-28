@@ -25,8 +25,12 @@ _BASE_ACTIVITIES = 10
 _WEEKLY_ACTIVITIES = 4
 _CATALOG_EPOCH = date(2026, 11, 23)
 _RECENT_DAY_OFFSETS = (6, 4, 2, 1)
-# Names of the generated two-point tracks this seed used to write.
-_RETIRED_ACTIVITY_NAMES = frozenset({"Demo Walk", "Demo Run", "Demo Ride"})
+# Names of the generated two-point tracks. The GPX file stored the name
+# from its <name> tag, which is the first three; the filename titles are
+# the last three.
+_RETIRED_ACTIVITY_NAMES = frozenset(
+    {"Morning walk", "Easy run", "Lake loop", "Demo Walk", "Demo Run", "Demo Ride"}
+)
 
 
 def seed_demo_data() -> None:
@@ -320,8 +324,18 @@ def _import_missing_activities(user_id: int, db) -> None:
 
     files = _catalog_files()
     if not files:
-        logger.warning("Demo catalog is empty; no activities were imported")
+        logger.warning(
+            "Demo catalog is empty at %s; no activities were imported",
+            _DEMO_DATA_DIR,
+            extra=core_logger.context(console=True),
+        )
         return
+    logger.info(
+        "Demo catalog has %s recording(s) at %s",
+        len(files),
+        _DEMO_DATA_DIR,
+        extra=core_logger.context(console=True),
+    )
 
     _drop_retired_activities(user_id, db)
     count = db.scalar(
@@ -343,7 +357,11 @@ def _import_missing_activities(user_id: int, db) -> None:
                 source=activity_ingestion_contracts.UploadSource(activity_name=path.stem),
             )
             if stored is None:
-                logger.warning("Demo file was not imported: %s", path.name)
+                logger.warning(
+                    "Demo file was not imported: %s",
+                    path.name,
+                    extra=core_logger.context(console=True),
+                )
 
 
 def _shift_activity_dates(user_id: int, db) -> None:
