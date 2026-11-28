@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Bike, Footprints, Sailboat, Waves } from '@lucide/vue'
 
+import { ACTIVITY_GLYPH } from '@/features/activities/icons/activityGlyph'
 import {
   activityBadgeCategory,
   activityTypeIsCycling,
@@ -101,11 +101,11 @@ describe('presentActivityType', () => {
     expect(presentActivityType(1)).toEqual({
       labelKey: 'activities.types.run',
       badge: 'running',
-      icon: Footprints,
+      icon: ACTIVITY_GLYPH.running,
     })
-    expect(presentActivityType(4).icon).toBe(Bike)
-    expect(presentActivityType(8).icon).toBe(Waves)
-    expect(presentActivityType(43).icon).toBe(Sailboat)
+    expect(presentActivityType(4).icon).toBe(ACTIVITY_GLYPH.cycling)
+    expect(presentActivityType(8).icon).toBe(ACTIVITY_GLYPH.swimming)
+    expect(presentActivityType(43).icon).toBe(ACTIVITY_GLYPH.sailing)
   })
 
   it('falls back to a generic workout label for unknown types', () => {

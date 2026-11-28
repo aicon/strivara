@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { HTMLAttributes } from 'vue'
-import type { LucideIcon } from '@lucide/vue'
+import type { Component, HTMLAttributes } from 'vue'
 
 import { cn } from '@/lib/utils'
 
@@ -12,7 +11,7 @@ interface Props {
   /** Activity category that determines the badge colour. */
   type: ActivityBadgeType
   /** Optional leading icon, e.g. from `activityTypeIcon`. */
-  icon?: LucideIcon
+  icon?: Component
   class?: HTMLAttributes['class']
 }
 

@@ -1,16 +1,9 @@
-import {
-  Bike,
-  Dumbbell,
-  Footprints,
-  HeartPulse,
-  PersonStanding,
-  Waves,
-  type LucideIcon,
-} from '@lucide/vue'
+import type { Component } from 'vue'
 
 import type { Schemas } from '@/types'
 import type { GoalActivityType, GoalInterval, GoalMetric } from '@/features/goals/types'
 
+import { ACTIVITY_GLYPH } from '@/features/activities/icons/activityGlyph'
 import { kmToMiles, milesToKm } from '@/utils/units'
 
 /** Metres in one foot (exact), used for elevation conversions. */
@@ -175,13 +168,13 @@ export const GOAL_METRIC_LABEL_KEYS: Record<GoalMetric, string> = {
   steps: 'settings.goals.metric.steps',
 }
 
-/** Lucide icon for each activity type, shown on the goal row. */
-export const ACTIVITY_TYPE_ICONS: Record<GoalActivityType, LucideIcon> = {
-  run: Footprints,
-  bike: Bike,
-  swim: Waves,
-  walk: PersonStanding,
-  strength: Dumbbell,
-  cardio: HeartPulse,
-  foot: Footprints,
+/** Activity icon for each goal sport, shown on the goal row. */
+export const ACTIVITY_TYPE_ICONS: Record<GoalActivityType, Component> = {
+  run: ACTIVITY_GLYPH.running,
+  bike: ACTIVITY_GLYPH.cycling,
+  swim: ACTIVITY_GLYPH.swimming,
+  walk: ACTIVITY_GLYPH.walking,
+  strength: ACTIVITY_GLYPH.strength_training,
+  cardio: ACTIVITY_GLYPH.hiit,
+  foot: ACTIVITY_GLYPH.running,
 }

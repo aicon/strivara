@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Footprints, Target, type LucideIcon } from '@lucide/vue'
+import { Footprints, Target } from '@lucide/vue'
 
 import type { GoalActivityType, GoalMetric, GoalProgress } from '@/features/goals/types'
 import type { Units } from '@/features/activities/utils/format'
@@ -41,7 +41,7 @@ const GOAL_ACTIVITY_TYPE: Record<GoalActivityType, number> = {
 /** A goal prepared for display: localized labels, formatted values, and an icon. */
 interface GoalRow {
   goalId: number
-  icon: LucideIcon
+  icon: Component
   label: string
   metricLabel: string
   total: string

@@ -1,4 +1,3 @@
-import { Mountain } from '@lucide/vue'
 import { describe, expect, it } from 'vitest'
 
 import { activityTypeIcon } from '@/features/activities/utils/activityType'
@@ -65,8 +64,9 @@ describe('activityLocalDate', () => {
 })
 
 describe('calendarActivityIcon', () => {
-  it('gives a hike its own mountain and keeps the shared icons otherwise', () => {
-    expect(calendarActivityIcon(12)).toBe(Mountain)
+  it('uses the activity icon, with a distinct hike glyph', () => {
+    expect(calendarActivityIcon(12)).toBe(activityTypeIcon(12))
+    expect(calendarActivityIcon(12)).not.toBe(activityTypeIcon(11))
     expect(calendarActivityIcon(11)).toBe(activityTypeIcon(11))
     expect(calendarActivityIcon(4)).toBe(activityTypeIcon(4))
   })

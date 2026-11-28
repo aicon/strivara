@@ -1,16 +1,6 @@
-import {
-  Activity as ActivityIcon,
-  Bike,
-  Dumbbell,
-  Footprints,
-  MountainSnow,
-  Sailboat,
-  Snowflake,
-  Waves,
-  Wind,
-  type LucideIcon,
-} from '@lucide/vue'
+import type { Component } from 'vue'
 
+import { ACTIVITY_GLYPH, type ActivityGlyphName } from '@/features/activities/icons/activityGlyph'
 import { GEAR_TYPE } from '@/features/gears/utils/gearType'
 
 import type { ActivityBadgeType } from '@/components/ui/activity-type-badge'
@@ -309,43 +299,69 @@ export function activityBadgeCategory(type: number): ActivityBadgeType {
 }
 
 /**
- * Resolves the Lucide icon representing an activity type. Falls back to a
- * generic activity glyph for unmapped types.
+ * Garmin icon for each supported activity type. Subtypes share the parent
+ * sport when the icon set has no separate file. Types without a close icon
+ * use `other`.
+ */
+const ACTIVITY_TYPE_GLYPH = {
+  1: 'running',
+  2: 'running',
+  3: 'running',
+  4: 'cycling',
+  5: 'cycling',
+  6: 'cycling',
+  7: 'cycling',
+  8: 'swimming',
+  9: 'swimming',
+  10: 'other',
+  11: 'walking',
+  12: 'hiking',
+  13: 'rowing',
+  14: 'yoga',
+  15: 'skiing',
+  16: 'skiing',
+  17: 'skiing',
+  18: 'other',
+  19: 'strength_training',
+  20: 'strength_training',
+  21: 'tennis',
+  22: 'tennis',
+  23: 'badminton',
+  24: 'tennis',
+  25: 'tennis',
+  26: 'tennis',
+  27: 'cycling',
+  28: 'cycling',
+  29: 'cycling',
+  30: 'surfing',
+  31: 'walking',
+  32: 'surfing',
+  33: 'surfing',
+  34: 'running',
+  35: 'cycling',
+  36: 'cycling',
+  37: 'skating',
+  38: 'soccer',
+  39: 'tennis',
+  40: 'running',
+  41: 'hiit',
+  42: 'rowing',
+  43: 'sailing',
+  44: 'snowshoeing',
+  45: 'skating',
+  46: 'hiit',
+  47: 'jump_rope',
+} as const satisfies Record<keyof typeof ACTIVITY_TYPE_LABEL_KEYS, ActivityGlyphName>
+
+/**
+ * Resolves the activity-type icon. Unknown codes use the generic glyph.
  *
  * @param type - Numeric activity type.
  * @returns The icon component.
  */
-export function activityTypeIcon(type: number): LucideIcon {
-  if (activityTypeIsRunning(type) || activityTypeIsWalking(type)) {
-    return Footprints
-  }
-  if (activityTypeIsCycling(type)) {
-    return Bike
-  }
-  if (
-    activityTypeIsSwimming(type) ||
-    activityTypeIsRowing(type) ||
-    activityTypeIsStandUpPaddling(type) ||
-    activityTypeIsSurf(type)
-  ) {
-    return Waves
-  }
-  if (activityTypeIsSailing(type)) {
-    return Sailboat
-  }
-  if (activityTypeIsWindsurf(type)) {
-    return Wind
-  }
-  if (activityTypeIsSnowSkiing(type)) {
-    return MountainSnow
-  }
-  if (activityTypeIsSnowboarding(type)) {
-    return Snowflake
-  }
-  if (activityTypeIsRacquet(type)) {
-    return Dumbbell
-  }
-  return ActivityIcon
+export function activityTypeIcon(type: number): Component {
+  const name = ACTIVITY_TYPE_GLYPH[type as keyof typeof ACTIVITY_TYPE_GLYPH] ?? 'other'
+  return ACTIVITY_GLYPH[name]
 }
 
 /** Presentation bundle for an activity type. */
@@ -354,8 +370,8 @@ export interface ActivityTypePresentation {
   labelKey: string
   /** Badge colour category. */
   badge: ActivityBadgeType
-  /** Lucide icon component. */
-  icon: LucideIcon
+  /** Activity icon component. */
+  icon: Component
 }
 
 /**

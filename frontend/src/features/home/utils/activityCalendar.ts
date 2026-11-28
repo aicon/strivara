@@ -1,4 +1,4 @@
-import { Mountain, type LucideIcon } from '@lucide/vue'
+import type { Component } from 'vue'
 
 import type { Schemas } from '@/types'
 
@@ -30,19 +30,13 @@ export interface CalendarDay {
   inMonth: boolean
 }
 
-/** Hike is its own mark; the shared map uses the same footprints as a walk. */
-const HIKE_ACTIVITY_TYPE = 12
-
 /**
- * Icon for a calendar day. A hike uses a mountain so it does not look like a walk.
+ * Icon for a calendar day. Hike and walk already have distinct glyphs.
  *
  * @param type - Numeric activity type.
  * @returns The icon component.
  */
-export function calendarActivityIcon(type: number): LucideIcon {
-  if (type === HIKE_ACTIVITY_TYPE) {
-    return Mountain
-  }
+export function calendarActivityIcon(type: number): Component {
   return activityTypeIcon(type)
 }
 

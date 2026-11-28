@@ -1,4 +1,4 @@
-import type { LucideIcon } from '@lucide/vue'
+import type { Component } from 'vue'
 
 import type {
   ActivitySportKey,
@@ -43,8 +43,8 @@ export interface SportStatRow {
   key: ActivitySportKey
   /** The representative activity type, for unit-aware formatting. */
   activityType: number
-  /** The Lucide icon representing the sport. */
-  icon: LucideIcon
+  /** The icon representing the sport. */
+  icon: Component
   /** i18n key for the sport's label. */
   labelKey: string
   /** The aggregated distance / time / calories for the sport. */
