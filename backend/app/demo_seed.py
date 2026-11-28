@@ -5,9 +5,9 @@ run does not duplicate the user or the activities. It does set the demo
 user's password to the published ``DEMO_PASSWORD``, and it moves existing
 activity dates into the last 60 days so the calendar stays current.
 
-Activity files live in ``backend/demo_data`` (``.fit``, ``.tcx``, ``.gpx``).
-An empty folder gets three short GPX tracks, imported through the same
-ingestion path as an upload.
+Activity files live in ``backend/demo_data``. The first ten are imported
+immediately. Each later week imports four more, and the four newest stay
+inside the last seven days.
 """
 
 from datetime import UTC, date, datetime, timedelta
@@ -21,12 +21,12 @@ logger = core_logger.get_logger(__name__)
 _DEMO_DATA_DIR = Path(__file__).resolve().parent.parent / "demo_data"
 _ACTIVITY_SUFFIXES = {".fit", ".tcx", ".gpx"}
 _WINDOW_DAYS = 60
-
-_SAMPLE_TRACKS: tuple[tuple[str, str, str, str], ...] = (
-    ("demo-walk.gpx", "Morning walk", "walking", "46.8300,17.7300"),
-    ("demo-run.gpx", "Easy run", "running", "46.8400,17.7400"),
-    ("demo-ride.gpx", "Lake loop", "cycling", "46.8500,17.7500"),
-)
+_BASE_ACTIVITIES = 10
+_WEEKLY_ACTIVITIES = 4
+_CATALOG_EPOCH = date(2026, 11, 23)
+_RECENT_DAY_OFFSETS = (6, 4, 2, 1)
+# Names of the generated two-point tracks this seed used to write.
+_RETIRED_ACTIVITY_NAMES = frozenset({"Demo Walk", "Demo Run", "Demo Ride"})
 
 
 def seed_demo_data() -> None:
@@ -276,39 +276,78 @@ def _ensure_weights(user_id: int, db) -> None:
         )
 
 
+def _catalog_files() -> list[Path]:
+    """Return the recordings that should exist for the current week."""
+    if not _DEMO_DATA_DIR.is_dir():
+        return []
+    files = sorted(
+        path for path in _DEMO_DATA_DIR.iterdir() if path.is_file() and path.suffix.lower() in _ACTIVITY_SUFFIXES
+    )
+    weeks = max(0, (date.today() - _CATALOG_EPOCH).days // 7)
+    count = min(len(files), _BASE_ACTIVITIES + weeks * _WEEKLY_ACTIVITIES)
+    return files[:count]
+
+
+def _drop_retired_activities(user_id: int, db) -> None:
+    """Remove the generated two-point tracks from earlier demo builds."""
+    from sqlalchemy import select
+
+    import modules.activities.activity.models as activity_models
+    import modules.activities.activity.service as activity_service
+
+    retired = list(
+        db.scalars(
+            select(activity_models.Activity).where(
+                activity_models.Activity.user_id == user_id,
+                activity_models.Activity.name.in_(_RETIRED_ACTIVITY_NAMES),
+            )
+        ).all()
+    )
+    for activity in retired:
+        activity_service.delete_activity(activity.id, user_id, db)
+
+
 def _import_missing_activities(user_id: int, db) -> None:
-    """Import demo files once, when the user has no activities yet."""
+    """Import catalog recordings that are not stored yet."""
+    import shutil
+    import tempfile
+
     from sqlalchemy import func, select
 
     import modules.activities.activity.models as activity_models
     import modules.activities.activity_ingestion.contracts as activity_ingestion_contracts
     import modules.activities.activity_ingestion.integration_service as activity_ingestion_integration
 
-    count = db.scalar(
-        select(func.count())
-        .select_from(activity_models.Activity)
-        .where(activity_models.Activity.user_id == user_id)
-    )
-    if count:
+    files = _catalog_files()
+    if not files:
+        logger.warning("Demo catalog is empty; no activities were imported")
         return
 
-    _ensure_sample_files()
-    files = sorted(
-        path for path in _DEMO_DATA_DIR.iterdir() if path.is_file() and path.suffix.lower() in _ACTIVITY_SUFFIXES
+    _drop_retired_activities(user_id, db)
+    count = db.scalar(
+        select(func.count()).select_from(activity_models.Activity).where(activity_models.Activity.user_id == user_id)
     )
-    for path in files:
-        stored = activity_ingestion_integration.ingest_activity_file(
-            user_id,
-            str(path),
-            db,
-            source=activity_ingestion_contracts.UploadSource(activity_name=path.stem.replace("-", " ").title()),
-        )
-        if stored is None:
-            logger.warning("Demo file was not imported: %s", path.name)
+    if count is not None and count >= len(files):
+        return
+
+    # Ingest deletes the file it was given. Copy first so the catalog stays
+    # available for the activities that become visible in later weeks.
+    with tempfile.TemporaryDirectory() as temporary:
+        for path in files:
+            copy = Path(temporary) / path.name
+            shutil.copyfile(path, copy)
+            stored = activity_ingestion_integration.ingest_activity_file(
+                user_id,
+                str(copy),
+                db,
+                source=activity_ingestion_contracts.UploadSource(activity_name=path.stem),
+            )
+            if stored is None:
+                logger.warning("Demo file was not imported: %s", path.name)
 
 
 def _shift_activity_dates(user_id: int, db) -> None:
-    """Spread the user's activities across the last 60 days, newest last."""
+    """Keep the four newest activities inside the last week and spread the rest."""
     from sqlalchemy import select
 
     import modules.activities.activity.models as activity_models
@@ -317,49 +356,28 @@ def _shift_activity_dates(user_id: int, db) -> None:
         db.scalars(
             select(activity_models.Activity)
             .where(activity_models.Activity.user_id == user_id)
-            .order_by(activity_models.Activity.start_time)
+            .order_by(activity_models.Activity.id)
         ).all()
     )
     total = len(activities)
     if total == 0:
         return
     now = datetime.now(UTC)
+    recent = min(len(_RECENT_DAY_OFFSETS), total)
+    older = total - recent
     for index, activity in enumerate(activities):
         duration = activity.end_time - activity.start_time
         if duration.total_seconds() < 0:
             duration = timedelta(0)
-        days_ago = _WINDOW_DAYS - int((index + 1) * _WINDOW_DAYS / total)
+        if index >= older:
+            days_ago = _RECENT_DAY_OFFSETS[index - older]
+        elif older <= 1:
+            days_ago = 20
+        else:
+            days_ago = 8 + int(index * (_WINDOW_DAYS - 8) / (older - 1))
         start = now - timedelta(days=days_ago, hours=8)
         activity.start_time = start
         activity.end_time = start + duration
-
-
-def _ensure_sample_files() -> None:
-    """Write three short GPX tracks when the demo folder has no activity files."""
-    _DEMO_DATA_DIR.mkdir(parents=True, exist_ok=True)
-    existing = [path for path in _DEMO_DATA_DIR.iterdir() if path.suffix.lower() in _ACTIVITY_SUFFIXES]
-    if existing:
-        return
-    for filename, name, sport, origin in _SAMPLE_TRACKS:
-        lat_text, lon_text = origin.split(",")
-        lat = float(lat_text)
-        lon = float(lon_text)
-        points = []
-        for step in range(6):
-            stamp = datetime(2020, 1, 1, 8, step * 5, tzinfo=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-            points.append(
-                f'      <trkpt lat="{lat + step * 0.002:.5f}" lon="{lon + step * 0.002:.5f}">'
-                f"<ele>{110 + step}</ele><time>{stamp}</time></trkpt>"
-            )
-        body = (
-            '<?xml version="1.0" encoding="UTF-8"?>\n'
-            '<gpx version="1.1" creator="Strivara demo" xmlns="http://www.topografix.com/GPX/1/1">\n'
-            "  <trk>\n"
-            f"    <name>{name}</name>\n"
-            f"    <type>{sport}</type>\n"
-            "    <trkseg>\n" + "\n".join(points) + "\n    </trkseg>\n  </trk>\n</gpx>\n"
-        )
-        (_DEMO_DATA_DIR / filename).write_text(body, encoding="utf-8")
 
 
 if __name__ == "__main__":

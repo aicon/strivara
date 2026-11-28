@@ -71,5 +71,8 @@ strivara_data/
 *.fit
 *.tcx
 *.gz
+# Real recordings shipped with the read-only demo. The patterns above
+# would otherwise drop them from the image.
+!backend/demo_data/*.fit
 # generated at docs build time
 docs/integrate/openapi.json

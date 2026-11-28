@@ -90,6 +90,7 @@ RUN pip install --no-cache-dir --upgrade pip \
  && pip install --no-cache-dir --require-hashes -r ./requirements.txt
 
 COPY --chown=${UID}:${GID} backend/app ./
+COPY --chown=${UID}:${GID} backend/demo_data /app/demo_data
 
 # --- Entrypoint ---
 COPY --chown=${UID}:${GID} docker/start.sh /docker-entrypoint.d/start.sh
