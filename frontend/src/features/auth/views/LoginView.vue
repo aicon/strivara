@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { LoaderCircle } from '@lucide/vue'
@@ -102,23 +102,26 @@ function getAuthErrorMessage(error: unknown, duringMfa: boolean): string {
 }
 
 /**
- * Submits either the password form or the MFA verification form.
+ * Puts the published demo username and password into the single sign-in form.
  */
-/**
- * Fills the published demo credentials and signs in. Language and theme stay
- * in the browser; this only starts the allowed login request.
- */
-async function signInAsDemo(): Promise<void> {
-  const name = serverSettings.value.demo_username
-  const secret = serverSettings.value.demo_password
-  if (!name || !secret) {
+function applyDemoCredentials(): void {
+  const settings = serverSettings.value
+  if (!settings.demo_mode || isMfaStep.value) {
     return
   }
-  username.value = name
-  password.value = secret
-  await submitForm()
+  if (settings.demo_username) {
+    username.value = settings.demo_username
+  }
+  if (settings.demo_password) {
+    password.value = settings.demo_password
+  }
 }
 
+watch(serverSettings, applyDemoCredentials, { immediate: true })
+
+/**
+ * Submits either the password form or the MFA verification form.
+ */
 async function submitForm(): Promise<void> {
   if (!canSubmit.value || isLoading.value) {
     return
@@ -146,6 +149,7 @@ async function submitForm(): Promise<void> {
       mfaCode.value = ''
     } else {
       password.value = ''
+      applyDemoCredentials()
     }
     alert.value = { kind: 'error', message: getAuthErrorMessage(error, duringMfa) }
   } finally {
@@ -299,16 +303,6 @@ onMounted(async () => {
           <p class="text-hint">{{ t('login.mfaCodeHelp') }}</p>
         </div>
 
-        <Button
-          v-if="!isMfaStep && serverSettings.demo_mode && serverSettings.demo_username"
-          class="w-full"
-          type="button"
-          variant="outline"
-          :disabled="isLoading"
-          @click="signInAsDemo"
-        >
-          {{ t('app.demo.signIn') }}
-        </Button>
         <p
           v-if="!isMfaStep && serverSettings.demo_mode && serverSettings.demo_username"
           class="text-center text-meta text-muted-foreground"

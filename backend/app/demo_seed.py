@@ -1,8 +1,9 @@
 """Idempotent demo user, gear, weight rows, and sample activities.
 
-Run at startup when ``DEMO_SEED_DATA`` is true. A second run does not
-duplicate the user or the activities; it only moves existing activity
-dates into the last 60 days so the calendar stays current.
+Run at startup when ``DEMO_MODE`` or ``DEMO_SEED_DATA`` is true. A second
+run does not duplicate the user or the activities. It does set the demo
+user's password to the published ``DEMO_PASSWORD``, and it moves existing
+activity dates into the last 60 days so the calendar stays current.
 
 Activity files live in ``backend/demo_data`` (``.fit``, ``.tcx``, ``.gpx``).
 An empty folder gets three short GPX tracks, imported through the same
@@ -73,25 +74,43 @@ def _ensure_user(db) -> int:
     import modules.auth._internal.token_manager as auth_token_manager
     import modules.auth.identity_service as auth_identity_service
     import modules.users.users.crud as users_crud
-    import modules.users.users.schema as users_schema
     import modules.users.users.utils as users_utils
 
     username = core_config.settings.DEMO_USERNAME
-    existing = users_crud.get_user_by_username(username, db)
-    if existing is not None:
-        return existing.id
-
+    password = core_config.settings.DEMO_PASSWORD
     identity = auth_identity_service.DefaultIdentityService(
         db,
         auth_token_manager.get_token_manager(),
         auth_password_hasher.get_password_hasher(),
     )
-    created = users_crud.create_user(
-        users_schema.UsersCreate(
+    existing = users_crud.get_user_by_username(username, db)
+    if existing is None:
+        created = _create_demo_user(username, password, identity, db)
+        users_utils.create_user_default_data(created.id, identity, db)
+        logger.info("Created demo user %s", username)
+        user_id = created.id
+    else:
+        user_id = existing.id
+
+    _activate_demo_user(user_id, db)
+    _sync_password(user_id, password, identity, db)
+    return user_id
+
+
+def _create_demo_user(username: str, password: str, identity, db):
+    """Create the demo account, even when the server password policy rejects the published password."""
+    from fastapi import HTTPException
+
+    import modules.auth._internal.password_hasher as auth_password_hasher
+    import modules.users.users.crud as users_crud
+    import modules.users.users.schema as users_schema
+
+    def build(plain: str) -> users_schema.UsersCreate:
+        return users_schema.UsersCreate(
             name="Demo",
             username=username,
             email=f"{username}@demo.strivara.local",
-            password=core_config.settings.DEMO_PASSWORD,
+            password=plain,
             access_type=users_schema.UserAccessType.REGULAR,
             active=True,
             email_verified=True,
@@ -99,13 +118,39 @@ def _ensure_user(db) -> int:
             preferred_language=users_schema.Language.ENGLISH,
             height=178,
             city="Balatonakali",
-        ),
-        identity,
-        db,
-    )
-    users_utils.create_user_default_data(created.id, identity, db)
-    logger.info("Created demo user %s", username)
-    return created.id
+        )
+
+    try:
+        return users_crud.create_user(build(password), identity, db)
+    except HTTPException as err:
+        if err.status_code != 400:
+            raise
+        # The published password is what the login page shows. Store a policy-sized
+        # placeholder here; _sync_password replaces it with the published value.
+        placeholder = auth_password_hasher.PasswordHasher.generate_password(32)
+        return users_crud.create_user(build(placeholder), identity, db)
+
+
+def _activate_demo_user(user_id: int, db) -> None:
+    """Keep the published demo account able to sign in."""
+    import modules.users.users.models as users_models
+
+    row = db.get(users_models.Users, user_id)
+    if row is None:
+        return
+    row.active = True
+    row.email_verified = True
+    row.pending_admin_approval = False
+
+
+def _sync_password(user_id: int, password: str, identity, db) -> None:
+    """Store the published demo password when the account does not already use it."""
+    stored = identity.get_password_hash(user_id)
+    if stored is not None and identity.verify_password(password, stored):
+        return
+    identity.set_local_password_hash(user_id, identity.hash_password(password))
+    db.flush()
+    logger.info("Updated the demo user password to the published demo password")
 
 
 def _ensure_gear(user_id: int, db) -> None:

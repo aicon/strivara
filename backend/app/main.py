@@ -230,8 +230,11 @@ async def startup_event(fastapi_app: FastAPI) -> None:
     _run_alembic_migrations()
     core_migrations.bootstrap_substrate_schema()
     await core_migrations.check_migrations()
-    if core_config.settings.DEMO_SEED_DATA:
-        logger.info("Seeding demo data", extra=core_logger.context(console=True))
+    if core_config.settings.DEMO_MODE or core_config.settings.DEMO_SEED_DATA:
+        logger.info(
+            "Seeding the demo account so the published login works",
+            extra=core_logger.context(console=True),
+        )
         await _safe_run_async("seed_demo_data", _seed_demo_data)
     if core_config.settings.DEMO_MODE:
         logger.info(
