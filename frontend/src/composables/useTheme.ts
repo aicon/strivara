@@ -4,25 +4,97 @@ import { getStorageItem, setStorageItem } from '@/lib/storage'
 
 const STORAGE_KEY = 'theme'
 
-type Theme = 'light' | 'dark'
+/** Saved choice. `system` follows the device appearance. */
+export type ThemePreference = 'system' | 'light' | 'dark'
 
-const theme = ref<Theme>('light')
-let initialized = false
+/** The appearance actually painted. */
+export type Theme = 'light' | 'dark'
 
 /**
- * Applies the given theme to the document root.
- *
- * @param value - The theme to apply.
+ * Header and bottom-bar colour (`--card` in `main.css`). Also the
+ * `theme-color` meta value. Keep these in sync with the inline script in
+ * `index.html`.
  */
-function applyTheme(value: Theme): void {
+const CHROME: Record<Theme, string> = {
+  light: '#ffffff',
+  dark: '#27272a',
+}
+
+/** Page background (`--background` in `main.css`). Same sync rule as CHROME. */
+const PAGE: Record<Theme, string> = {
+  light: '#f0f7fa',
+  dark: '#18181b',
+}
+
+const preference = ref<ThemePreference>('system')
+const theme = ref<Theme>('light')
+let initialized = false
+let media: MediaQueryList | null = null
+
+/**
+ * Resolves a saved choice against the current system appearance.
+ *
+ * @param value - The stored preference.
+ * @returns The theme to paint.
+ */
+function resolveTheme(value: ThemePreference): Theme {
+  if (value === 'light' || value === 'dark') {
+    return value
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
+/**
+ * Reads a stored preference, treating anything unexpected as system.
+ *
+ * @param stored - The value read from storage.
+ * @returns A usable preference.
+ */
+function normalizePreference(stored: unknown): ThemePreference {
+  if (stored === 'light' || stored === 'dark' || stored === 'system') {
+    return stored
+  }
+  return 'system'
+}
+
+/**
+ * Applies a resolved theme to the document and the browser chrome.
+ *
+ * @param value - The theme to paint.
+ */
+function paint(value: Theme): void {
+  const root = document.documentElement
   theme.value = value
-  document.documentElement.classList.toggle('dark', value === 'dark')
+  root.classList.toggle('dark', value === 'dark')
+  root.dataset.theme = value
+  root.style.colorScheme = value
+  root.style.backgroundColor = PAGE[value]
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', CHROME[value])
+}
+
+/**
+ * Applies a preference and stores the resolved theme on the reactive state.
+ *
+ * @param value - The preference to apply.
+ */
+function applyPreference(value: ThemePreference): void {
+  preference.value = value
+  paint(resolveTheme(value))
+}
+
+/**
+ * Follows later system changes while the choice is `system`.
+ */
+function onSystemThemeChange(): void {
+  if (preference.value === 'system') {
+    paint(resolveTheme('system'))
+  }
 }
 
 /**
  * Resolves and applies the initial theme synchronously. Call once, as early
- * as possible during bootstrap, so the correct theme is set before first
- * paint (no flash of the wrong color scheme).
+ * as possible during bootstrap. The inline script in `index.html` has already
+ * painted the same choice; this attaches the live system listener.
  */
 export function initTheme(): void {
   if (initialized) {
@@ -30,40 +102,30 @@ export function initTheme(): void {
   }
   initialized = true
 
-  const stored = getStorageItem<Theme>(STORAGE_KEY)
-  const media = window.matchMedia('(prefers-color-scheme: dark)')
-  applyTheme(stored ?? (media.matches ? 'dark' : 'light'))
-
-  // Follow OS changes only while the user has expressed no explicit preference.
-  media.addEventListener('change', (event) => {
-    if (getStorageItem<Theme>(STORAGE_KEY) === null) {
-      applyTheme(event.matches ? 'dark' : 'light')
-    }
-  })
+  applyPreference(normalizePreference(getStorageItem<unknown>(STORAGE_KEY)))
+  media = window.matchMedia('(prefers-color-scheme: dark)')
+  media.addEventListener('change', onSystemThemeChange)
 }
 
 /**
- * Dark-mode controller backed by the `dark` class on `<html>`.
+ * Light, dark, and system appearance.
  *
- * @returns The read-only reactive `theme` plus `toggle` and `setTheme`.
+ * @returns The saved preference, the painted theme, and `setPreference`.
  */
 export function useTheme() {
   /**
-   * Sets and persists an explicit theme preference.
+   * Sets and persists the theme choice.
    *
-   * @param value - The theme to activate.
+   * @param value - `system` follows the device; `light` and `dark` are fixed.
    */
-  function setTheme(value: Theme): void {
-    applyTheme(value)
+  function setPreference(value: ThemePreference): void {
+    applyPreference(value)
     setStorageItem(STORAGE_KEY, value)
   }
 
-  /**
-   * Toggles between light and dark themes, persisting the choice.
-   */
-  function toggle(): void {
-    setTheme(theme.value === 'dark' ? 'light' : 'dark')
+  return {
+    preference: readonly(preference),
+    theme: readonly(theme),
+    setPreference,
   }
-
-  return { theme: readonly(theme), toggle, setTheme }
 }

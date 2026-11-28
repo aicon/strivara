@@ -21,6 +21,10 @@
   "dismiss": "Dismiss",
   "language": "Language",
   "theme": {
+    "label": "Theme",
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark",
     "toLight": "Light mode",
     "toDark": "Dark mode"
   },

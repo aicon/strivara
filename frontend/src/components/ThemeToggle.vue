@@ -1,28 +1,38 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Moon, Sun } from '@lucide/vue'
 
-import { Button } from '@/components/ui/button'
-import { useTheme } from '@/composables/useTheme'
+import { useTheme, type ThemePreference } from '@/composables/useTheme'
 
 const { t } = useI18n()
-const { theme, toggle } = useTheme()
+const { preference, setPreference } = useTheme()
 
-const toggleLabel = computed(() =>
-  theme.value === 'dark' ? t('app.theme.toLight') : t('app.theme.toDark'),
-)
-const themeIcon = computed(() => (theme.value === 'dark' ? Moon : Sun))
+const options: ThemePreference[] = ['system', 'light', 'dark']
+const labels = computed(() => ({
+  system: t('app.theme.system'),
+  light: t('app.theme.light'),
+  dark: t('app.theme.dark'),
+}))
+
+function onChange(event: Event): void {
+  const value = (event.target as HTMLSelectElement).value
+  if (value === 'system' || value === 'light' || value === 'dark') {
+    setPreference(value)
+  }
+}
 </script>
 
 <template>
-  <Button
-    variant="outline"
-    size="icon-sm"
-    :aria-label="toggleLabel"
-    :title="toggleLabel"
-    @click="toggle"
-  >
-    <component :is="themeIcon" class="size-4" aria-hidden="true" />
-  </Button>
+  <label class="flex items-center gap-2">
+    <span class="sr-only">{{ t('app.theme.label') }}</span>
+    <select
+      :value="preference"
+      class="rounded-input border border-input bg-background px-2 py-1.5 text-meta text-foreground"
+      @change="onChange"
+    >
+      <option v-for="option in options" :key="option" :value="option">
+        {{ labels[option] }}
+      </option>
+    </select>
+  </label>
 </template>

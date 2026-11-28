@@ -151,6 +151,7 @@
  */
 :root {
   --radius: 0.5rem;
+  color-scheme: light;
 
   --background: #f0f7fa;
   --foreground: #2c2c2a;
@@ -175,6 +176,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #18181b;
   --foreground: #f4f4f5;
   --card: #27272a;
@@ -228,6 +230,11 @@
 @layer base {
   * {
     @apply border-border;
+  }
+
+  html,
+  body {
+    background-color: var(--background);
   }
 
   body {

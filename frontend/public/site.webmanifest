@@ -1,7 +1,7 @@
 {
-    "theme_color":  "#0096C7",
+    "theme_color":  "#ffffff",
     "name":  "Strivara",
-    "background_color":  "#070B19",
+    "background_color":  "#f0f7fa",
     "display":  "standalone",
     "short_name":  "Strivara",
     "icons":  [

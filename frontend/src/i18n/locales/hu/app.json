@@ -21,6 +21,10 @@
   "dismiss": "Bezárás",
   "language": "Nyelv",
   "theme": {
+    "label": "Téma",
+    "system": "Rendszer",
+    "light": "Világos",
+    "dark": "Sötét",
     "toLight": "Világos mód",
     "toDark": "Sötét mód"
   },
