@@ -10,8 +10,9 @@ immediately. Each later week imports four more, and the four newest stay
 inside the last seven days.
 """
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import core.config as core_config
 import core.logger as core_logger
@@ -327,11 +328,30 @@ def visible_catalog_count(today: date, available: int) -> int:
     return min(available, _BASE_ACTIVITIES + weeks * _WEEKLY_ACTIVITIES)
 
 
-def demo_activity_start(now: datetime, index: int, total: int) -> datetime:
+def _activity_zone(name: str | None) -> ZoneInfo:
+    """The activity's IANA zone, or UTC when it is missing or unknown."""
+    if name:
+        try:
+            return ZoneInfo(name)
+        except Exception:
+            pass
+    return ZoneInfo("UTC")
+
+
+def demo_activity_start(
+    now: datetime,
+    index: int,
+    total: int,
+    *,
+    zone: str | None = None,
+    clock: time | None = None,
+) -> datetime:
     """Start instant for one demo activity after a restart.
 
     ``index`` is the activity's position when ordered by id. The four newest
-    land 6, 4, 2 and 1 days before ``now``. The rest spread from day 8 to day 60.
+    land 6, 4, 2 and 1 calendar days before ``now`` in ``zone``. The rest
+    spread from day 8 to day 60. ``clock`` stays on that calendar day, so an
+    early-morning restart does not push yesterday into the previous week.
     """
     recent = min(len(_RECENT_DAY_OFFSETS), total)
     older = total - recent
@@ -341,7 +361,10 @@ def demo_activity_start(now: datetime, index: int, total: int) -> datetime:
         days_ago = 20
     else:
         days_ago = 8 + int(index * (_WINDOW_DAYS - 8) / (older - 1))
-    return now - timedelta(days=days_ago, hours=8)
+    tz = _activity_zone(zone)
+    day = now.astimezone(tz).date() - timedelta(days=days_ago)
+    wall = time(16, 0) if clock is None else clock.replace(tzinfo=None)
+    return datetime.combine(day, wall, tzinfo=tz).astimezone(UTC)
 
 
 def _catalog_files() -> list[Path]:
@@ -457,10 +480,24 @@ def _shift_activity_dates(user_id: int) -> None:
             return
         now = datetime.now(UTC)
         for index, activity in enumerate(activities):
-            duration = activity.end_time - activity.start_time
-            if duration.total_seconds() < 0:
+            previous = activity.start_time
+            if previous is None:
+                clock = None
                 duration = timedelta(0)
-            start = demo_activity_start(now, index, total)
+            else:
+                if previous.tzinfo is None:
+                    previous = previous.replace(tzinfo=UTC)
+                clock = previous.astimezone(_activity_zone(activity.timezone)).time()
+                end = activity.end_time
+                if end is None:
+                    duration = timedelta(0)
+                else:
+                    if end.tzinfo is None:
+                        end = end.replace(tzinfo=UTC)
+                    duration = end - previous
+                    if duration.total_seconds() < 0:
+                        duration = timedelta(0)
+            start = demo_activity_start(now, index, total, zone=activity.timezone, clock=clock)
             activity.start_time = start
             activity.end_time = start + duration
         db.commit()
