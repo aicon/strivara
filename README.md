@@ -3,7 +3,7 @@
 
 # Strivara
 
-[![Release](https://img.shields.io/badge/version-1.0.3-blue.svg)](https://github.com/aicon/strivara/releases)
+[![Release](https://img.shields.io/badge/version-1.0.4-blue.svg)](https://github.com/aicon/strivara/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-green.svg)](LICENSE)
 [![Docker Image](https://img.shields.io/badge/docker-ghcr.io%2Faicon%2Fstrivara-blue?logo=docker)](https://github.com/aicon/strivara/pkgs/container/strivara)
 [![Documentation](https://img.shields.io/badge/docs-strivara--docs-brightgreen.svg)](https://aicon.github.io/strivara-docs/)
