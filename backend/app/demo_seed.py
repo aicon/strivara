@@ -44,14 +44,24 @@ def seed_demo_data() -> None:
         user_id = _ensure_user(db)
         _ensure_gear(user_id, db)
         _ensure_weights(user_id, db)
-        _import_missing_activities(user_id, db)
-        _shift_activity_dates(user_id, db)
         db.commit()
     except Exception:
         db.rollback()
         raise
     finally:
         db.close()
+
+    # A failed file rolls its own session back. That must not skip the date
+    # refresh, which is what keeps the demo calendar in the current weeks.
+    try:
+        _import_missing_activities(user_id)
+    except Exception as err:
+        logger.error(
+            "Demo catalog import failed; activity dates will still be refreshed",
+            exc_info=err,
+            extra=core_logger.context(console=True),
+        )
+    _shift_activity_dates(user_id)
 
 
 def _ensure_platform() -> None:
@@ -307,6 +317,33 @@ def _ensure_weights(user_id: int, db) -> None:
         )
 
 
+def visible_catalog_count(today: date, available: int) -> int:
+    """How many catalog files are due on ``today``.
+
+    The first ten are due from the catalog epoch. Each later week adds four,
+    and the count never exceeds the files that exist.
+    """
+    weeks = max(0, (today - _CATALOG_EPOCH).days // 7)
+    return min(available, _BASE_ACTIVITIES + weeks * _WEEKLY_ACTIVITIES)
+
+
+def demo_activity_start(now: datetime, index: int, total: int) -> datetime:
+    """Start instant for one demo activity after a restart.
+
+    ``index`` is the activity's position when ordered by id. The four newest
+    land 6, 4, 2 and 1 days before ``now``. The rest spread from day 8 to day 60.
+    """
+    recent = min(len(_RECENT_DAY_OFFSETS), total)
+    older = total - recent
+    if index >= older:
+        days_ago = _RECENT_DAY_OFFSETS[index - older]
+    elif older <= 1:
+        days_ago = 20
+    else:
+        days_ago = 8 + int(index * (_WINDOW_DAYS - 8) / (older - 1))
+    return now - timedelta(days=days_ago, hours=8)
+
+
 def _catalog_files() -> list[Path]:
     """Return the recordings that should exist for the current week."""
     if not _DEMO_DATA_DIR.is_dir():
@@ -314,9 +351,7 @@ def _catalog_files() -> list[Path]:
     files = sorted(
         path for path in _DEMO_DATA_DIR.iterdir() if path.is_file() and path.suffix.lower() in _ACTIVITY_SUFFIXES
     )
-    weeks = max(0, (date.today() - _CATALOG_EPOCH).days // 7)
-    count = min(len(files), _BASE_ACTIVITIES + weeks * _WEEKLY_ACTIVITIES)
-    return files[:count]
+    return files[: visible_catalog_count(date.today(), len(files))]
 
 
 def _drop_retired_activities(user_id: int, db) -> None:
@@ -338,13 +373,14 @@ def _drop_retired_activities(user_id: int, db) -> None:
         activity_service.delete_activity(activity.id, user_id, db)
 
 
-def _import_missing_activities(user_id: int, db) -> None:
+def _import_missing_activities(user_id: int) -> None:
     """Import catalog recordings that are not stored yet."""
     import shutil
     import tempfile
 
     from sqlalchemy import func, select
 
+    import core.database as core_database
     import modules.activities.activity.models as activity_models
     import modules.activities.activity_ingestion.contracts as activity_ingestion_contracts
     import modules.activities.activity_ingestion.integration_service as activity_ingestion_integration
@@ -364,65 +400,81 @@ def _import_missing_activities(user_id: int, db) -> None:
         extra=core_logger.context(console=True),
     )
 
-    _drop_retired_activities(user_id, db)
-    count = db.scalar(
-        select(func.count()).select_from(activity_models.Activity).where(activity_models.Activity.user_id == user_id)
-    )
-    if count is not None and count >= len(files):
-        return
+    db = core_database.SessionLocal()
+    try:
+        _drop_retired_activities(user_id, db)
+        count = db.scalar(
+            select(func.count()).select_from(activity_models.Activity).where(activity_models.Activity.user_id == user_id)
+        )
+        if count is not None and count >= len(files):
+            db.commit()
+            return
 
-    # Ingest deletes the file it was given. Copy first so the catalog stays
-    # available for the activities that become visible in later weeks.
-    with tempfile.TemporaryDirectory() as temporary:
-        for path in files:
-            copy = Path(temporary) / path.name
-            shutil.copyfile(path, copy)
-            stored = activity_ingestion_integration.ingest_activity_file(
-                user_id,
-                str(copy),
-                db,
-                source=activity_ingestion_contracts.UploadSource(activity_name=path.stem),
-            )
-            if stored is None:
-                logger.warning(
-                    "Demo file was not imported: %s",
-                    path.name,
-                    extra=core_logger.context(console=True),
+        # Ingest deletes the file it was given. Copy first so the catalog stays
+        # available for the activities that become visible in later weeks.
+        with tempfile.TemporaryDirectory() as temporary:
+            for path in files:
+                copy = Path(temporary) / path.name
+                shutil.copyfile(path, copy)
+                stored = activity_ingestion_integration.ingest_activity_file(
+                    user_id,
+                    str(copy),
+                    db,
+                    source=activity_ingestion_contracts.UploadSource(activity_name=path.stem),
                 )
+                if stored is None:
+                    logger.warning(
+                        "Demo file was not imported: %s",
+                        path.name,
+                        extra=core_logger.context(console=True),
+                    )
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 
-def _shift_activity_dates(user_id: int, db) -> None:
+def _shift_activity_dates(user_id: int) -> None:
     """Keep the four newest activities inside the last week and spread the rest."""
     from sqlalchemy import select
 
+    import core.database as core_database
     import modules.activities.activity.models as activity_models
 
-    activities = list(
-        db.scalars(
-            select(activity_models.Activity)
-            .where(activity_models.Activity.user_id == user_id)
-            .order_by(activity_models.Activity.id)
-        ).all()
-    )
-    total = len(activities)
-    if total == 0:
-        return
-    now = datetime.now(UTC)
-    recent = min(len(_RECENT_DAY_OFFSETS), total)
-    older = total - recent
-    for index, activity in enumerate(activities):
-        duration = activity.end_time - activity.start_time
-        if duration.total_seconds() < 0:
-            duration = timedelta(0)
-        if index >= older:
-            days_ago = _RECENT_DAY_OFFSETS[index - older]
-        elif older <= 1:
-            days_ago = 20
-        else:
-            days_ago = 8 + int(index * (_WINDOW_DAYS - 8) / (older - 1))
-        start = now - timedelta(days=days_ago, hours=8)
-        activity.start_time = start
-        activity.end_time = start + duration
+    db = core_database.SessionLocal()
+    try:
+        activities = list(
+            db.scalars(
+                select(activity_models.Activity)
+                .where(activity_models.Activity.user_id == user_id)
+                .order_by(activity_models.Activity.id)
+            ).all()
+        )
+        total = len(activities)
+        if total == 0:
+            return
+        now = datetime.now(UTC)
+        for index, activity in enumerate(activities):
+            duration = activity.end_time - activity.start_time
+            if duration.total_seconds() < 0:
+                duration = timedelta(0)
+            start = demo_activity_start(now, index, total)
+            activity.start_time = start
+            activity.end_time = start + duration
+        db.commit()
+        logger.info(
+            "Refreshed %s demo activity date(s); newest starts %s",
+            total,
+            activities[-1].start_time.isoformat(),
+            extra=core_logger.context(console=True),
+        )
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 
 if __name__ == "__main__":

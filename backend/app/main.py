@@ -45,6 +45,7 @@ import core.signing as core_signing
 import module_registry as runtime_module_registry
 import modules.activities.activity_file_storage.scheduled_jobs as activity_file_storage_scheduled_jobs
 import modules.activities.activity_ingestion.integration_service as activity_ingestion_integration
+import modules.activities.activity_ingestion.scheduled_jobs as activity_ingestion_scheduled_jobs
 import modules.auth.identity_providers.link_tokens.utils as idp_link_token_utils
 import modules.auth.oauth_state.utils as oauth_state_utils
 import modules.auth.password_reset_tokens.utils as password_reset_tokens_utils
@@ -124,6 +125,28 @@ def _run_alembic_migrations() -> None:
 async def _retrieve_recent_garmin_health() -> None:
     """Backfill the last day of Garmin Connect health stats."""
     await garmin_health_utils.retrieve_garminconnect_users_health_for_days(1)
+
+
+def _recurring_jobs(*, include_external_sync: bool) -> list[core_scheduler.ScheduledJob]:
+    """Jobs started with the scheduler.
+
+    A read-only demo still refreshes its own sample activities. It does not
+    pull Garmin health or queue a provider refresh for linked accounts.
+    """
+    jobs = [
+        *core_scheduler.platform_jobs(),
+        *auth_scheduled_jobs.recurring_jobs(),
+        *runtime_module_registry.recurring_jobs(),
+    ]
+    if include_external_sync:
+        jobs.extend(strava_scheduled_jobs.recurring_jobs())
+        jobs.extend(garmin_scheduled_jobs.recurring_jobs())
+        return jobs
+    return [
+        job
+        for job in jobs
+        if job.func is not activity_ingestion_scheduled_jobs.enqueue_provider_refreshes
+    ]
 
 
 def _purge_expired_tokens() -> None:
@@ -236,28 +259,20 @@ async def startup_event(fastapi_app: FastAPI) -> None:
             extra=core_logger.context(console=True),
         )
         await _safe_run_async("seed_demo_data", _seed_demo_data)
+    external_sync = not core_config.settings.DEMO_MODE
     if core_config.settings.DEMO_MODE:
         logger.info(
-            "DEMO_MODE: scheduled sync and write jobs are not started",
+            "DEMO_MODE: external sync stays off; demo activity import and date refresh still run",
             extra=core_logger.context(console=True),
         )
-    else:
-        # The composition root collects each module's own declaration; the scheduler
-        # knows how to schedule, never what.
-        core_scheduler.start_scheduler(
-            [
-                *core_scheduler.platform_jobs(),
-                *auth_scheduled_jobs.recurring_jobs(),
-                *runtime_module_registry.recurring_jobs(),
-                *strava_scheduled_jobs.recurring_jobs(),
-                *garmin_scheduled_jobs.recurring_jobs(),
-            ]
-        )
-        core_scheduler.run_once(
-            activity_file_storage_scheduled_jobs.sweep_orphaned_activity_files,
-            job_id="strivara_remove_retained_activity_files_oneshot",
-            description="remove retained original activity files",
-        )
+    # The composition root collects each module's own declaration; the scheduler
+    # knows how to schedule, never what.
+    core_scheduler.start_scheduler(_recurring_jobs(include_external_sync=external_sync))
+    core_scheduler.run_once(
+        activity_file_storage_scheduled_jobs.sweep_orphaned_activity_files,
+        job_id="strivara_remove_retained_activity_files_oneshot",
+        description="remove retained original activity files",
+    )
 
     # Durable job processing (opt-in). Start the in-process worker that drains
     # processing_jobs and register the outbox relay + lease reaper on the
@@ -265,10 +280,9 @@ async def startup_event(fastapi_app: FastAPI) -> None:
     # SELECT ... FOR UPDATE SKIP LOCKED plus the idempotent job fan-out), so no
     # single-runner lock is needed. Inert unless JOBS_ENABLED. The in-process
     # worker can be turned off (JOBS_RUN_IN_PROCESS_WORKER=false) when running
-    # dedicated worker processes; the API still relays and reaps.
-    if core_config.settings.DEMO_MODE:
-        logger.info("DEMO_MODE: durable job worker is not started", extra=core_logger.context(console=True))
-    elif core_config.settings.JOBS_ENABLED:
+    # dedicated worker processes; the API still relays and reaps. Demo mode
+    # keeps this worker: the sample-activity import publishes the same jobs.
+    if core_config.settings.JOBS_ENABLED:
         if core_config.settings.JOBS_RUN_IN_PROCESS_WORKER:
             jobs_service.start_job_worker()
         else:
@@ -300,8 +314,9 @@ async def startup_event(fastapi_app: FastAPI) -> None:
     # Phase 2: best-effort background syncs and clean-up. Provider activity syncs
     # are queued per user by activity ingestion's startup task below, so startup
     # does not wait on every user's provider round trips. A read-only demo does
-    # not run them: they write activities, health rows, and tokens.
-    if not core_config.settings.DEMO_MODE:
+    # not pull those external accounts. It does run the local backfills, so a
+    # restarted demo still finishes maps, places, and the sample-activity dates.
+    if external_sync:
         logger.info(
             "Retrieving last day health stats from Garmin Connect on startup",
             extra=core_logger.context(console=True),
@@ -317,9 +332,11 @@ async def startup_event(fastapi_app: FastAPI) -> None:
         )
         _safe_run("purge_expired_tokens", _purge_expired_tokens)
 
-        for task in runtime_module_registry.startup_tasks():
-            logger.info(task.description, extra=core_logger.context(console=True))
-            _safe_run(task.name, task.func)
+    for task in runtime_module_registry.startup_tasks():
+        if not external_sync and task.name == "queue_provider_refreshes":
+            continue
+        logger.info(task.description, extra=core_logger.context(console=True))
+        _safe_run(task.name, task.func)
 
     logger.info(
         "Initializing allowed tile domains for Content Security Policy", extra=core_logger.context(console=True)
