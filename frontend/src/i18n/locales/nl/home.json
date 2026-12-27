@@ -21,7 +21,11 @@
     "label": "Vernieuwen",
     "refreshing": "Vernieuwen…",
     "success": "Vernieuwen gestart",
-    "error": "Activiteiten konden niet worden vernieuwd"
+    "error": "Activiteiten konden niet worden vernieuwd",
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync"
   },
   "feed": {
     "scopeLabel": "Feed-bereik",

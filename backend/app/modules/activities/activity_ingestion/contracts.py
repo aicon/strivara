@@ -31,7 +31,7 @@ import modules.activities.activity.schema as activity_schema
 #: a network call.
 FetchWindow = Callable[
     [int, datetime, datetime],
-    list[activity_schema.ActivityRead] | None,
+    "list[activity_schema.ActivityRead] | FileImportResult | ProviderRefreshSummary | None",
 ]
 
 #: The ids of users who have linked this provider, ascending, those greater than
@@ -301,3 +301,16 @@ class FileImportResult:
 
     created: list[activity_schema.ActivityRead]
     already_stored: list[activity_schema.ActivityRead]
+
+
+@dataclass(frozen=True)
+class ProviderRefreshSummary:
+    """Outcome of syncing a provider window, separating new rows from duplicates.
+
+    Attributes:
+        created: Activities newly inserted by this sync.
+        skipped_duplicates: Activities skipped by the similarity deduplication rule.
+    """
+
+    created: list[activity_schema.ActivityRead]
+    skipped_duplicates: list[activity_schema.ActivityRead]

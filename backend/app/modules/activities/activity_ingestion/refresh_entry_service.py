@@ -16,12 +16,93 @@ from datetime import UTC, datetime, timedelta
 import core.exceptions as core_exceptions
 import core.logger as core_logger
 import modules.activities.activity.schema as activity_schema
+import modules.activities.activity_ingestion.contracts as activity_ingestion_contracts
 import modules.activities.activity_ingestion.provider_registry as activity_ingestion_provider_registry
 
 logger = core_logger.get_logger(__name__)
 
 # How far back a refresh looks when the job names no window.
 _REFRESH_WINDOW = timedelta(days=1)
+
+
+def sync_linked_providers_summary(
+    user_id: int,
+    window_start: datetime | None = None,
+    window_end: datetime | None = None,
+    *,
+    provider: str | None = None,
+) -> activity_ingestion_contracts.ProviderRefreshSummary:
+    """Fetch a window of activities from linked providers, tracking created vs duplicates.
+
+    Args:
+        user_id: The user whose providers to sync.
+        window_start: Start of the window; defaults to a day before ``window_end``.
+        window_end: End of the window; defaults to now.
+        provider: Sync only this provider; ``None`` syncs every registered one.
+
+    Returns:
+        :class:`ProviderRefreshSummary` containing created rows and skipped duplicates.
+
+    Raises:
+        ProcessingError: When a named provider is not registered in this process,
+            or when any provider's fetch raised.
+    """
+    end = window_end or datetime.now(UTC)
+    start = window_start or end - _REFRESH_WINDOW
+
+    providers: tuple[activity_ingestion_provider_registry.ActivityProvider, ...]
+    if provider is not None:
+        selected = activity_ingestion_provider_registry.get(provider)
+        if selected is None:
+            logger.error(
+                "Refresh asked for a provider that is not registered in this process",
+                extra=core_logger.context(user_id=user_id, provider=provider),
+            )
+            raise core_exceptions.ProcessingError()
+        providers = (selected,)
+    else:
+        providers = activity_ingestion_provider_registry.registered()
+        if not providers:
+            logger.debug(
+                "Refresh requested with no providers registered",
+                extra=core_logger.context(user_id=user_id),
+            )
+
+    created: list[activity_schema.ActivityRead] = []
+    skipped_duplicates: list[activity_schema.ActivityRead] = []
+    first_failure: Exception | None = None
+    for candidate in providers:
+        try:
+            produced = candidate.fetch_window(user_id, start, end)
+        except Exception as err:
+            logger.error(
+                "Provider refresh failed; continuing with the remaining providers",
+                exc_info=err,
+                extra=core_logger.context(user_id=user_id, provider=candidate.name),
+            )
+            first_failure = first_failure or err
+            continue
+        if produced is None:
+            continue
+        if isinstance(produced, activity_ingestion_contracts.ProviderRefreshSummary):
+            created.extend(activity for activity in produced.created if activity is not None)
+            skipped_duplicates.extend(activity for activity in produced.skipped_duplicates if activity is not None)
+        elif isinstance(produced, activity_ingestion_contracts.FileImportResult):
+            created.extend(activity for activity in produced.created if activity is not None)
+            skipped_duplicates.extend(activity for activity in produced.already_stored if activity is not None)
+        else:
+            created.extend(activity for activity in produced if activity is not None)
+
+    if first_failure is not None:
+        # Raised only after every provider was tried, so one outage does not starve
+        # the others; the retry re-reads the window, and ingestion dedup makes
+        # that a no-op for what already arrived.
+        raise core_exceptions.ProcessingError() from first_failure
+
+    return activity_ingestion_contracts.ProviderRefreshSummary(
+        created=created,
+        skipped_duplicates=skipped_duplicates,
+    )
 
 
 def sync_linked_providers(
@@ -54,46 +135,4 @@ def sync_linked_providers(
             complete the job having synced nothing), or when any provider's
             fetch raised.
     """
-    end = window_end or datetime.now(UTC)
-    start = window_start or end - _REFRESH_WINDOW
-
-    providers: tuple[activity_ingestion_provider_registry.ActivityProvider, ...]
-    if provider is not None:
-        selected = activity_ingestion_provider_registry.get(provider)
-        if selected is None:
-            logger.error(
-                "Refresh asked for a provider that is not registered in this process",
-                extra=core_logger.context(user_id=user_id, provider=provider),
-            )
-            raise core_exceptions.ProcessingError()
-        providers = (selected,)
-    else:
-        providers = activity_ingestion_provider_registry.registered()
-        if not providers:
-            logger.debug(
-                "Refresh requested with no providers registered",
-                extra=core_logger.context(user_id=user_id),
-            )
-
-    activities: list[activity_schema.ActivityRead] = []
-    first_failure: Exception | None = None
-    for candidate in providers:
-        try:
-            produced = candidate.fetch_window(user_id, start, end)
-        except Exception as err:
-            logger.error(
-                "Provider refresh failed; continuing with the remaining providers",
-                exc_info=err,
-                extra=core_logger.context(user_id=user_id, provider=candidate.name),
-            )
-            first_failure = first_failure or err
-            continue
-        activities.extend(activity for activity in (produced or []) if activity is not None)
-
-    if first_failure is not None:
-        # Raised only after every provider was tried, so one outage does not starve
-        # the others; the retry re-reads the window, and ingestion dedup makes
-        # that a no-op for what already arrived.
-        raise core_exceptions.ProcessingError() from first_failure
-
-    return activities
+    return sync_linked_providers_summary(user_id, window_start, window_end, provider=provider).created

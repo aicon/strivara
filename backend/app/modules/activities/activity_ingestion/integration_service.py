@@ -30,6 +30,8 @@ BulkImportSource = activity_ingestion_contracts.BulkImportSource
 BulkImportFormat = activity_ingestion_contracts.BulkImportFormat
 ArchiveMemberReader = activity_ingestion_contracts.ArchiveMemberReader
 IngestionSource = activity_ingestion_contracts.IngestionSource
+FileImportResult = activity_ingestion_contracts.FileImportResult
+ProviderRefreshSummary = activity_ingestion_contracts.ProviderRefreshSummary
 build_import_record = activity_ingestion_contracts.build_import_record
 
 
@@ -65,29 +67,28 @@ def ingest_activity_file(
     )
 
 
-def ingest_parsed_activity(
+def ingest_activity_file_result(
+    user_id: int,
+    file_path: str,
+    db: Session,
+    *,
+    source: activity_ingestion_contracts.IngestionSource,
+) -> activity_ingestion_contracts.FileImportResult | None:
+    """Validate one on-disk activity file and return created rows vs similarity skips."""
+    return activity_ingestion_provider_entry_service.store_activity_file_result(
+        user_id, file_path, platform_runtime.get_active_platform().storage, db, source=source
+    )
+
+
+def ingest_parsed_activity_result(
     user_id: int,
     parsed: activity_contracts.ParsedActivity,
     db: Session,
     *,
     source: activity_ingestion_contracts.IngestionSource,
-) -> activity_schema.ActivityRead | None:
-    """Enrich and persist a pre-parsed activity without going through a file parser.
-
-    The background entry point for GPS-less / metadata-only provider activities:
-    it never raises to its caller. Failures are logged, rolled back, and
-    returned as ``None`` so the provider's sync moves on to the next activity.
-
-    Args:
-        user_id: The owner the activity is stored against.
-        parsed: Canonical :class:`ParsedActivity` built by the provider.
-        db: Database session.
-        source: Where the activity came from, and any source-specific metadata.
-
-    Returns:
-        The stored activity, or ``None`` when skipped or failed.
-    """
-    return activity_ingestion_provider_entry_service.store_parsed_activity(user_id, parsed, db, source=source)
+) -> activity_ingestion_contracts.FileImportResult | None:
+    """Enrich and persist a pre-parsed activity, returning created rows vs similarity skips."""
+    return activity_ingestion_provider_entry_service.store_parsed_activity_result(user_id, parsed, db, source=source)
 
 
 def register_activity_provider(

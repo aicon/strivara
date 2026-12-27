@@ -375,7 +375,7 @@ def run_refresh_job(job_id: str, storage: platform_providers.StorageProvider) ->
     owner, provider, window_start, window_end = scope
 
     try:
-        activities = activity_ingestion_refresh_entry_service.sync_linked_providers(
+        summary = activity_ingestion_refresh_entry_service.sync_linked_providers_summary(
             owner, window_start, window_end, provider=provider
         )
     except Exception:
@@ -387,13 +387,19 @@ def run_refresh_job(job_id: str, storage: platform_providers.StorageProvider) ->
             release_ingestion_job(job_id)
         raise
 
-    activity_ids = [activity.id for activity in activities if activity.id is not None]
+    activity_ids = [activity.id for activity in summary.created if getattr(activity, "id", None) is not None]
+    notices = _duplicate_notices(summary.skipped_duplicates)
     with core_database.SessionLocal() as db:
-        activity_ingestion_crud.mark_completed(job_id, activity_ids, db)
+        activity_ingestion_crud.mark_completed(job_id, activity_ids, db, skipped_duplicates=notices or None)
         db.commit()
     logger.info(
         "Refresh job synced provider activities",
-        extra=core_logger.context(user_id=owner, job_id=job_id, activity_count=len(activity_ids)),
+        extra=core_logger.context(
+            user_id=owner,
+            job_id=job_id,
+            activity_count=len(activity_ids),
+            skipped_duplicate_count=len(notices),
+        ),
     )
 
 

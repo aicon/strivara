@@ -19,6 +19,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { useAppConfig } from '@/features/config/composables/useAppConfig'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
+import { useActivityRefresh } from '@/features/activities/composables/useActivityRefresh'
 import { useNavigation, type NavLink } from '@/composables/useNavigation'
 import DuplicateImportDialog from '@/features/upload/components/DuplicateImportDialog.vue'
 import { useActivityFilePicker } from '@/features/upload/composables/useActivityFilePicker'
@@ -42,6 +43,7 @@ const {
   duplicateNotices,
   dismissDuplicateNotice,
 } = useActivityFilePicker()
+const { canRefresh, isRefreshing, refresh } = useActivityRefresh()
 
 /** Binds the hidden file input. A string ref is not a read for vue-tsc. */
 function bindFileInput(element: Element | ComponentPublicInstance | null): void {
@@ -120,6 +122,19 @@ async function signOut(): Promise<void> {
                   <component :is="child.icon" class="size-4" />
                   <span>{{ child.label }}</span>
                 </DropdownMenuItem>
+                <template v-else-if="child.action === 'refresh-activities'">
+                  <DropdownMenuItem
+                    v-if="canRefresh"
+                    :disabled="isRefreshing"
+                    @select="refresh"
+                  >
+                    <component
+                      :is="child.icon"
+                      :class="cn('size-4', isRefreshing && 'animate-spin')"
+                    />
+                    <span>{{ isRefreshing ? t('home.refresh.refreshing') : child.label }}</span>
+                  </DropdownMenuItem>
+                </template>
                 <DropdownMenuItem v-else as-child>
                   <RouterLink :to="{ name: child.name }">
                     <component :is="child.icon" class="size-4" />

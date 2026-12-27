@@ -18,10 +18,14 @@
     }
   },
   "refresh": {
-    "label": "Frissítés",
-    "refreshing": "Frissítés…",
+    "label": "Szinkronizálás",
+    "refreshing": "Szinkronizálás…",
     "success": "A frissítés elindult",
-    "error": "Nem sikerült frissíteni a tevékenységeket"
+    "successImported": "{created} új tevékenység szinkronizálva",
+    "successImportedWithSkipped": "{created} új tevékenység szinkronizálva ({skipped} duplikátum kihagyva)",
+    "noNewWithSkipped": "Nincs új tevékenység ({skipped} már meglévő/duplikátum kihagyva)",
+    "noNew": "Nincs új szinkronizálható tevékenység",
+    "error": "Nem sikerült szinkronizálni a tevékenységeket"
   },
   "feed": {
     "scopeLabel": "Hírfolyam köre",

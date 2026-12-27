@@ -21,7 +21,11 @@
     "label": "Ανανέωση",
     "refreshing": "Ανανέωση…",
     "success": "Η ανανέωση ξεκίνησε",
-    "error": "Δεν ήταν δυνατή η ανανέωση των δραστηριοτήτων"
+    "error": "Δεν ήταν δυνατή η ανανέωση των δραστηριοτήτων",
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync"
   },
   "feed": {
     "scopeLabel": "Εύρος ροής",

@@ -2,7 +2,7 @@
 import { computed, type ComponentPublicInstance } from 'vue'
 import { RouterLink, useRouter, type RouteLocationRaw } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Activity, Calendar, LogOut, Plus, Search, Settings, User } from '@lucide/vue'
+import { Activity, Calendar, LogOut, Plus, RefreshCw, Search, Settings, User } from '@lucide/vue'
 
 import LocaleSwitcher from '@/components/LocaleSwitcher.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
@@ -11,10 +11,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
+import { useActivityRefresh } from '@/features/activities/composables/useActivityRefresh'
 import { useAuthStore } from '@/features/auth/stores/auth'
 import { useUpdateCheck } from '@/features/core/composables/useUpdateCheck'
 import DuplicateImportDialog from '@/features/upload/components/DuplicateImportDialog.vue'
 import { useActivityFilePicker } from '@/features/upload/composables/useActivityFilePicker'
+import { cn } from '@/lib/utils'
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -29,6 +31,7 @@ const {
   duplicateNotices,
   dismissDuplicateNotice,
 } = useActivityFilePicker()
+const { canRefresh, isRefreshing, refresh } = useActivityRefresh()
 
 /** Binds the hidden file input. A string ref is not a read for vue-tsc. */
 function bindFileInput(element: Element | ComponentPublicInstance | null): void {
@@ -95,6 +98,18 @@ async function signOut(): Promise<void> {
           @change="onFileChange"
         />
         <DuplicateImportDialog :notices="duplicateNotices" @close="dismissDuplicateNotice" />
+        <template v-if="canRefresh">
+          <hr class="border-border" />
+          <button
+            type="button"
+            class="flex w-full items-center gap-3 px-4 py-3 text-start text-sm text-foreground hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50"
+            :disabled="isRefreshing"
+            @click="refresh"
+          >
+            <RefreshCw :class="cn('size-4', isRefreshing && 'animate-spin')" aria-hidden="true" />
+            <span>{{ isRefreshing ? t('home.refresh.refreshing') : t('home.refresh.label') }}</span>
+          </button>
+        </template>
         <hr class="border-border" />
         <RouterLink
           :to="{ name: 'activities' }"

@@ -1738,6 +1738,46 @@ def bulk_set_activities_gear_id(
     return updated_ids
 
 
+def record_deleted_provider_activity(user_id: int, provider: str, external_id: str, db: Session) -> None:
+    """Stage a tombstone row for a deleted provider activity if not already present."""
+    existing_stmt = select(activity_models.DeletedProviderActivity.id).where(
+        activity_models.DeletedProviderActivity.user_id == user_id,
+        activity_models.DeletedProviderActivity.provider == provider,
+        activity_models.DeletedProviderActivity.external_id == external_id,
+    )
+    if db.execute(existing_stmt).first() is not None:
+        return
+    db.add(
+        activity_models.DeletedProviderActivity(
+            user_id=user_id,
+            provider=provider,
+            external_id=external_id,
+            deleted_at=datetime.now(UTC),
+        )
+    )
+    db.flush()
+
+
+def list_deleted_provider_external_ids(user_id: int, provider: str, db: Session) -> set[str]:
+    """Return the set of external activity IDs tombstoned by the user for a provider."""
+    stmt = select(activity_models.DeletedProviderActivity.external_id).where(
+        activity_models.DeletedProviderActivity.user_id == user_id,
+        activity_models.DeletedProviderActivity.provider == provider,
+    )
+    return set(db.scalars(stmt).all())
+
+
+def clear_deleted_provider_external_id(user_id: int, provider: str, external_id: str, db: Session) -> None:
+    """Stage removal of a tombstone row for a provider activity."""
+    stmt = sa_delete(activity_models.DeletedProviderActivity).where(
+        activity_models.DeletedProviderActivity.user_id == user_id,
+        activity_models.DeletedProviderActivity.provider == provider,
+        activity_models.DeletedProviderActivity.external_id == external_id,
+    )
+    db.execute(stmt)
+    db.flush()
+
+
 def delete_activity(activity_id: int, user_id: int, db: Session) -> None:
     """Stage the deletion of an activity owned by ``user_id``.
 
@@ -1748,6 +1788,9 @@ def delete_activity(activity_id: int, user_id: int, db: Session) -> None:
     indistinguishable from "no such activity" so it does not disclose the
     existence of another user's activity.
 
+    When the deleted row came from Google Health, a tombstone is staged in the
+    same transaction so automatic and quick refreshes do not re-import it.
+
     Args:
         activity_id: Activity ID.
         user_id: ID of the user that must own the activity.
@@ -1756,14 +1799,21 @@ def delete_activity(activity_id: int, user_id: int, db: Session) -> None:
     Raises:
         NotFoundError: When the activity is missing or not owned by ``user_id``.
     """
-    stmt = sa_delete(activity_models.Activity).where(
-        activity_models.Activity.id == activity_id,
-        activity_models.Activity.user_id == user_id,
+    stmt = (
+        sa_delete(activity_models.Activity)
+        .where(
+            activity_models.Activity.id == activity_id,
+            activity_models.Activity.user_id == user_id,
+        )
+        .returning(activity_models.Activity.google_health_activity_id)
     )
-    result = cast("CursorResult[Any]", db.execute(stmt))
-    if result.rowcount == 0:
+    row = db.execute(stmt).first()
+    if row is None:
         # Nothing matched, so nothing was staged; the 404 needs no rollback.
         raise core_exceptions.NotFoundError(f"Activity with id {activity_id} not found")
+    (google_health_activity_id,) = row
+    if google_health_activity_id:
+        record_deleted_provider_activity(user_id, "google_health", str(google_health_activity_id), db)
 
 
 def delete_all_strava_activities_for_user(user_id: int, db: Session) -> list[int]:

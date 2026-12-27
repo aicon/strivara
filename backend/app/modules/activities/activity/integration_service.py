@@ -637,3 +637,31 @@ def filter_existing_activity_ids(activity_ids: Sequence[int], db: Session) -> se
         The subset of ``activity_ids`` that exist.
     """
     return activity_crud.get_existing_activity_ids(activity_ids, db)
+
+
+def list_deleted_provider_external_ids(user_id: int, provider: str, db: Session) -> set[str]:
+    """Return external IDs the user deleted for the given provider.
+
+    Args:
+        user_id: The owning user id.
+        provider: Provider identifier (e.g. ``google_health``).
+        db: Database session.
+
+    Returns:
+        The set of tombstoned external activity IDs.
+    """
+    return activity_crud.list_deleted_provider_external_ids(user_id, provider, db)
+
+
+def clear_deleted_provider_external_id(user_id: int, provider: str, external_id: str, db: Session) -> None:
+    """Stage removal of a tombstone row for a provider activity.
+
+    The caller commits.
+
+    Args:
+        user_id: The owning user id.
+        provider: Provider identifier (e.g. ``google_health``).
+        external_id: External activity ID to un-tombstone.
+        db: Database session.
+    """
+    activity_crud.clear_deleted_provider_external_id(user_id, provider, external_id, db)

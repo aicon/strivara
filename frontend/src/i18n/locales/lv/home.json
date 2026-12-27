@@ -21,7 +21,11 @@
     "label": "Atsvaidzināt",
     "refreshing": "Notiek atsvaidzināšana…",
     "success": "Atsvaidzināšana sākta",
-    "error": "Neizdevās atsvaidzināt aktivitātes"
+    "error": "Neizdevās atsvaidzināt aktivitātes",
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync"
   },
   "feed": {
     "scopeLabel": "Plūsmas tvērums",

@@ -21,7 +21,11 @@
     "label": "Обнови",
     "refreshing": "Обновяване…",
     "success": "Обновяването започна",
-    "error": "Активностите не можаха да се обновят"
+    "error": "Активностите не можаха да се обновят",
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync"
   },
   "feed": {
     "scopeLabel": "Обхват на емисията",

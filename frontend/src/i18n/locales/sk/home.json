@@ -21,7 +21,11 @@
     "label": "Obnoviť",
     "refreshing": "Obnovovanie…",
     "success": "Obnovenie sa spustilo",
-    "error": "Aktivity sa nepodarilo obnoviť"
+    "error": "Aktivity sa nepodarilo obnoviť",
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync"
   },
   "feed": {
     "scopeLabel": "Rozsah kanála",

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Activity as ActivityIcon, RefreshCw, Users as UsersIcon } from '@lucide/vue'
+import { Activity as ActivityIcon, Users as UsersIcon } from '@lucide/vue'
 import type { LucideIcon } from '@lucide/vue'
 
 import HomeActivityCalendar from '@/features/home/components/HomeActivityCalendar.vue'
@@ -16,8 +16,6 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ErrorState } from '@/components/ui/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { cn } from '@/lib/utils'
-import { useToasts } from '@/composables/useToasts'
 import { useInfiniteScroll } from '@/composables/useInfiniteScroll'
 import { useCurrentUser } from '@/features/auth/composables/useCurrentUser'
 import { useDisplayUnits } from '@/features/activities/composables/useActivityDetail'
@@ -28,12 +26,10 @@ import {
   useActivityStatsQuery,
   useFollowersActivitiesFeed,
   useGoalResultsQuery,
-  useRefreshActivitiesMutation,
   useUserActivitiesFeed,
 } from '@/features/home/composables/useHome'
 
 const { t } = useI18n()
-const toasts = useToasts()
 
 /** Portrait phone: only the Goals card sits above the activity list. */
 const PORTRAIT_PHONE = '(orientation: portrait) and (max-width: 1023px)'
@@ -58,14 +54,6 @@ onUnmounted(() => stopPortraitWatch())
 const { data: currentUser } = useCurrentUser()
 const units = useDisplayUnits()
 const currentUserId = computed(() => currentUser.value?.id ?? null)
-
-/** Whether the viewer can pull fresh activities from a linked integration. */
-const canRefresh = computed(
-  () =>
-    !!currentUser.value?.isStravaLinked ||
-    !!currentUser.value?.isGarminConnectLinked ||
-    !!currentUser.value?.isGoogleHealthLinked,
-)
 
 // --- Distance stats (left) ---
 const weekStats = useActivityStatsQuery(currentUserId, 'week')
@@ -154,17 +142,6 @@ useInfiniteScroll(sentinel, () => fetchNextPage(), {
  */
 const uploadPending = useActivityUploadPending()
 const showUploadPlaceholder = computed(() => scope.value === 'mine' && uploadPending.value)
-
-// --- Refresh integrations ---
-const refreshMutation = useRefreshActivitiesMutation()
-
-/** Pulls fresh activities from the viewer's linked integrations. */
-function onRefresh(): void {
-  refreshMutation.mutate(undefined, {
-    onSuccess: () => toasts.success(t('home.refresh.success')),
-    onError: () => toasts.error(t('home.refresh.error')),
-  })
-}
 </script>
 
 <template>
@@ -195,22 +172,6 @@ function onRefresh(): void {
           :is-loading="weekStats.isLoading.value || monthStats.isLoading.value"
         />
       </div>
-
-      <Card v-if="canRefresh" class="flex flex-col gap-2">
-        <Button
-          variant="outline"
-          :disabled="refreshMutation.isPending.value"
-          @click="onRefresh"
-        >
-          <RefreshCw
-            :class="cn('size-4', refreshMutation.isPending.value && 'animate-spin')"
-            aria-hidden="true"
-          />
-          {{
-            refreshMutation.isPending.value ? t('home.refresh.refreshing') : t('home.refresh.label')
-          }}
-        </Button>
-      </Card>
     </aside>
 
     <!-- Center feed -->

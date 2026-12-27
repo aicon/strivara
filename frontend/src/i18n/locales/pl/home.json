@@ -21,7 +21,11 @@
     "label": "Odśwież",
     "refreshing": "Odświeżanie…",
     "success": "Rozpoczęto odświeżanie",
-    "error": "Nie udało się odświeżyć aktywności"
+    "error": "Nie udało się odświeżyć aktywności",
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync"
   },
   "feed": {
     "scopeLabel": "Zakres kanału",

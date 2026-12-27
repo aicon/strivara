@@ -18,10 +18,14 @@
     }
   },
   "refresh": {
-    "label": "Refresh",
-    "refreshing": "Refreshing…",
+    "label": "Sync activities",
+    "refreshing": "Syncing…",
     "success": "Refresh started",
-    "error": "Could not refresh activities"
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync",
+    "error": "Could not sync activities"
   },
   "feed": {
     "scopeLabel": "Feed scope",

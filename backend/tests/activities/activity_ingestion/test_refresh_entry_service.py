@@ -128,6 +128,7 @@ class TestGoogleHealthOnlyRefresh:
     """``POST /activities/refresh`` fans out over every registered provider."""
 
     def test_google_health_alone_is_synced_without_other_providers(self):
+        import modules.activities.activity_ingestion.contracts as ingestion_contracts
 
         google_health_provider_registry.register_activity_provider()
         window_end = datetime(2026, 1, 10, 12, 30, tzinfo=UTC)
@@ -135,8 +136,8 @@ class TestGoogleHealthOnlyRefresh:
 
         with patch.object(
             google_health_activity_utils,
-            "get_user_google_health_activities_by_dates",
-            return_value=["gh1"],
+            "get_user_google_health_activities_by_dates_summary",
+            return_value=ingestion_contracts.ProviderRefreshSummary(created=["gh1"], skipped_duplicates=[]),
         ) as fetch:
             result = refresh_entry_service.sync_linked_providers(7, window_start, window_end)
 
@@ -144,6 +145,7 @@ class TestGoogleHealthOnlyRefresh:
         assert result == ["gh1"]
         fetch.assert_called_once()
         assert fetch.call_args.args[2] == 7
+        assert fetch.call_args.kwargs["include_deleted"] is False
 
     def test_unlinked_google_health_returns_nothing_without_failing(self):
 
@@ -151,7 +153,7 @@ class TestGoogleHealthOnlyRefresh:
 
         with patch.object(
             google_health_activity_utils,
-            "get_user_google_health_activities_by_dates",
+            "get_user_google_health_activities_by_dates_summary",
             return_value=None,
         ):
             assert refresh_entry_service.sync_linked_providers(7) == []

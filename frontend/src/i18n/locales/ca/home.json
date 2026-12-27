@@ -21,7 +21,11 @@
     "label": "Actualitza",
     "refreshing": "Actualitzant…",
     "success": "Actualització iniciada",
-    "error": "No s'han pogut actualitzar les activitats"
+    "error": "No s'han pogut actualitzar les activitats",
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync"
   },
   "feed": {
     "scopeLabel": "Àmbit del fil",

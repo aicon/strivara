@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     String,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -397,4 +398,50 @@ class Activity(Base):
         DateTime(timezone=True),
         nullable=True,
         comment="Earliest time the weather backfill retries an activity with no weather",
+    )
+
+
+class DeletedProviderActivity(Base):
+    """Tombstone record for a provider-synced activity intentionally deleted by the user.
+
+    Automatic and quick refreshes skip external IDs listed here so deleted
+    exercises are not silently re-imported. An explicit manual fetch with
+    ``include_deleted=True`` may re-import the activity and clear its tombstone.
+    """
+
+    __tablename__ = "deleted_provider_activities"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "provider",
+            "external_id",
+            name="uq_deleted_provider_activities_user_provider_ext",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True,
+        autoincrement=True,
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+        comment="User ID who deleted the provider activity",
+    )
+    provider: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        comment="Provider identifier (e.g., google_health, garminconnect, strava)",
+    )
+    external_id: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False,
+        comment="External activity ID from the provider",
+    )
+    deleted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        comment="Timestamp when the activity was deleted by the user",
     )

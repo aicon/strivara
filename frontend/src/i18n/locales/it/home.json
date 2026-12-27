@@ -21,7 +21,11 @@
     "label": "Aggiorna",
     "refreshing": "Aggiornamento…",
     "success": "Aggiornamento avviato",
-    "error": "Impossibile aggiornare le attività"
+    "error": "Impossibile aggiornare le attività",
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync"
   },
   "feed": {
     "scopeLabel": "Ambito del feed",

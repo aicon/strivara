@@ -40,7 +40,6 @@ vi.mock('@/features/home/composables/useHome', () => ({
   useGoalResultsQuery: () => query([]),
   useUserActivitiesFeed: () => query({ pages: [[]] }),
   useFollowersActivitiesFeed: () => query({ pages: [] }),
-  useRefreshActivitiesMutation: () => ({ isPending: ref(false), mutate: vi.fn<() => void>() }),
 }))
 
 const stub = { template: '<div />' }
@@ -53,50 +52,30 @@ beforeAll(() => {
   })) as unknown as typeof window.matchMedia
 })
 
-function mountHome(user: Partial<User>) {
-  currentUser.value = {
-    id: 1,
-    name: 'A',
-    username: 'a',
-    isStravaLinked: false,
-    isGarminConnectLinked: false,
-    isGoogleHealthLinked: false,
-    ...user,
-  }
-  return mount(HomeView, {
-    global: {
-      plugins: [i18n],
-      stubs: {
-        HomeActivityCalendar: stub,
-        HomeProfileCard: stub,
-        UserDistanceStats: { template: '<div data-testid="distance-stats" />' },
-        UserGoalResults: stub,
-        HomeActivityCard: stub,
-        HomeActivityCardSkeleton: stub,
-        EmptyState: stub,
+describe('HomeView left sidebar', () => {
+  it('no longer renders the separate sync button card even when integrations are linked', () => {
+    currentUser.value = {
+      id: 1,
+      name: 'A',
+      username: 'a',
+      isStravaLinked: true,
+      isGarminConnectLinked: true,
+      isGoogleHealthLinked: true,
+    }
+    const wrapper = mount(HomeView, {
+      global: {
+        plugins: [i18n],
+        stubs: {
+          HomeActivityCalendar: stub,
+          HomeProfileCard: stub,
+          UserDistanceStats: stub,
+          UserGoalResults: stub,
+          HomeActivityCard: stub,
+          HomeActivityCardSkeleton: stub,
+          EmptyState: stub,
+        },
       },
-    },
-  })
-}
-
-describe('HomeView quick refresh button', () => {
-  it('is hidden when no integration is linked', () => {
-    expect(mountHome({}).text()).not.toContain(i18n.global.t('home.refresh.label'))
-  })
-
-  it.each([
-    ['Strava', { isStravaLinked: true }],
-    ['Garmin', { isGarminConnectLinked: true }],
-    ['Google Health', { isGoogleHealthLinked: true }],
-  ])('is shown when only %s is linked', (_name, user) => {
-    expect(mountHome(user).text()).toContain(i18n.global.t('home.refresh.label'))
-  })
-
-  it('is rendered below the distance stats card', () => {
-    const html = mountHome({ isStravaLinked: true }).html()
-    const statsIndex = html.indexOf('data-testid="distance-stats"')
-    const refreshIndex = html.indexOf(i18n.global.t('home.refresh.label'))
-    expect(statsIndex).toBeGreaterThan(-1)
-    expect(refreshIndex).toBeGreaterThan(statsIndex)
+    })
+    expect(wrapper.text()).not.toContain(i18n.global.t('home.refresh.label'))
   })
 })

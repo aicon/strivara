@@ -21,7 +21,11 @@
     "label": "刷新",
     "refreshing": "刷新中…",
     "success": "刷新已开始",
-    "error": "无法刷新活动"
+    "error": "无法刷新活动",
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync"
   },
   "feed": {
     "scopeLabel": "动态范围",

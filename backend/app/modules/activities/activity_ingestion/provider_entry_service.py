@@ -65,6 +65,58 @@ def store_activity_file(
         return None
 
 
+def store_activity_file_result(
+    token_user_id: int,
+    file_path: str,
+    storage: platform_providers.StorageProvider,
+    db: Session,
+    *,
+    source: activity_ingestion_contracts.IngestionSource,
+) -> activity_ingestion_contracts.FileImportResult | None:
+    """Validate an on-disk activity file and return created rows vs similarity skips."""
+    try:
+        return activity_ingestion_pipeline_service.validate_prepare_and_store_file_result(
+            token_user_id,
+            file_path,
+            db,
+            source=source,
+            storage=storage,
+        )
+    except Exception as err:
+        db.rollback()
+        logger.error(
+            "Error in store_activity_file_result",
+            exc_info=err,
+            extra=core_logger.context(file=Path(file_path).name, user_id=token_user_id),
+        )
+        return None
+
+
+def store_parsed_activity_result(
+    token_user_id: int,
+    parsed: activity_contracts.ParsedActivity,
+    db: Session,
+    *,
+    source: activity_ingestion_contracts.IngestionSource,
+) -> activity_ingestion_contracts.FileImportResult | None:
+    """Enrich and persist an already-parsed activity, returning created vs similarity skips."""
+    try:
+        return activity_ingestion_pipeline_service.ingest_parsed_activity_result(
+            token_user_id,
+            parsed,
+            db,
+            source=source,
+        )
+    except Exception as err:
+        db.rollback()
+        logger.error(
+            "Error in store_parsed_activity_result",
+            exc_info=err,
+            extra=core_logger.context(source_kind=source.kind, user_id=token_user_id),
+        )
+        return None
+
+
 def store_parsed_activity(
     token_user_id: int,
     parsed: activity_contracts.ParsedActivity,

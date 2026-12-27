@@ -21,7 +21,11 @@
     "label": "Оновити",
     "refreshing": "Оновлення…",
     "success": "Оновлення розпочато",
-    "error": "Не вдалося оновити активності"
+    "error": "Не вдалося оновити активності",
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync"
   },
   "feed": {
     "scopeLabel": "Область стрічки",

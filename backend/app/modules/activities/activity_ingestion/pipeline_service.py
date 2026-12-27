@@ -298,6 +298,60 @@ def store_activities_from_file(
     return activity_ingestion_contracts.FileImportResult(created=created_activities, already_stored=already_stored)
 
 
+def ingest_parsed_activity_result(
+    token_user_id: int,
+    parsed: activity_contracts.ParsedActivity,
+    db: Session,
+    *,
+    source: activity_ingestion_contracts.IngestionSource,
+) -> activity_ingestion_contracts.FileImportResult:
+    """Enrich and persist an already-parsed activity, splitting created vs duplicate.
+
+    Args:
+        token_user_id: ID of the user the activity belongs to.
+        parsed: Canonical :class:`ParsedActivity` constructed by a provider.
+        db: SQLAlchemy database session.
+        source: Where the activity came from, and any source-specific metadata.
+
+    Returns:
+        :class:`FileImportResult` containing the newly created row or the
+        existing row skipped by the similarity rule.
+    """
+    user = users_integration.get_user(token_user_id, db)
+    if user is None:
+        raise core_exceptions.NotFoundError("User not found")
+    user_privacy_settings = users_integration.get_privacy_settings(user.id, db)
+    if user_privacy_settings is None:
+        raise core_exceptions.NotFoundError("User privacy settings not found")
+
+    if not parsed.activity.timezone:
+        parsed.activity.timezone = user.timezone or core_config.settings.TZ
+
+    garmin_source = source if isinstance(source, activity_ingestion_contracts.GarminSource) else None
+    google_health_source = source if isinstance(source, activity_ingestion_contracts.GoogleHealthSource) else None
+
+    activity_ingestion_enrichment_service.enrich_parsed_activity(
+        parsed.activity,
+        user_id=token_user_id,
+        user_privacy_settings=user_privacy_settings,
+        db=db,
+        from_garmin=garmin_source is not None,
+        provider_gear_id=garmin_source.gear_id if garmin_source else None,
+        garminconnect_gear_id=garmin_source.provider_gear_id if garmin_source else None,
+        google_health_activity_id=(google_health_source.google_health_activity_id if google_health_source else None),
+        activity_type_override=(google_health_source.activity_type if google_health_source else None),
+    )
+
+    if parsed.source is None:
+        parsed.source = activity_contracts.ImportSource(kind=source.kind, content_hash=None)
+
+    stored = activity_integration.store_parsed_activity_result(parsed, db)
+    db.commit()
+    if stored.already_stored:
+        return activity_ingestion_contracts.FileImportResult(created=[], already_stored=[stored.activity])
+    return activity_ingestion_contracts.FileImportResult(created=[stored.activity], already_stored=[])
+
+
 def ingest_parsed_activity(
     token_user_id: int,
     parsed: activity_contracts.ParsedActivity,
@@ -386,6 +440,70 @@ def _finish_bulk_import_file(
     # export's photos today). The source decides what that means — the pipeline
     # stays format- and provider-agnostic.
     source.import_side_artifacts(created_activities, file_base_name, db)
+
+
+def validate_prepare_and_store_file_result(
+    token_user_id: int,
+    file_path: str,
+    db: Session,
+    *,
+    source: activity_ingestion_contracts.IngestionSource,
+    storage: platform_providers.StorageProvider,
+) -> activity_ingestion_contracts.FileImportResult | None:
+    """Validate, decompress, and store one on-disk file, returning created vs duplicates."""
+    _, file_extension = os.path.splitext(file_path)
+    file_extension = file_extension.lower()
+
+    if file_extension not in core_config.SUPPORTED_FILE_FORMATS:
+        raise core_exceptions.UnsupportedFormatError(
+            "File extension not supported. Supported file extensions are .gpx, .fit, .tcx and .gz"
+        )
+
+    core_file_uploads.validate_local_file_sync(
+        file_path,
+        kind=(core_file_uploads.UploadKind.GZIP if file_extension == ".gz" else core_file_uploads.UploadKind.ACTIVITY),
+    )
+
+    _, file_base_name = os.path.split(file_path)
+
+    garmin_connect_activity_id = None
+    if isinstance(source, activity_ingestion_contracts.GarminSource):
+        garmin_connect_activity_id = os.path.basename(file_path).split("_")[0]
+
+    original_path = file_path
+    decompressed_path: str | None = None
+    try:
+        if file_extension == ".gz":
+            file_path, file_extension = core_file_uploads.decompress_gzip(original_path)
+            decompressed_path = file_path
+            file_extension = file_extension.lower()
+            if file_extension not in core_config.SUPPORTED_FILE_FORMATS or file_extension == ".gz":
+                raise core_exceptions.InvalidInputError("Decompressed file extension is not supported")
+            core_file_uploads.validate_local_file_sync(
+                file_path,
+                kind=core_file_uploads.UploadKind.ACTIVITY,
+            )
+
+        stored = store_activities_from_file(
+            token_user_id,
+            file_path,
+            file_extension,
+            file_base_name,
+            db,
+            source=source,
+            storage=storage,
+            garmin_connect_activity_id=garmin_connect_activity_id,
+        )
+        if decompressed_path is not None:
+            core_file_uploads.remove_files([original_path])
+        if isinstance(stored, activity_ingestion_contracts.FileImportResult):
+            return stored
+        if stored is None:
+            return None
+        return activity_ingestion_contracts.FileImportResult(created=list(stored), already_stored=[])
+    finally:
+        if decompressed_path is not None:
+            core_file_uploads.remove_files([decompressed_path])
 
 
 def validate_prepare_and_store_file(

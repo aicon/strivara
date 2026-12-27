@@ -211,8 +211,8 @@ def _ingest_indoor_exercise(
     user_id: int,
     meta: google_health_api_client.ExerciseMetadata,
     client: google_health_api_client.GoogleHealthApiClient,
-) -> activity_schema.ActivityRead | None:
-    """Import a GPS-less Google Health exercise directly via ``ingest_parsed_activity``."""
+) -> activity_ingestion_integration.FileImportResult | None:
+    """Import a GPS-less Google Health exercise directly via ``ingest_parsed_activity_result``."""
     start_dt = tcx_merge.parse_rfc3339(meta.start_time or "")
     end_dt = tcx_merge.parse_rfc3339(meta.end_time or "")
     hr_samples = client.list_heart_rates_for_interval(start_dt, end_dt)
@@ -223,7 +223,7 @@ def _ingest_indoor_exercise(
 
     activity_type_id = tcx_merge.activity_type_from_exercise_type(meta.exercise_type)
     with SessionLocal() as db:
-        created = activity_ingestion_integration.ingest_parsed_activity(
+        result = activity_ingestion_integration.ingest_parsed_activity_result(
             user_id=user_id,
             parsed=parsed,
             db=db,
@@ -233,12 +233,12 @@ def _ingest_indoor_exercise(
                 activity_type=activity_type_id,
             ),
         )
-    if created is not None:
+    if result is not None and result.created:
         logger.info(
             f"User {user_id}: Imported GPS-less Google Health exercise {meta.exercise_id} "
             f"(type={meta.exercise_type}, hr_samples={len(hr_samples)})"
         )
-    return created
+    return result
 
 
 def _refresh_and_persist_token(
@@ -300,7 +300,7 @@ def _ingest_tcx_for_exercise(
     *,
     activity_name: str | None,
     activity_type: int | None,
-) -> list[activity_schema.ActivityRead]:
+) -> activity_ingestion_integration.FileImportResult | None:
     """Validate and ingest a single exported TCX payload through the activity pipeline."""
     safe_id = _SAFE_FILENAME_RE.sub("_", exercise_id)[:80] or "exercise"
     with tempfile.TemporaryDirectory(prefix="ghealth-activity-") as work_dir:
@@ -315,10 +315,10 @@ def _ingest_tcx_for_exercise(
             logger.warning(
                 f"User {user_id}: Google Health TCX for exercise {exercise_id} failed validation: {type(err).__name__}"
             )
-            return []
+            return None
 
         with SessionLocal() as db:
-            parsed = activity_ingestion_integration.ingest_activity_file(
+            return activity_ingestion_integration.ingest_activity_file_result(
                 user_id=user_id,
                 file_path=str(tcx_path),
                 db=db,
@@ -328,31 +328,43 @@ def _ingest_tcx_for_exercise(
                     activity_type=activity_type,
                 ),
             )
-        return parsed or []
 
 
-def get_user_google_health_activities_by_dates(
+def _clear_tombstone_if_needed(user_id: int, exercise_id: str, deleted_ids: set[str]) -> None:
+    """Remove a Google Health tombstone once the user manually re-imported or matched it."""
+    if exercise_id not in deleted_ids:
+        return
+    with SessionLocal() as db:
+        activity_integration.clear_deleted_provider_external_id(user_id, "google_health", exercise_id, db)
+        db.commit()
+    deleted_ids.discard(exercise_id)
+    logger.info(f"User {user_id}: Cleared Google Health tombstone for exercise {exercise_id}")
+
+
+def get_user_google_health_activities_by_dates_summary(
     start_date: datetime,
     end_date: datetime,
     user_id: int,
-) -> list[activity_schema.ActivityRead] | None:
-    """Fetch and ingest a user's Google Health GPS activities within ``[start_date, end_date]``.
-
-    Runs on a worker thread. Network calls run with no DB session open; each
-    dedup check and activity ingestion opens its own short session. Permanent
-    authentication failures unlink the account and notify the user.
+    *,
+    include_deleted: bool = False,
+) -> activity_ingestion_integration.ProviderRefreshSummary | None:
+    """Fetch and ingest Google Health activities, returning created rows vs skipped duplicates.
 
     Args:
         start_date: Inclusive start of the sync window.
         end_date: Inclusive end of the sync window.
         user_id: Owning user ID.
+        include_deleted: When ``False`` (auto/quick refresh), tombstoned exercises
+            are skipped. When ``True`` (manual settings fetch), tombstoned
+            exercises may be re-imported and their tombstone cleared.
 
     Returns:
-        List of stored activities, or ``None`` when Google Health is not linked
-        or an account-level error aborted the sync.
+        :class:`ProviderRefreshSummary`, or ``None`` when Google Health is not
+        linked or an account-level error aborted the sync.
     """
     with SessionLocal() as db:
         user_integrations = user_integrations_crud.get_user_integrations_by_user_id(user_id, db)
+        deleted_ids = activity_integration.list_deleted_provider_external_ids(user_id, "google_health", db)
 
     if user_integrations is None or not user_integrations.google_health_token:
         return None
@@ -379,6 +391,7 @@ def get_user_google_health_activities_by_dates(
         return None
 
     stored: list[activity_schema.ActivityRead] = []
+    skipped_duplicates: list[activity_schema.ActivityRead] = []
     location_forbidden = not client.has_location_scope()
     for point in exercises:
         meta = _extract_exercise_metadata(point)
@@ -386,10 +399,16 @@ def get_user_google_health_activities_by_dates(
         if not meta.resource_name or not meta.exercise_id:
             continue
 
+        if not include_deleted and meta.exercise_id in deleted_ids:
+            logger.info(f"User {user_id}: Skipping deleted Google Health exercise {meta.exercise_id} (tombstoned)")
+            continue
+
         with SessionLocal() as db:
             existing = activity_integration.get_activity_by_google_health_id(meta.exercise_id, user_id, db)
         if existing is not None:
             logger.debug(f"User {user_id}: Google Health exercise {meta.exercise_id} already stored; skipping")
+            if include_deleted:
+                _clear_tombstone_if_needed(user_id, meta.exercise_id, deleted_ids)
             continue
 
         tcx_text: str | None = None
@@ -406,7 +425,12 @@ def get_user_google_health_activities_by_dates(
             except google_health_utils.GoogleHealthAuthError as err:
                 logger.error(f"User {user_id}: Google Health auth failed during TCX export; unlinking account: {err}")
                 google_health_utils.unlink_expired_account(user_id)
-                return stored or None
+                if stored or skipped_duplicates:
+                    return activity_ingestion_integration.ProviderRefreshSummary(
+                        created=stored,
+                        skipped_duplicates=skipped_duplicates,
+                    )
+                return None
             except google_health_api_client.GoogleHealthApiError as err:
                 if err.status_code == 403:
                     location_forbidden = True
@@ -429,19 +453,24 @@ def get_user_google_health_activities_by_dates(
 
         if tcx_text is not None and tcx_merge.has_gps_trackpoints(tcx_text):
             activity_type_id = tcx_merge.activity_type_from_exercise_type(meta.exercise_type)
-            created = _ingest_tcx_for_exercise(
+            result = _ingest_tcx_for_exercise(
                 user_id,
                 meta.exercise_id,
                 tcx_text,
                 activity_name=meta.display_name,
                 activity_type=activity_type_id,
             )
-            if created:
-                logger.info(
-                    f"User {user_id}: Imported Google Health exercise {meta.exercise_id} "
-                    f"(type={meta.exercise_type}, hr_samples={hr_count})"
-                )
-                stored.extend(created)
+            if result is not None:
+                if result.created:
+                    logger.info(
+                        f"User {user_id}: Imported Google Health exercise {meta.exercise_id} "
+                        f"(type={meta.exercise_type}, hr_samples={hr_count})"
+                    )
+                    stored.extend(result.created)
+                if result.already_stored:
+                    skipped_duplicates.extend(result.already_stored)
+                if include_deleted and (result.created or result.already_stored):
+                    _clear_tombstone_if_needed(user_id, meta.exercise_id, deleted_ids)
             continue
 
         # No GPS trackpoints (or 404 / missing location scope):
@@ -459,8 +488,35 @@ def get_user_google_health_activities_by_dates(
             )
             continue
 
-        indoor_created = _ingest_indoor_exercise(user_id, meta, client)
-        if indoor_created is not None:
-            stored.append(indoor_created)
+        indoor_result = _ingest_indoor_exercise(user_id, meta, client)
+        if indoor_result is not None:
+            if indoor_result.created:
+                stored.extend(indoor_result.created)
+            if indoor_result.already_stored:
+                skipped_duplicates.extend(indoor_result.already_stored)
+            if include_deleted and (indoor_result.created or indoor_result.already_stored):
+                _clear_tombstone_if_needed(user_id, meta.exercise_id, deleted_ids)
 
-    return stored
+    return activity_ingestion_integration.ProviderRefreshSummary(
+        created=stored,
+        skipped_duplicates=skipped_duplicates,
+    )
+
+
+def get_user_google_health_activities_by_dates(
+    start_date: datetime,
+    end_date: datetime,
+    user_id: int,
+    *,
+    include_deleted: bool = False,
+) -> list[activity_schema.ActivityRead] | None:
+    """Fetch and ingest a user's Google Health activities within ``[start_date, end_date]``."""
+    summary = get_user_google_health_activities_by_dates_summary(
+        start_date,
+        end_date,
+        user_id,
+        include_deleted=include_deleted,
+    )
+    if summary is None:
+        return None
+    return summary.created

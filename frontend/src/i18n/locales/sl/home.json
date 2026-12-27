@@ -21,7 +21,11 @@
     "label": "Osveži",
     "refreshing": "Osveževanje…",
     "success": "Osveževanje je bilo začeto",
-    "error": "Aktivnosti ni bilo mogoče osvežiti"
+    "error": "Aktivnosti ni bilo mogoče osvežiti",
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync"
   },
   "feed": {
     "scopeLabel": "Obseg vira",

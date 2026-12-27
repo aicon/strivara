@@ -2,7 +2,6 @@
 
 from datetime import datetime, timedelta
 
-import modules.activities.activity.schema as activity_schema
 import modules.activities.activity_ingestion.integration_service as activity_ingestion_integration
 import modules.google_health.activity_utils as google_health_activity_utils
 import modules.users.users_integrations.crud as user_integrations_crud
@@ -15,13 +14,14 @@ def _fetch_window(
     user_id: int,
     window_start: datetime,
     window_end: datetime,
-) -> list[activity_schema.ActivityRead] | None:
+) -> activity_ingestion_integration.ProviderRefreshSummary | None:
     """Fetch and store a user's Google Health activities in the given window.
 
     Automatic hourly refreshes from ``activity_ingestion`` pass a 1-day rolling
     window (non-midnight timestamps). For Google Health, widen that automatic
     window to the 7-day default lookback so delayed Fitbit/cloud TCX exports are
-    picked up automatically while explicit manual date ranges stay exact.
+    picked up automatically while explicit manual date ranges stay exact and
+    allow re-importing previously deleted exercises (``include_deleted=True``).
 
     Args:
         user_id: The user whose Google Health account to pull from.
@@ -29,19 +29,21 @@ def _fetch_window(
         window_end: Inclusive end of the window.
 
     Returns:
-        The stored activities, or ``None`` when Google Health is not linked.
+        A :class:`ProviderRefreshSummary`, or ``None`` when Google Health is not linked.
     """
     is_auto_refresh = (
-        window_end - window_start <= timedelta(days=1, minutes=5)
-        and window_start.time() != datetime.min.time()
+        window_end - window_start <= timedelta(days=1, minutes=5) and window_start.time() != datetime.min.time()
     )
     effective_start = (
         window_end - timedelta(days=google_health_activity_utils.DEFAULT_LOOKBACK_DAYS)
         if is_auto_refresh
         else window_start
     )
-    return google_health_activity_utils.get_user_google_health_activities_by_dates(
-        effective_start, window_end, user_id
+    return google_health_activity_utils.get_user_google_health_activities_by_dates_summary(
+        effective_start,
+        window_end,
+        user_id,
+        include_deleted=not is_auto_refresh,
     )
 
 

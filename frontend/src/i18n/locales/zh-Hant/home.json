@@ -21,7 +21,11 @@
     "label": "重新整理",
     "refreshing": "重新整理中…",
     "success": "已開始重新整理",
-    "error": "無法重新整理活動"
+    "error": "無法重新整理活動",
+    "successImported": "{created} new activities synced",
+    "successImportedWithSkipped": "{created} new activities synced ({skipped} duplicates skipped)",
+    "noNewWithSkipped": "No new activities ({skipped} duplicates skipped)",
+    "noNew": "No new activities to sync"
   },
   "feed": {
     "scopeLabel": "動態範圍",
