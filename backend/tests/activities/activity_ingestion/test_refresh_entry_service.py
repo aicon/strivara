@@ -7,12 +7,15 @@ imported here, which is the point.
 """
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 
 import core.exceptions as core_exceptions
 import modules.activities.activity_ingestion.provider_registry as provider_registry
 import modules.activities.activity_ingestion.refresh_entry_service as refresh_entry_service
+import modules.google_health.activity_utils as google_health_activity_utils
+import modules.google_health.provider_registry as google_health_provider_registry
 
 
 @pytest.fixture(autouse=True)
@@ -119,3 +122,36 @@ class TestRegistry:
 
         assert provider_registry.get("a").name == "a"
         assert provider_registry.get("missing") is None
+
+
+class TestGoogleHealthOnlyRefresh:
+    """``POST /activities/refresh`` fans out over every registered provider."""
+
+    def test_google_health_alone_is_synced_without_other_providers(self):
+
+        google_health_provider_registry.register_activity_provider()
+        window_end = datetime(2026, 1, 10, 12, 30, tzinfo=UTC)
+        window_start = window_end - timedelta(days=1)
+
+        with patch.object(
+            google_health_activity_utils,
+            "get_user_google_health_activities_by_dates",
+            return_value=["gh1"],
+        ) as fetch:
+            result = refresh_entry_service.sync_linked_providers(7, window_start, window_end)
+
+        assert [p.name for p in provider_registry.registered()] == ["google_health"]
+        assert result == ["gh1"]
+        fetch.assert_called_once()
+        assert fetch.call_args.args[2] == 7
+
+    def test_unlinked_google_health_returns_nothing_without_failing(self):
+
+        google_health_provider_registry.register_activity_provider()
+
+        with patch.object(
+            google_health_activity_utils,
+            "get_user_google_health_activities_by_dates",
+            return_value=None,
+        ):
+            assert refresh_entry_service.sync_linked_providers(7) == []

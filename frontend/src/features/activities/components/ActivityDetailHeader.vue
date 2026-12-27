@@ -97,6 +97,11 @@ const garminUrl = computed(() =>
 
 const isOwner = computed(() => isActivityOwner(props.activity, props.currentUserId))
 
+/** Google Health has no public activity page, so the source is a non-clickable badge. */
+const showGoogleHealthSource = computed(
+  () => isOwner.value && !!props.activity.googleHealthActivityId,
+)
+
 const showPrivateNotes = computed(
   () => isActivityOwner(props.activity, props.currentUserId) && !!props.activity.privateNotes,
 )
@@ -170,6 +175,16 @@ const showPrivateNotes = computed(
           >
             <img :src="INTEGRATION_LOGOS.garminApp" alt="" class="size-5 rounded object-contain" />
           </a>
+          <span
+            v-if="showGoogleHealthSource"
+            data-testid="google-health-source"
+            role="img"
+            :title="t('activities.sourceGoogleHealth')"
+            :aria-label="t('activities.sourceGoogleHealth')"
+            class="rounded-input p-1"
+          >
+            <img :src="INTEGRATION_LOGOS.googleHealth" alt="" class="size-5 object-contain" />
+          </span>
           <ActivityActionsMenu v-if="isOwner" :activity="activity" />
         </div>
       </div>

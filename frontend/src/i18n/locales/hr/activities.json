@@ -6,6 +6,7 @@
   "privateNotes": "Privatne bilješke",
   "openInStrava": "Otvori u Strava",
   "openInGarmin": "Otvori u Garmin Connect",
+  "sourceGoogleHealth": "Imported from Google Health",
   "list": {
     "title": "Aktivnosti",
     "subtitle": "Pregledavajte, filtrirajte i sortirajte sve svoje aktivnosti.",

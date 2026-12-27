@@ -149,6 +149,7 @@ export function mapActivity(dto: ActivityDto): Activity {
 
     stravaActivityId: dto.strava_activity_id ?? null,
     garminActivityId: dto.garminconnect_activity_id ?? null,
+    googleHealthActivityId: dto.google_health_activity_id ?? null,
 
     mapThumbnailUrl: dto.map_thumbnail_url ?? null,
 

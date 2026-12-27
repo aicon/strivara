@@ -256,7 +256,9 @@ def refresh_activities(
         Depends(core_dependencies.get_storage),
     ],
 ) -> activity_ingestion_schema.ActivityIngestionJobRead:
-    """Queue a sync of the last 24h from the linked providers (Strava/Garmin).
+    """Queue a sync of the last 24h from every linked provider.
+
+    Covers Strava, Garmin Connect and Google Health.
 
     Returns ``202`` with a job handle; poll
     ``GET /activities/ingestion-jobs/{job_id}`` for the outcome.

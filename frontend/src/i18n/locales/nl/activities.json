@@ -6,6 +6,7 @@
   "privateNotes": "Privénotities",
   "openInStrava": "Openen in Strava",
   "openInGarmin": "Openen in Garmin Connect",
+  "sourceGoogleHealth": "Imported from Google Health",
   "list": {
     "title": "Activiteiten",
     "subtitle": "Blader, filter en sorteer al je activiteiten.",

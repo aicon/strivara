@@ -283,6 +283,7 @@ export interface Activity {
 
   stravaActivityId: number | null
   garminActivityId: number | null
+  googleHealthActivityId: string | null
 
   /**
    * Servable URL of the pre-rendered static map thumbnail, when one exists and

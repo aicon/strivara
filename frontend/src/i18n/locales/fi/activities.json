@@ -6,6 +6,7 @@
   "privateNotes": "Yksityiset muistiinpanot",
   "openInStrava": "Avaa Stravassa",
   "openInGarmin": "Avaa Garmin Connectissa",
+  "sourceGoogleHealth": "Imported from Google Health",
   "list": {
     "title": "Aktiviteetit",
     "subtitle": "Selaa, suodata ja lajittele kaikki aktiviteettisi.",

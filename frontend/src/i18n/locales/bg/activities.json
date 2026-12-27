@@ -6,6 +6,7 @@
   "privateNotes": "Лични бележки",
   "openInStrava": "Отвори в Strava",
   "openInGarmin": "Отвори в Garmin Connect",
+  "sourceGoogleHealth": "Imported from Google Health",
   "list": {
     "title": "Активности",
     "subtitle": "Разглеждайте, филтрирайте и сортирайте всичките си активности.",

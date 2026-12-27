@@ -20,6 +20,7 @@ const baseDto: UserProfileDto = {
   photo_path: '/api/v1/users/7/photo?t=sig',
   is_strava_linked: 1,
   is_garminconnect_linked: 0,
+  is_google_health_linked: 0,
   has_local_password: true,
   units: 'metric',
   currency: 'euro',
@@ -42,6 +43,7 @@ describe('mapUserProfile', () => {
       avatarUrl: 'https://cdn.test/api/v1/users/7/photo?t=sig',
       isStravaLinked: true,
       isGarminConnectLinked: false,
+      isGoogleHealthLinked: false,
       hasLocalPassword: true,
       units: 'metric',
       currency: 'euro',
@@ -54,6 +56,16 @@ describe('mapUserProfile', () => {
 
     expect(user.isStravaLinked).toBe(false)
     expect(user.isGarminConnectLinked).toBe(true)
+  })
+
+  it('maps is_google_health_linked to isGoogleHealthLinked', () => {
+    expect(mapUserProfile({ ...baseDto, is_google_health_linked: 1 }).isGoogleHealthLinked).toBe(true)
+    expect(mapUserProfile({ ...baseDto, is_google_health_linked: null }).isGoogleHealthLinked).toBe(
+      false,
+    )
+    expect(mapUserProfile({ ...baseDto, is_google_health_linked: undefined }).isGoogleHealthLinked).toBe(
+      false,
+    )
   })
 
   it('treats null/undefined link flags as false', () => {

@@ -6,6 +6,7 @@
   "privateNotes": "Privačios pastabos",
   "openInStrava": "Atidaryti Strava",
   "openInGarmin": "Atidaryti Garmin Connect",
+  "sourceGoogleHealth": "Imported from Google Health",
   "list": {
     "title": "Veiklos",
     "subtitle": "Naršykite, filtruokite ir rūšiuokite visas savo veiklas.",

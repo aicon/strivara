@@ -6,6 +6,7 @@
   "privateNotes": "Özel notlar",
   "openInStrava": "Strava'da aç",
   "openInGarmin": "Garmin Connect'te aç",
+  "sourceGoogleHealth": "Imported from Google Health",
   "list": {
     "title": "Etkinlikler",
     "subtitle": "Tüm etkinliklerinize göz atın, filtreleyin ve sıralayın.",

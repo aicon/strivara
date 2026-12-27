@@ -67,6 +67,7 @@ function uploadJob(overrides: Partial<ActivityIngestionJob> = {}): ActivityInges
     filename: 'ride.gpx',
     status: 'pending',
     activity_ids: [],
+    skipped_duplicates: [],
     created_at: '2026-07-28T10:00:00Z',
     updated_at: '2026-07-28T10:00:00Z',
     ...overrides,

@@ -6,6 +6,7 @@
   "privateNotes": "Soukromé poznámky",
   "openInStrava": "Otevřít ve službě Strava",
   "openInGarmin": "Otevřít v Garmin Connect",
+  "sourceGoogleHealth": "Imported from Google Health",
   "list": {
     "title": "Aktivity",
     "subtitle": "Procházejte, filtrujte a řaďte všechny své aktivity.",

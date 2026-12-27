@@ -122,6 +122,10 @@ def enrich_parsed_activity(
             activity, for a Garmin sync.
         garmin_connect_activity_id: The Garmin Connect activity id, for a Garmin
             sync.
+        google_health_activity_id: The Google Health exercise id, for a Google
+            Health sync.
+        activity_type_override: Optional explicit activity type code overriding
+            the parsed value.
     """
     for key, value in build_activity_privacy_kwargs(user_privacy_settings).items():
         setattr(activity, key, value)
@@ -243,7 +247,7 @@ def enrich_parsed_activity(
         activity.calories = cal_res.calories
     elif raw_cal_num is not None and raw_cal_num > 0:
         # Estimation failed or returned 0 — preserve the original file value
-        activity.calories = int(round(raw_cal_num))
+        activity.calories = round(raw_cal_num)
     else:
         activity.calories = cal_res.calories
     import_info = dict(getattr(activity, "import_info", None) or {})

@@ -6,6 +6,7 @@
   "privateNotes": "Private Notizen",
   "openInStrava": "In Strava öffnen",
   "openInGarmin": "In Garmin Connect öffnen",
+  "sourceGoogleHealth": "Imported from Google Health",
   "list": {
     "title": "Aktivitäten",
     "subtitle": "Durchsuche, filtere und sortiere alle deine Aktivitäten.",

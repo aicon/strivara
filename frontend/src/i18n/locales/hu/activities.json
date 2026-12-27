@@ -6,6 +6,7 @@
   "privateNotes": "Privát jegyzetek",
   "openInStrava": "Megnyitás a Strava oldalon",
   "openInGarmin": "Megnyitás a Garmin Connectben",
+  "sourceGoogleHealth": "Google Health-ből importálva",
   "list": {
     "title": "Tevékenységek",
     "subtitle": "Böngészd, szűrd és rendezd az összes tevékenységedet.",

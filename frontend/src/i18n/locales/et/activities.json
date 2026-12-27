@@ -6,6 +6,7 @@
   "privateNotes": "Privaatsed märkmed",
   "openInStrava": "Ava Stravas",
   "openInGarmin": "Ava Garmin Connectis",
+  "sourceGoogleHealth": "Imported from Google Health",
   "list": {
     "title": "Tegevused",
     "subtitle": "Sirvi, filtreeri ja sorteeri kõiki oma tegevusi.",

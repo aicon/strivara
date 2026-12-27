@@ -61,6 +61,7 @@ export function makeActivity(overrides: Partial<Activity> = {}): Activity {
     totalCycles: null,
     stravaActivityId: null,
     garminActivityId: null,
+    googleHealthActivityId: null,
     mapThumbnailUrl: null,
     ...overrides,
     privacy: { ...NO_PRIVACY, ...overrides.privacy },

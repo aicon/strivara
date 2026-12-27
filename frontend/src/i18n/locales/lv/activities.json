@@ -6,6 +6,7 @@
   "privateNotes": "Privātās piezīmes",
   "openInStrava": "Atvērt Strava",
   "openInGarmin": "Atvērt Garmin Connect",
+  "sourceGoogleHealth": "Imported from Google Health",
   "list": {
     "title": "Aktivitātes",
     "subtitle": "Pārlūkojiet, filtrējiet un kārtojiet visas savas aktivitātes.",
