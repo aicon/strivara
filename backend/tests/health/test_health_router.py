@@ -145,3 +145,44 @@ class TestReadHealthDailyStats:
         data = response.json()
         assert data["weight"]["weight"] == 105.4
         assert data["weight"]["bmi"] == pytest.approx(105.4 / (1.8**2))
+
+    @patch("modules.health.router.health_weight_crud.get_latest_weight_by_user_id")
+    @patch("modules.health.router.health_sleep_crud.get_health_sleep_by_date_and_user_id")
+    @patch("modules.health.router.health_steps_crud.get_latest_steps_by_user_id")
+    @patch("modules.health.router.health_fasting_crud.get_active_fasting_by_user_id")
+    @patch("modules.health.router.health_water_crud.get_health_water_by_date_and_user_id")
+    @patch("modules.health.router.health_poop_crud.get_health_poop_by_date_and_user_id")
+    @patch("modules.health.router.users_utils.user_local_today", return_value=date(2024, 1, 15))
+    def test_sleep_returned_when_hrv_status_is_none(
+        self,
+        _mock_today,
+        mock_poop,
+        mock_water,
+        mock_fasting,
+        mock_steps,
+        mock_sleep,
+        mock_weight,
+        mock_db,
+    ):
+        client = TestClient(_build_app(mock_db))
+        mock_sleep.return_value = MagicMock(
+            total_sleep_seconds=27000,
+            resting_heart_rate=52,
+            hrv_status=None,
+            avg_skin_temp_deviation=0.2,
+        )
+        mock_weight.return_value = None
+        mock_steps.return_value = None
+        mock_fasting.return_value = None
+        mock_water.return_value = None
+        mock_poop.return_value = None
+
+        response = client.get("/health/stats/daily", headers={"Authorization": "Bearer x"})
+        assert response.status_code == 200
+        data = response.json()
+        assert data["sleep"] == {
+            "total_sleep_seconds": 27000,
+            "resting_heart_rate": 52,
+            "hrv_status": None,
+            "avg_skin_temp_deviation": 0.2,
+        }

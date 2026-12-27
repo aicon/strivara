@@ -12,6 +12,7 @@ interface GoogleHealthConfigDto {
   has_user_client: boolean
   redirect_uri: string
   scopes: string[]
+  missing_sleep_scope?: boolean
 }
 
 interface GoogleHealthAuthorizeDto {
@@ -30,6 +31,7 @@ export async function fetchGoogleHealthConfig(): Promise<GoogleHealthConfig> {
     hasUserClient: dto.has_user_client,
     redirectUri: dto.redirect_uri,
     scopes: dto.scopes,
+    missingSleepScope: dto.missing_sleep_scope ?? false,
   }
 }
 
@@ -81,6 +83,16 @@ export async function completeGoogleHealthLink(state: string, code: string): Pro
 export async function retrieveGoogleHealthActivities(range: DateRange): Promise<void> {
   await apiFetch(
     `/google-health/activities?start_date=${encodeURIComponent(range.startDate)}&end_date=${encodeURIComponent(range.endDate)}`,
+    { responseType: 'void' },
+  )
+}
+
+/**
+ * Queues a background import of Google Health daily health metrics in the given date window.
+ */
+export async function retrieveGoogleHealthHealth(range: DateRange): Promise<void> {
+  await apiFetch(
+    `/google-health/health?start_date=${encodeURIComponent(range.startDate)}&end_date=${encodeURIComponent(range.endDate)}`,
     { responseType: 'void' },
   )
 }

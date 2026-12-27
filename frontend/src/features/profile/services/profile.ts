@@ -68,6 +68,9 @@ export function mapProfileDetails(dto: ProfileDto): ProfileDetails {
     googleHealthLinked:
       (dto as ProfileDto & { is_google_health_linked?: number | null }).is_google_health_linked ===
       1,
+    googleHealthMissingSleepScope:
+      (dto as ProfileDto & { google_health_missing_sleep_scope?: boolean | null })
+        .google_health_missing_sleep_scope === true,
     photoPath: dto.photo_path ?? null,
     avatarUrl: resolveAvatarUrl(dto.photo_path),
     privacy: mapPrivacySettings(dto),

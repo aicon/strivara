@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode
 
@@ -22,6 +22,15 @@ IDENTITY_URL = f"{API_BASE}/users/me/identity"
 _REQUEST_TIMEOUT_SECONDS = 120
 _RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 _MAX_BACKOFF_SECONDS = 60.0
+_MAX_DAILY_ROLLUP_DAYS = 90
+_MIN_UTC_DATETIME = datetime.min.replace(tzinfo=UTC)
+
+_SLEEP_STAGE_MAP: dict[str, int] = {
+    "DEEP": 0,
+    "LIGHT": 1,
+    "REM": 2,
+    "AWAKE": 3,
+}
 
 # Package / origin substrings that identify exercises written by Strivara Mobile
 # into Health Connect so we never echo-import our own recordings back.
@@ -120,8 +129,268 @@ def _parse_retry_after(header_value: str | None) -> float | None:
     return min(seconds, _MAX_BACKOFF_SECONDS)
 
 
+def _first_present(mapping: dict[str, Any], *keys: str) -> Any:
+    """Return the first value in ``mapping`` for ``keys`` that is not ``None``."""
+    for key in keys:
+        value = mapping.get(key)
+        if value is not None:
+            return value
+    return None
+
+
+def _to_int(value: Any) -> int | None:
+    """Convert Discovery v4 int64/numeric fields (often JSON strings) to ``int``."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    try:
+        return round(float(str(value).strip()))
+    except (TypeError, ValueError):
+        return None
+
+
+def _to_float(value: Any) -> float | None:
+    """Convert Discovery v4 numeric/string fields to ``float``."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _civil_datetime_dict(day: date) -> dict[str, int]:
+    """Build a Google Health ``CivilDateTime`` object at midnight for ``day``."""
+    return {
+        "year": day.year,
+        "month": day.month,
+        "day": day.day,
+        "hours": 0,
+        "minutes": 0,
+        "seconds": 0,
+    }
+
+
+def _parse_civil_date(value: Any) -> date | None:
+    """Parse a Google Health date / civilDateTime (dict or ISO string) into a ``date``."""
+    if value is None:
+        return None
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    if isinstance(value, dict):
+        year = _to_int(value.get("year"))
+        month = _to_int(value.get("month"))
+        day = _to_int(value.get("day"))
+        if year and month and day:
+            try:
+                return date(year, month, day)
+            except ValueError:
+                return None
+        return None
+    if isinstance(value, str):
+        raw = value.strip()
+        if len(raw) >= 10:
+            try:
+                return date.fromisoformat(raw[:10])
+            except ValueError:
+                return None
+    return None
+
+
+def _parse_civil_datetime_as_utc(value: Any) -> datetime | None:
+    """Parse a civil wall-clock timestamp into a UTC-labelled ``datetime``.
+
+    Matches Garmin's ``sleep_*_time_local`` convention where the stored UTC
+    components represent the sleeper's wall clock.
+    """
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        year = _to_int(value.get("year"))
+        month = _to_int(value.get("month"))
+        day = _to_int(value.get("day"))
+        if not (year and month and day):
+            return None
+        hours = _to_int(value.get("hours")) or 0
+        minutes = _to_int(value.get("minutes")) or 0
+        seconds = _to_int(value.get("seconds")) or 0
+        try:
+            return datetime(year, month, day, hours, minutes, seconds, tzinfo=UTC)
+        except ValueError:
+            return None
+    if isinstance(value, str):
+        raw = value.strip()
+        if not raw:
+            return None
+        # Strip any trailing Z or offset so wall-clock components are preserved.
+        dt = tcx_merge.parse_rfc3339(raw)
+        if dt is not None:
+            return dt.replace(tzinfo=UTC)
+        try:
+            return datetime.fromisoformat(raw).replace(tzinfo=UTC)
+        except ValueError:
+            return None
+    return None
+
+
+def _parse_iso_to_utc(value: Any) -> datetime | None:
+    """Parse an ISO-8601 / RFC3339 timestamp string into a UTC-normalized ``datetime``."""
+    if not isinstance(value, str):
+        return None
+    raw = value.strip()
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def _extract_sample_time_key(sample: dict[str, Any]) -> tuple[date | None, datetime]:
+    """Extract ``(local_date, utc_timestamp)`` from a ``sampleTime`` object."""
+    civil = sample.get("civilTime") or sample.get("civil_time")
+    physical = sample.get("physicalTime") or sample.get("physical_time")
+    day = _parse_civil_date(civil) or _parse_civil_date(physical)
+    sort_dt = _parse_iso_to_utc(physical)
+    if sort_dt is None:
+        sort_dt = _parse_iso_to_utc(civil)
+    if sort_dt is None:
+        sort_dt = _parse_civil_datetime_as_utc(civil)
+    if sort_dt is None and day is not None:
+        sort_dt = datetime(day.year, day.month, day.day, tzinfo=UTC)
+    return day, (sort_dt if sort_dt is not None else _MIN_UTC_DATETIME)
+
+
+def _parse_sleep_point(point: dict[str, Any]) -> tuple[date, dict[str, Any], bool, bool] | None:
+    """Parse one Google Health sleep dataPoint into normalized fields.
+
+    Returns:
+        ``(calendar_date, parsed_dict, is_main_sleep, is_nap)`` or ``None`` if unusable.
+    """
+    sleep = point.get("sleep") or {}
+    if not isinstance(sleep, dict):
+        return None
+    interval = sleep.get("interval") or {}
+    civil_end = interval.get("civilEndTime") or interval.get("civil_end_time")
+    end_time_raw = interval.get("endTime") or interval.get("end_time")
+    civil_start = interval.get("civilStartTime") or interval.get("civil_start_time")
+    start_time_raw = interval.get("startTime") or interval.get("start_time")
+
+    cal_date = _parse_civil_date(civil_end) or _parse_civil_date(end_time_raw)
+    if cal_date is None:
+        return None
+
+    sleep_type = str(sleep.get("type") or sleep.get("sleepType") or "").strip().upper()
+    raw_metadata = sleep.get("metadata")
+    metadata: dict[str, Any] = raw_metadata if isinstance(raw_metadata, dict) else {}
+    is_nap = sleep_type == "NAP" or bool(sleep.get("isNap")) or bool(metadata.get("isNap"))
+    main_flag = _first_present(sleep, "mainSleep", "main_sleep")
+    if main_flag is None:
+        main_flag = _first_present(metadata, "mainSleep", "main_sleep")
+    is_main_sleep = bool(main_flag)
+
+    summary = sleep.get("summary") or {}
+    minutes_asleep = _to_int(_first_present(summary, "minutesAsleep", "minutes_asleep"))
+    minutes_awake = _to_int(_first_present(summary, "minutesAwake", "minutes_awake"))
+    total_sleep_seconds = minutes_asleep * 60 if minutes_asleep is not None else None
+    awake_sleep_seconds = minutes_awake * 60 if minutes_awake is not None else None
+
+    deep_seconds: int | None = None
+    light_seconds: int | None = None
+    rem_seconds: int | None = None
+    awake_from_summary: int | None = None
+    awake_count: int | None = None
+
+    stages_summary = summary.get("stagesSummary") or summary.get("stages_summary")
+    if isinstance(stages_summary, list):
+        for entry in stages_summary:
+            if not isinstance(entry, dict):
+                continue
+            stage_key = str(entry.get("type") or entry.get("stageType") or "").strip().upper()
+            mins = _to_int(entry.get("minutes"))
+            secs = mins * 60 if mins is not None else None
+            if stage_key == "DEEP":
+                deep_seconds = secs
+            elif stage_key == "LIGHT":
+                light_seconds = secs
+            elif stage_key == "REM":
+                rem_seconds = secs
+            elif stage_key == "AWAKE":
+                awake_from_summary = secs
+                awake_count = _to_int(entry.get("count"))
+    elif isinstance(stages_summary, dict):
+        for raw_key, entry in stages_summary.items():
+            stage_key = str(raw_key).strip().upper()
+            mins = _to_int(entry.get("minutes")) if isinstance(entry, dict) else _to_int(entry)
+            secs = mins * 60 if mins is not None else None
+            if stage_key == "DEEP":
+                deep_seconds = secs
+            elif stage_key == "LIGHT":
+                light_seconds = secs
+            elif stage_key == "REM":
+                rem_seconds = secs
+            elif stage_key == "AWAKE":
+                awake_from_summary = secs
+                if isinstance(entry, dict):
+                    awake_count = _to_int(entry.get("count"))
+
+    if awake_sleep_seconds is None and awake_from_summary is not None:
+        awake_sleep_seconds = awake_from_summary
+
+    parsed_stages: list[dict[str, Any]] = []
+    for stage in sleep.get("stages") or []:
+        if not isinstance(stage, dict):
+            continue
+        stage_name = str(stage.get("type") or stage.get("stageType") or "").strip().upper()
+        stage_type = _SLEEP_STAGE_MAP.get(stage_name)
+        if stage_type is None:
+            continue
+        st_gmt = tcx_merge.parse_rfc3339(str(stage.get("startTime") or stage.get("start_time") or ""))
+        en_gmt = tcx_merge.parse_rfc3339(str(stage.get("endTime") or stage.get("end_time") or ""))
+        duration = int((en_gmt - st_gmt).total_seconds()) if (st_gmt and en_gmt and en_gmt >= st_gmt) else None
+        parsed_stages.append(
+            {
+                "stage_type": stage_type,
+                "start_time_gmt": st_gmt,
+                "end_time_gmt": en_gmt,
+                "duration_seconds": duration,
+            }
+        )
+
+    start_gmt = tcx_merge.parse_rfc3339(str(start_time_raw or ""))
+    end_gmt = tcx_merge.parse_rfc3339(str(end_time_raw or ""))
+    start_local = _parse_civil_datetime_as_utc(civil_start)
+    end_local = _parse_civil_datetime_as_utc(civil_end)
+    if start_local is not None and end_local is not None and start_local >= end_local:
+        start_local = None
+        end_local = None
+
+    if total_sleep_seconds is None and start_gmt and end_gmt and end_gmt > start_gmt:
+        total_sleep_seconds = int((end_gmt - start_gmt).total_seconds())
+
+    record = {
+        "google_health_sleep_id": point_id(point) or None,
+        "sleep_start_time_gmt": start_gmt,
+        "sleep_end_time_gmt": end_gmt,
+        "sleep_start_time_local": start_local,
+        "sleep_end_time_local": end_local,
+        "total_sleep_seconds": total_sleep_seconds,
+        "deep_sleep_seconds": deep_seconds,
+        "light_sleep_seconds": light_seconds,
+        "rem_sleep_seconds": rem_seconds,
+        "awake_sleep_seconds": awake_sleep_seconds,
+        "awake_count": awake_count,
+        "sleep_stages": parsed_stages or None,
+    }
+    return cal_date, record, is_main_sleep, is_nap
+
+
 class GoogleHealthApiClient:
-    """HTTP client for Google Health API v4 (Phase 1: identity, exercises, TCX, HR)."""
+    """HTTP client for Google Health API v4 (activities, TCX, HR, and daily health metrics)."""
 
     def __init__(
         self,
@@ -142,6 +411,7 @@ class GoogleHealthApiClient:
         self._max_retries = max(0, max_retries)
         self._base_backoff = max(0.0, base_backoff_seconds)
         self._hr_forbidden = False
+        self._sleep_forbidden = False
 
     def has_metrics_scope(self) -> bool:
         """Return True if stored scopes include health metrics (or scopes are unknown)."""
@@ -149,17 +419,35 @@ class GoogleHealthApiClient:
             return True
         return google_health_utils.METRICS_SCOPE in self._scopes.split()
 
-    def _headers(self, accept: str | None = None) -> dict[str, str]:
-        return {
+    def has_sleep_scope(self) -> bool:
+        """Return True if stored scopes include sleep (or scopes are unknown)."""
+        if not self._scopes:
+            return True
+        return google_health_utils.SLEEP_SCOPE in self._scopes.split()
+
+    def _headers(self, accept: str | None = None, *, content_type: str | None = None) -> dict[str, str]:
+        headers = {
             "Authorization": f"Bearer {self._access_token}",
             "Accept": accept or "application/json",
         }
+        if content_type:
+            headers["Content-Type"] = content_type
+        return headers
 
-    def _get(self, url: str, *, accept: str | None = None) -> requests.Response:
-        """Perform a GET request with single 401 refresh-retry and 429/5xx backoff.
+    def _request(
+        self,
+        method: str,
+        url: str,
+        *,
+        json_body: dict[str, Any] | None = None,
+        accept: str | None = None,
+    ) -> requests.Response:
+        """Perform an HTTP request with single 401 refresh-retry and 429/5xx backoff.
 
         Args:
+            method: HTTP method (``GET`` or ``POST``).
             url: Absolute Google Health API URL.
+            json_body: Optional JSON body for POST requests.
             accept: Optional ``Accept`` header override.
 
         Returns:
@@ -171,7 +459,19 @@ class GoogleHealthApiClient:
         refreshed = False
         attempt = 0
         while True:
-            resp = self._session.get(url, headers=self._headers(accept), timeout=_REQUEST_TIMEOUT_SECONDS)
+            if method == "POST":
+                resp = self._session.post(
+                    url,
+                    headers=self._headers(accept, content_type="application/json"),
+                    json=json_body,
+                    timeout=_REQUEST_TIMEOUT_SECONDS,
+                )
+            else:
+                resp = self._session.get(
+                    url,
+                    headers=self._headers(accept),
+                    timeout=_REQUEST_TIMEOUT_SECONDS,
+                )
 
             if resp.status_code == 401:
                 if not refreshed and self._refresh_callback is not None:
@@ -196,6 +496,14 @@ class GoogleHealthApiClient:
                 continue
 
             return resp
+
+    def _get(self, url: str, *, accept: str | None = None) -> requests.Response:
+        """Perform a GET request with 401 refresh-retry and 429/5xx backoff."""
+        return self._request("GET", url, accept=accept)
+
+    def _post(self, url: str, json_body: dict[str, Any]) -> requests.Response:
+        """Perform a POST request with 401 refresh-retry and 429/5xx backoff."""
+        return self._request("POST", url, json_body=json_body)
 
     def verify_identity(self) -> dict[str, Any]:
         """Verify that the Google account is linked to Google Health / Fitbit.
@@ -315,7 +623,7 @@ class GoogleHealthApiClient:
         samples: list[tuple[datetime, int]] = []
         for point in points:
             hr = point.get("heartRate") or point.get("heart_rate") or {}
-            bpm_raw = hr.get("beatsPerMinute") or hr.get("beats_per_minute")
+            bpm_raw = _first_present(hr, "beatsPerMinute", "beats_per_minute")
             sample = hr.get("sampleTime") or hr.get("sample_time") or {}
             sample_time = sample.get("physicalTime") or sample.get("physical_time")
             if bpm_raw is None or not sample_time:
@@ -410,3 +718,351 @@ class GoogleHealthApiClient:
         samples = self._heart_rates_for_export(text, start_time, end_time)
         text = tcx_merge.merge_heart_rate_into_tcx(text, samples, lap_avg_bpm=average_hr_bpm)
         return text, len(samples)
+
+    # ------------------------------------------------------------------
+    # Phase 2: Daily health & body metrics
+    # ------------------------------------------------------------------
+
+    def _reconcile_data_points(
+        self,
+        data_type: str,
+        *,
+        filter_expr: str | None = None,
+        page_size: int = 25,
+        on_forbidden: Callable[[], None] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Paginate a Google Health v4 ``:reconcile`` endpoint with 403 graceful fallback.
+
+        Args:
+            data_type: Google Health dataType segment (e.g. ``sleep``).
+            filter_expr: Optional filter query parameter.
+            page_size: Page size per request.
+            on_forbidden: Optional callback invoked when HTTP 403 is received.
+
+        Returns:
+            Collected list of raw dataPoint dicts (empty on 403 or non-auth error).
+        """
+        points: list[dict[str, Any]] = []
+        page_token: str | None = None
+        while True:
+            params: dict[str, str] = {"pageSize": str(page_size)}
+            if filter_expr:
+                params["filter"] = filter_expr
+            if page_token:
+                params["pageToken"] = page_token
+            url = f"{API_BASE}/users/me/dataTypes/{data_type}/dataPoints:reconcile?{urlencode(params)}"
+            resp = self._get(url)
+            if resp.status_code == 403:
+                if on_forbidden is not None:
+                    on_forbidden()
+                logger.warning(
+                    f"Google Health {data_type}:reconcile returned 403 (missing scope); skipping {data_type}"
+                )
+                return []
+            if resp.status_code >= 400:
+                logger.warning(f"Google Health {data_type}:reconcile failed: HTTP {resp.status_code}")
+                return []
+            data = resp.json()
+            points.extend(data.get("dataPoints") or [])
+            page_token = data.get("nextPageToken") or None
+            if not page_token:
+                break
+        return points
+
+    def list_daily_steps(self, start_date: date, end_date: date) -> dict[date, int]:
+        """Fetch daily step totals over ``[start_date, end_date]`` via ``:dailyRollUp``.
+
+        Automatically chunks requests exceeding 90 days into ``<= 90``-day windows.
+
+        Args:
+            start_date: Inclusive civil start date.
+            end_date: Inclusive civil end date.
+
+        Returns:
+            Mapping of local calendar date to integer step count.
+        """
+        if start_date > end_date:
+            return {}
+
+        url = f"{API_BASE}/users/me/dataTypes/steps/dataPoints:dailyRollUp"
+        totals: dict[date, int] = {}
+        chunk_start = start_date
+        while chunk_start <= end_date:
+            chunk_end = min(end_date, chunk_start + timedelta(days=_MAX_DAILY_ROLLUP_DAYS - 1))
+            chunk_end_exclusive = chunk_end + timedelta(days=1)
+            page_token: str | None = None
+            while True:
+                body: dict[str, Any] = {
+                    "range": {
+                        "start": _civil_datetime_dict(chunk_start),
+                        "end": _civil_datetime_dict(chunk_end_exclusive),
+                    },
+                    "windowSizeDays": 1,
+                }
+                if page_token:
+                    body["pageToken"] = page_token
+                resp = self._post(url, body)
+                if resp.status_code == 403:
+                    logger.warning("Google Health steps:dailyRollUp returned 403; skipping steps")
+                    return totals
+                if resp.status_code >= 400:
+                    logger.warning(f"Google Health steps:dailyRollUp failed: HTTP {resp.status_code}")
+                    break
+                data = resp.json()
+                items = data.get("rollupDataPoints") or data.get("dataPoints") or []
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    day = _parse_civil_date(item.get("civilStartTime") or item.get("civil_start_time"))
+                    steps_obj = item.get("steps") or {}
+                    count = _to_int(_first_present(steps_obj, "countSum", "count_sum"))
+                    if day is not None and count is not None and count >= 0:
+                        totals[day] = count
+                page_token = data.get("nextPageToken") or None
+                if not page_token:
+                    break
+            chunk_start = chunk_end_exclusive
+        return totals
+
+    def list_sleep_sessions(self, start_date: date, end_date: date) -> dict[date, dict[str, Any]]:
+        """Fetch and select the main sleep session per calendar day in ``[start_date, end_date]``.
+
+        Gracefully returns an empty dict if the user's token lacks the sleep scope
+        or Google returns HTTP 403 (never unlinks the account).
+
+        Args:
+            start_date: Inclusive civil start date.
+            end_date: Inclusive civil end date.
+
+        Returns:
+            Mapping of calendar date to normalized sleep field dict.
+        """
+        if start_date > end_date or self._sleep_forbidden or not self.has_sleep_scope():
+            return {}
+
+        end_exclusive = (end_date + timedelta(days=1)).isoformat()
+        filt = (
+            f'sleep.interval.civil_end_time >= "{start_date.isoformat()}" AND '
+            f'sleep.interval.civil_end_time < "{end_exclusive}"'
+        )
+
+        def _mark_sleep_forbidden() -> None:
+            self._sleep_forbidden = True
+
+        points = self._reconcile_data_points(
+            "sleep",
+            filter_expr=filt,
+            page_size=25,
+            on_forbidden=_mark_sleep_forbidden,
+        )
+
+        by_date: dict[date, list[tuple[dict[str, Any], bool, bool]]] = {}
+        for point in points:
+            parsed = _parse_sleep_point(point)
+            if parsed is None:
+                continue
+            cal_date, record, is_main, is_nap = parsed
+            by_date.setdefault(cal_date, []).append((record, is_main, is_nap))
+
+        selected: dict[date, dict[str, Any]] = {}
+        for cal_date, sessions in by_date.items():
+            main_candidates = [rec for rec, is_main, _ in sessions if is_main]
+            if main_candidates:
+                chosen = max(main_candidates, key=lambda r: r.get("total_sleep_seconds") or 0)
+            else:
+                non_nap = [rec for rec, _, is_nap in sessions if not is_nap]
+                if not non_nap:
+                    continue
+                chosen = max(non_nap, key=lambda r: r.get("total_sleep_seconds") or 0)
+
+            nap_seconds = sum((rec.get("total_sleep_seconds") or 0) for rec, _, is_nap in sessions if is_nap)
+            if nap_seconds > 0:
+                chosen = {**chosen, "nap_time_seconds": nap_seconds}
+            selected[cal_date] = chosen
+        return selected
+
+    def list_daily_resting_heart_rate(self, start_date: date, end_date: date) -> dict[date, int]:
+        """Fetch daily resting heart rate (bpm) over ``[start_date, end_date]``."""
+        if start_date > end_date or not self.has_metrics_scope():
+            return {}
+        end_exclusive = (end_date + timedelta(days=1)).isoformat()
+        filt = (
+            f'daily_resting_heart_rate.date >= "{start_date.isoformat()}" AND '
+            f'daily_resting_heart_rate.date < "{end_exclusive}"'
+        )
+        points = self._reconcile_data_points("daily-resting-heart-rate", filter_expr=filt, page_size=100)
+        result: dict[date, int] = {}
+        for point in points:
+            obj = point.get("dailyRestingHeartRate") or point.get("daily_resting_heart_rate") or {}
+            day = _parse_civil_date(obj.get("date"))
+            bpm = _to_int(_first_present(obj, "beatsPerMinute", "beats_per_minute"))
+            if day is not None and bpm is not None and 20 <= bpm <= 220:
+                result[day] = bpm
+        return result
+
+    def list_daily_hrv(self, start_date: date, end_date: date) -> dict[date, float]:
+        """Fetch daily HRV RMSSD (milliseconds) over ``[start_date, end_date]``."""
+        if start_date > end_date or not self.has_metrics_scope():
+            return {}
+        end_exclusive = (end_date + timedelta(days=1)).isoformat()
+        filt = (
+            f'daily_heart_rate_variability.date >= "{start_date.isoformat()}" AND '
+            f'daily_heart_rate_variability.date < "{end_exclusive}"'
+        )
+        points = self._reconcile_data_points("daily-heart-rate-variability", filter_expr=filt, page_size=100)
+        result: dict[date, float] = {}
+        for point in points:
+            obj = point.get("dailyHeartRateVariability") or point.get("daily_heart_rate_variability") or {}
+            day = _parse_civil_date(obj.get("date"))
+            rmssd = _to_float(
+                _first_present(
+                    obj,
+                    "averageHeartRateVariabilityMilliseconds",
+                    "average_heart_rate_variability_milliseconds",
+                )
+            )
+            if day is not None and rmssd is not None and rmssd >= 0:
+                result[day] = round(rmssd, 2)
+        return result
+
+    def list_daily_spo2(self, start_date: date, end_date: date) -> dict[date, dict[str, int | None]]:
+        """Fetch daily SpO2 average/min/max percentages over ``[start_date, end_date]``."""
+        if start_date > end_date or not self.has_metrics_scope():
+            return {}
+        end_exclusive = (end_date + timedelta(days=1)).isoformat()
+        filt = (
+            f'daily_oxygen_saturation.date >= "{start_date.isoformat()}" AND '
+            f'daily_oxygen_saturation.date < "{end_exclusive}"'
+        )
+        points = self._reconcile_data_points("daily-oxygen-saturation", filter_expr=filt, page_size=100)
+        result: dict[date, dict[str, int | None]] = {}
+        for point in points:
+            obj = point.get("dailyOxygenSaturation") or point.get("daily_oxygen_saturation") or {}
+            day = _parse_civil_date(obj.get("date"))
+            if day is None:
+                continue
+            avg_v = _to_int(_first_present(obj, "averagePercentage", "average_percentage"))
+            low_v = _to_int(_first_present(obj, "lowerBoundPercentage", "lower_bound_percentage"))
+            high_v = _to_int(_first_present(obj, "upperBoundPercentage", "upper_bound_percentage"))
+            entry = {
+                "avg_spo2": avg_v if avg_v is not None and 70 <= avg_v <= 100 else None,
+                "lowest_spo2": low_v if low_v is not None and 70 <= low_v <= 100 else None,
+                "highest_spo2": high_v if high_v is not None and 70 <= high_v <= 100 else None,
+            }
+            if any(v is not None for v in entry.values()):
+                result[day] = entry
+        return result
+
+    def list_daily_respiratory_rate(self, start_date: date, end_date: date) -> dict[date, int]:
+        """Fetch daily respiratory rate (breaths/min) over ``[start_date, end_date]``."""
+        if start_date > end_date or not self.has_metrics_scope():
+            return {}
+        end_exclusive = (end_date + timedelta(days=1)).isoformat()
+        filt = (
+            f'daily_respiratory_rate.date >= "{start_date.isoformat()}" AND '
+            f'daily_respiratory_rate.date < "{end_exclusive}"'
+        )
+        points = self._reconcile_data_points("daily-respiratory-rate", filter_expr=filt, page_size=100)
+        result: dict[date, int] = {}
+        for point in points:
+            obj = point.get("dailyRespiratoryRate") or point.get("daily_respiratory_rate") or {}
+            day = _parse_civil_date(obj.get("date"))
+            bpm = _to_int(_first_present(obj, "breathsPerMinute", "breaths_per_minute"))
+            if day is not None and bpm is not None and bpm >= 0:
+                result[day] = bpm
+        return result
+
+    def list_daily_skin_temp_deviation(self, start_date: date, end_date: date) -> dict[date, float]:
+        """Fetch nightly skin temperature deviation (nightly - baseline, in Celsius)."""
+        if start_date > end_date or not self.has_metrics_scope():
+            return {}
+        end_exclusive = (end_date + timedelta(days=1)).isoformat()
+        filt = (
+            f'daily_sleep_temperature_derivations.date >= "{start_date.isoformat()}" AND '
+            f'daily_sleep_temperature_derivations.date < "{end_exclusive}"'
+        )
+        points = self._reconcile_data_points("daily-sleep-temperature-derivations", filter_expr=filt, page_size=100)
+        result: dict[date, float] = {}
+        for point in points:
+            obj = (
+                point.get("dailySleepTemperatureDerivations")
+                or point.get("daily_sleep_temperature_derivations")
+                or point.get("dailySleepTemperatureDerivation")
+                or point.get("daily_sleep_temperature_derivation")
+                or {}
+            )
+            day = _parse_civil_date(obj.get("date"))
+            nightly = _to_float(_first_present(obj, "nightlyTemperatureCelsius", "nightly_temperature_celsius"))
+            baseline = _to_float(_first_present(obj, "baselineTemperatureCelsius", "baseline_temperature_celsius"))
+            if day is not None and nightly is not None and baseline is not None:
+                result[day] = round(nightly - baseline, 2)
+        return result
+
+    def list_weights(self, start_date: date, end_date: date) -> dict[date, float]:
+        """Fetch body weight measurements in kilograms (converted from ``weightGrams``)."""
+        if start_date > end_date or not self.has_metrics_scope():
+            return {}
+        end_exclusive = (end_date + timedelta(days=1)).isoformat()
+        filt = (
+            f'weight.sample_time.civil_time >= "{start_date.isoformat()}" AND '
+            f'weight.sample_time.civil_time < "{end_exclusive}"'
+        )
+        points = self._reconcile_data_points("weight", filter_expr=filt, page_size=100)
+        latest_by_day: dict[date, tuple[datetime, float]] = {}
+        for point in points:
+            obj = point.get("weight") or {}
+            sample = obj.get("sampleTime") or obj.get("sample_time") or {}
+            day, sort_key = _extract_sample_time_key(sample)
+            grams = _to_float(_first_present(obj, "weightGrams", "weight_grams"))
+            if day is None or grams is None or grams <= 0:
+                continue
+            kg = round(grams / 1000.0, 2)
+            if kg > 500:
+                continue
+            prev = latest_by_day.get(day)
+            if prev is None or sort_key >= prev[0]:
+                latest_by_day[day] = (sort_key, kg)
+        return {day: kg for day, (_, kg) in latest_by_day.items()}
+
+    def list_body_fat(self, start_date: date, end_date: date) -> dict[date, float]:
+        """Fetch body fat percentage measurements over ``[start_date, end_date]``."""
+        if start_date > end_date or not self.has_metrics_scope():
+            return {}
+        end_exclusive = (end_date + timedelta(days=1)).isoformat()
+        filt = (
+            f'body_fat.sample_time.civil_time >= "{start_date.isoformat()}" AND '
+            f'body_fat.sample_time.civil_time < "{end_exclusive}"'
+        )
+        points = self._reconcile_data_points("body-fat", filter_expr=filt, page_size=100)
+        latest_by_day: dict[date, tuple[datetime, float]] = {}
+        for point in points:
+            obj = point.get("bodyFat") or point.get("body_fat") or {}
+            sample = obj.get("sampleTime") or obj.get("sample_time") or {}
+            day, sort_key = _extract_sample_time_key(sample)
+            pct = _to_float(obj.get("percentage"))
+            if day is None or pct is None or not (0 <= pct <= 100):
+                continue
+            prev = latest_by_day.get(day)
+            if prev is None or sort_key >= prev[0]:
+                latest_by_day[day] = (sort_key, round(pct, 2))
+        return {day: pct for day, (_, pct) in latest_by_day.items()}
+
+    def get_latest_height_meters(self) -> float | None:
+        """Fetch the latest recorded height in meters (converted from ``heightMillimeters``)."""
+        if not self.has_metrics_scope():
+            return None
+        points = self._reconcile_data_points("height", page_size=25)
+        best: tuple[datetime, float] | None = None
+        for point in points:
+            obj = point.get("height") or {}
+            sample = obj.get("sampleTime") or obj.get("sample_time") or {}
+            _, sort_key = _extract_sample_time_key(sample)
+            mm = _to_float(_first_present(obj, "heightMillimeters", "height_millimeters"))
+            if mm is None or mm <= 0:
+                continue
+            meters = mm / 1000.0
+            if not (0.3 <= meters <= 3.0):
+                continue
+            if best is None or sort_key >= best[0]:
+                best = (sort_key, meters)
+        return best[1] if best is not None else None

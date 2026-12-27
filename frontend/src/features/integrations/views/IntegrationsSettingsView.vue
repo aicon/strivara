@@ -57,7 +57,10 @@ const profile = computed(() => profileQuery.data.value ?? null)
     <template v-else-if="profile">
       <StravaCard :linked="profile.stravaLinked" />
       <GarminCard :linked="profile.garminLinked" />
-      <GoogleHealthCard :linked="profile.googleHealthLinked" />
+      <GoogleHealthCard
+        :linked="profile.googleHealthLinked"
+        :missing-sleep-scope="profile.googleHealthMissingSleepScope"
+      />
     </template>
   </div>
 </template>

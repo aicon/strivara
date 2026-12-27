@@ -212,12 +212,17 @@ def create_health_sleep(
             error.
     """
     try:
+        # Keep Python date/datetime objects for SQLAlchemy Date/DateTime columns
+        # while serializing nested sleep_stages datetimes for the JSON column.
+        sleep_payload = health_sleep.model_dump(exclude_none=False)
+        if sleep_payload.get("sleep_stages") is not None:
+            sleep_payload["sleep_stages"] = health_sleep.model_dump(include={"sleep_stages"}, mode="json")[
+                "sleep_stages"
+            ]
+
         # Create a new health_sleep
         db_health_sleep = health_sleep_models.HealthSleep(
-            **health_sleep.model_dump(
-                exclude_none=False,
-                mode="json",
-            ),
+            **sleep_payload,
             user_id=user_id,
         )
 
@@ -271,7 +276,11 @@ def edit_health_sleep(
     db_health_sleep = _get_health_sleep_model_by_id_and_user_id_or_404(health_sleep.id, user_id, db)
 
     # Dictionary of the fields to update if they are not None
-    health_sleep_data = health_sleep.model_dump(exclude_unset=True, mode="json")
+    health_sleep_data = health_sleep.model_dump(exclude_unset=True)
+    if health_sleep_data.get("sleep_stages") is not None:
+        health_sleep_data["sleep_stages"] = health_sleep.model_dump(
+            include={"sleep_stages"}, exclude_unset=True, mode="json"
+        )["sleep_stages"]
     # Iterate over fields and update dynamically
     for key, value in health_sleep_data.items():
         setattr(db_health_sleep, key, value)

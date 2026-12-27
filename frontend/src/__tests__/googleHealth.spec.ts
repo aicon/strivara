@@ -13,6 +13,7 @@ import PrivacyView from '@/views/PrivacyView.vue'
 
 const fetchGoogleHealthConfigMock = vi.fn<() => Promise<GoogleHealthConfig>>()
 const completeGoogleHealthLinkMock = vi.fn<(state: string, code: string) => Promise<void>>()
+const retrieveGoogleHealthHealthMock = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
 
 vi.mock('@/features/integrations/services/googleHealth', () => ({
   fetchGoogleHealthConfig: () => fetchGoogleHealthConfigMock(),
@@ -23,6 +24,8 @@ vi.mock('@/features/integrations/services/googleHealth', () => ({
   completeGoogleHealthLink: (state: string, code: string) =>
     completeGoogleHealthLinkMock(state, code),
   retrieveGoogleHealthActivities: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+  retrieveGoogleHealthHealth: (...args: unknown[]) =>
+    (retrieveGoogleHealthHealthMock as (...a: unknown[]) => Promise<void>)(...args),
   unlinkGoogleHealth: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
 }))
 
@@ -124,6 +127,10 @@ describe('GoogleHealthConnectDialog', () => {
 })
 
 describe('GoogleHealthCard', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
   it('shows Connect button when unlinked and Connected badge when linked', () => {
     const unlinked = mount(GoogleHealthCard, {
       props: { linked: false },
@@ -134,11 +141,47 @@ describe('GoogleHealthCard', () => {
     expect(unlinked.text()).not.toContain('Connected')
 
     const linked = mount(GoogleHealthCard, {
-      props: { linked: true },
+      props: { linked: true, missingSleepScope: false },
       global: { plugins: [i18n, VueQueryPlugin] },
     })
     expect(linked.text()).toContain('Connected')
     expect(linked.text()).toContain('Options')
+    expect(linked.text()).not.toContain('Sleep sync needs reconnect')
+  })
+
+  it('shows missing sleep scope badge and reconnect CTA when sleep scope is absent', () => {
+    const wrapper = mount(GoogleHealthCard, {
+      props: { linked: true, missingSleepScope: true },
+      global: { plugins: [i18n, VueQueryPlugin] },
+    })
+    expect(wrapper.text()).toContain('Sleep sync needs reconnect')
+    expect(wrapper.text()).toContain('Reconnect to enable sleep sync')
+  })
+
+  it('submits health retrieve range via retrieveGoogleHealthHealth', async () => {
+    const wrapper = mount(GoogleHealthCard, {
+      props: { linked: true, missingSleepScope: false },
+      global: {
+        plugins: [i18n, VueQueryPlugin],
+        stubs: {
+          RetrieveRangeDialog: {
+            name: 'RetrieveRangeDialog',
+            props: ['title', 'open', 'pending'],
+            emits: ['submit', 'update:open'],
+            template:
+              '<button class="stub-submit" :data-title="title" @click="$emit(\'submit\', { startDate: \'2026-04-01\', endDate: \'2026-04-10\' })" />',
+          },
+        },
+      },
+    })
+    const healthDialogBtn = wrapper.find('[data-title="Retrieve Google Health health data"]')
+    expect(healthDialogBtn.exists()).toBe(true)
+    await healthDialogBtn.trigger('click')
+    await flushPromises()
+    expect(retrieveGoogleHealthHealthMock).toHaveBeenCalledWith({
+      startDate: '2026-04-01',
+      endDate: '2026-04-10',
+    })
   })
 })
 

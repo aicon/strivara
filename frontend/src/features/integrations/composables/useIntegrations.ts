@@ -13,6 +13,7 @@ import {
 } from '@/features/integrations/services/garmin'
 import {
   retrieveGoogleHealthActivities,
+  retrieveGoogleHealthHealth,
   unlinkGoogleHealth,
 } from '@/features/integrations/services/googleHealth'
 import {
@@ -103,6 +104,13 @@ export function useUnlinkGarminMutation() {
 export function useRetrieveGoogleHealthActivitiesMutation() {
   return useMutation<void, Error, DateRange>({
     mutationFn: (range) => retrieveGoogleHealthActivities(range),
+  })
+}
+
+/** Imports Google Health daily health metrics for a date window (background task on the server). */
+export function useRetrieveGoogleHealthHealthMutation() {
+  return useMutation<void, Error, DateRange>({
+    mutationFn: (range) => retrieveGoogleHealthHealth(range),
   })
 }
 

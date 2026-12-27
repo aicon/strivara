@@ -15,10 +15,12 @@ class Source(Enum):
     Members:
         GARMIN: Garmin health data source.
         ACTIVITY: Sum of steps copied from foot-sport activities.
+        GOOGLE_HEALTH: Google Health API v4 daily steps source.
     """
 
     GARMIN = "garmin"
     ACTIVITY = "activity"
+    GOOGLE_HEALTH = "google_health"
 
 
 class HealthStepsBase(BaseModel):

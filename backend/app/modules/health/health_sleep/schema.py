@@ -23,9 +23,11 @@ class Source(Enum):
 
     Attributes:
         GARMIN: Sleep data sourced from Garmin devices or services.
+        GOOGLE_HEALTH: Sleep data sourced from Google Health API v4.
     """
 
     GARMIN = "garmin"
+    GOOGLE_HEALTH = "google_health"
 
 
 class SleepStageType(Enum):
@@ -205,9 +207,15 @@ class HealthSleepBase(BaseModel):
     garminconnect_sleep_id: StrictStr | None = Field(
         default=None, min_length=1, description="Garmin Connect sleep record ID"
     )
+    google_health_sleep_id: StrictStr | None = Field(
+        default=None, min_length=1, description="Google Health sleep record ID"
+    )
     sleep_stages: list[HealthSleepStage] | None = Field(default=None, description="List of sleep stages")
     source: Source | None = Field(default=None, description="Source of the sleep data")
     hrv_status: HRVStatus | None = Field(default=None, description="Heart rate variability status")
+    hrv_rmssd: StrictFloat | None = Field(
+        default=None, ge=0, description="Nightly heart rate variability RMSSD in milliseconds"
+    )
     resting_heart_rate: StrictInt | None = Field(default=None, ge=20, le=220, description="Resting heart rate")
     avg_skin_temp_deviation: StrictFloat | None = Field(default=None, description="Average skin temperature deviation")
     awake_count_score: SleepScore | None = Field(default=None, description="Awake count score")

@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 from typing import Annotated
 
 import jasil.providers as platform_providers
-from fastapi import APIRouter, Depends, HTTPException, Request, Security, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Security, status
 from sqlalchemy.orm import Session
 
 import core.cryptography as core_cryptography
@@ -17,6 +17,7 @@ import core.rate_limit as core_rate_limit
 import modules.activities.activity_ingestion.integration_service as activity_ingestion_integration
 import modules.activities.activity_ingestion.schema as activity_ingestion_schema
 import modules.auth.dependencies as auth_dependencies
+import modules.google_health.health_utils as google_health_health_utils
 import modules.google_health.provider_registry as google_health_provider_registry
 import modules.google_health.schema as google_health_schema
 import modules.google_health.utils as google_health_utils
@@ -25,6 +26,16 @@ import modules.users.users_integrations.crud as user_integrations_crud
 logger = core_logger.get_logger(__name__)
 
 router = APIRouter()
+
+_MAX_SYNC_RANGE_DAYS = 365
+
+
+def _validate_sync_date_range(start_date: date, end_date: date) -> None:
+    """Ensure ``start_date <= end_date`` and the range does not exceed 365 days."""
+    if start_date > end_date:
+        raise core_exceptions.InvalidInputError("start_date must not be after end_date")
+    if (end_date - start_date).days > _MAX_SYNC_RANGE_DAYS:
+        raise core_exceptions.InvalidInputError(f"Date range must not exceed {_MAX_SYNC_RANGE_DAYS} days")
 
 
 @router.get(
@@ -57,7 +68,8 @@ def google_health_config(
         has_server_client=google_health_utils.has_server_client_credentials(),
         has_user_client=has_user_client,
         redirect_uri=google_health_utils.get_redirect_uri(),
-        scopes=list(google_health_utils.PHASE1_SCOPES),
+        scopes=list(google_health_utils.OAUTH_SCOPES),
+        missing_sleep_scope=google_health_utils.is_missing_sleep_scope(user_integrations),
     )
 
 
@@ -213,8 +225,7 @@ def google_health_retrieve_activities_days(
     ],
 ) -> activity_ingestion_schema.ActivityIngestionJobRead:
     """Queue a Google Health activity sync over an explicit date range."""
-    if start_date > end_date:
-        raise core_exceptions.InvalidInputError("start_date must not be after end_date")
+    _validate_sync_date_range(start_date, end_date)
 
     job = activity_ingestion_integration.request_provider_sync(
         token_user_id,
@@ -226,6 +237,41 @@ def google_health_retrieve_activities_days(
     )
     logger.info(f"Google Health activities queued for user {token_user_id}")
     return job
+
+
+@router.get("/health", status_code=202)
+@core_rate_limit.limiter.limit(core_rate_limit.PROVIDER_SYNC)
+def google_health_retrieve_health_days(
+    request: Request,
+    start_date: date,
+    end_date: date,
+    _validate_access_token: Annotated[
+        Callable,
+        Depends(auth_dependencies.validate_access_token),
+    ],
+    _check_scopes: Annotated[
+        Callable,
+        Security(auth_dependencies.check_scopes, scopes=["profile"]),
+    ],
+    token_user_id: Annotated[
+        int,
+        Depends(auth_dependencies.get_sub_from_access_token),
+    ],
+    background_tasks: BackgroundTasks,
+) -> dict[str, str]:
+    """Queue a background Google Health daily health metrics sync over a date range."""
+    _validate_sync_date_range(start_date, end_date)
+
+    start_datetime = datetime.combine(start_date, datetime.min.time(), tzinfo=UTC)
+    end_datetime = datetime.combine(end_date, datetime.max.time(), tzinfo=UTC)
+    background_tasks.add_task(
+        google_health_health_utils.get_user_google_health_health_by_dates,
+        start_datetime,
+        end_datetime,
+        token_user_id,
+    )
+    logger.info(f"Google Health health data will be processed in the background for user {token_user_id}")
+    return {"detail": f"Google Health health data will be processed in the background for {token_user_id}"}
 
 
 @router.delete("/unlink")

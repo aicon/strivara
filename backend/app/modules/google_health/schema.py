@@ -17,6 +17,7 @@ class GoogleHealthConfigResponse(BaseModel):
     has_user_client: bool
     redirect_uri: str
     scopes: list[str]
+    missing_sleep_scope: bool = False
 
 
 class GoogleHealthAuthorizeResponse(BaseModel):

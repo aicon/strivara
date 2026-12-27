@@ -22,10 +22,12 @@ class Source(Enum):
     Attributes:
         GARMIN: Garmin fitness tracking platform as a data source.
         OMROLOG: A cuff reading copied from OmroLog.
+        GOOGLE_HEALTH: Google Health API v4 body measurements source.
     """
 
     GARMIN = "garmin"
     OMROLOG = "omrolog"
+    GOOGLE_HEALTH = "google_health"
 
 
 class HealthWeightBase(BaseModel):

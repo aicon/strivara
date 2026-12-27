@@ -87,7 +87,7 @@ def _refresh_and_persist_token(
     return access_token
 
 
-def _build_client_for_user(
+def build_client_for_user(
     user_id: int,
     user_integrations: user_integrations_schema.UsersIntegrationsRead,
 ) -> google_health_api_client.GoogleHealthApiClient | None:
@@ -108,6 +108,9 @@ def _build_client_for_user(
         refresh_callback=lambda: _refresh_and_persist_token(user_id, user_integrations),
         scopes=user_integrations.google_health_scopes,
     )
+
+
+_build_client_for_user = build_client_for_user
 
 
 def _ingest_tcx_for_exercise(

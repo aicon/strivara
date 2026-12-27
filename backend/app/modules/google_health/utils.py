@@ -28,11 +28,19 @@ GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 ACTIVITY_SCOPE = "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly"
 LOCATION_SCOPE = "https://www.googleapis.com/auth/googlehealth.location.readonly"
 METRICS_SCOPE = "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly"
+SLEEP_SCOPE = "https://www.googleapis.com/auth/googlehealth.sleep.readonly"
 
 PHASE1_SCOPES: tuple[str, ...] = (
     ACTIVITY_SCOPE,
     LOCATION_SCOPE,
     METRICS_SCOPE,
+)
+
+OAUTH_SCOPES: tuple[str, ...] = (
+    ACTIVITY_SCOPE,
+    LOCATION_SCOPE,
+    METRICS_SCOPE,
+    SLEEP_SCOPE,
 )
 
 _OAUTH_TIMEOUT_SECONDS = 30
@@ -100,13 +108,29 @@ def resolve_client_credentials(
     )
 
 
+def has_sleep_scope(scopes: str | None) -> bool:
+    """Return True when the granted scope string includes the Google Health sleep scope."""
+    if not scopes:
+        return False
+    return SLEEP_SCOPE in scopes.split()
+
+
+def is_missing_sleep_scope(
+    user_integrations: user_integrations_schema.UsersIntegrationsRead | None,
+) -> bool:
+    """Return True when Google Health is linked but the sleep scope has not been granted."""
+    if user_integrations is None or not user_integrations.google_health_token:
+        return False
+    return not has_sleep_scope(user_integrations.google_health_scopes)
+
+
 def build_authorization_url(
     client_id: str,
     state: str,
     *,
     redirect_uri: str | None = None,
 ) -> str:
-    """Build the Google OAuth2 authorization URL for Phase 1 scopes.
+    """Build the Google OAuth2 authorization URL for Google Health scopes.
 
     Args:
         client_id: Google OAuth2 client ID.
@@ -120,7 +144,7 @@ def build_authorization_url(
         "client_id": client_id,
         "redirect_uri": redirect_uri or get_redirect_uri(),
         "response_type": "code",
-        "scope": " ".join(PHASE1_SCOPES),
+        "scope": " ".join(OAUTH_SCOPES),
         "access_type": "offline",
         "prompt": "consent",
         "include_granted_scopes": "true",

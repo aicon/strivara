@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Numeric, String
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
@@ -193,6 +193,11 @@ class HealthSleep(Base):
         nullable=True,
         comment="External Garmin Connect sleep ID",
     )
+    google_health_sleep_id: Mapped[str | None] = mapped_column(
+        String(250),
+        nullable=True,
+        comment="External Google Health sleep ID",
+    )
     sleep_stages: Mapped[dict | None] = mapped_column(
         JSON,
         nullable=True,
@@ -207,6 +212,11 @@ class HealthSleep(Base):
         String(50),
         nullable=True,
         comment="Heart rate variability status",
+    )
+    hrv_rmssd: Mapped[float | None] = mapped_column(
+        Float,
+        nullable=True,
+        comment="Nightly heart rate variability RMSSD in milliseconds",
     )
     resting_heart_rate: Mapped[int | None] = mapped_column(
         nullable=True,
