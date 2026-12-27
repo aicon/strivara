@@ -47,7 +47,7 @@ class TestGoogleHealthApiClientPhase2:
                 {
                     "rollupDataPoints": [
                         {
-                            "civilStartTime": {"year": 2026, "month": 1, "day": 1},
+                            "civilStartTime": {"date": {"year": 2026, "month": 1, "day": 1}, "time": {}},
                             "steps": {"countSum": "10423"},
                         }
                     ]
@@ -73,37 +73,15 @@ class TestGoogleHealthApiClientPhase2:
         second_body = session.post.call_args_list[1].kwargs["json"]
         assert first_body["windowSizeDays"] == 1
         assert first_body["range"]["start"] == {
-            "year": 2026,
-            "month": 1,
-            "day": 1,
-            "hours": 0,
-            "minutes": 0,
-            "seconds": 0,
+            "date": {"year": 2026, "month": 1, "day": 1},
+            "time": {"hours": 0, "minutes": 0, "seconds": 0},
         }
         assert first_body["range"]["end"] == {
-            "year": 2026,
-            "month": 4,
-            "day": 1,
-            "hours": 0,
-            "minutes": 0,
-            "seconds": 0,
+            "date": {"year": 2026, "month": 4, "day": 1},
+            "time": {"hours": 0, "minutes": 0, "seconds": 0},
         }
-        assert second_body["range"]["start"] == {
-            "year": 2026,
-            "month": 4,
-            "day": 1,
-            "hours": 0,
-            "minutes": 0,
-            "seconds": 0,
-        }
-        assert second_body["range"]["end"] == {
-            "year": 2026,
-            "month": 5,
-            "day": 1,
-            "hours": 0,
-            "minutes": 0,
-            "seconds": 0,
-        }
+        assert second_body["range"]["start"]["date"] == {"year": 2026, "month": 4, "day": 1}
+        assert second_body["range"]["end"]["date"] == {"year": 2026, "month": 5, "day": 1}
         assert result == {date(2026, 1, 1): 10423, date(2026, 4, 15): 8250}
 
     def test_sleep_reconcile_selects_main_sleep_and_converts_stages(self):
@@ -580,6 +558,63 @@ class TestGoogleHealthPhase2AuditHardening:
                 date(2026, 4, 3): (80.5, "google_health"),
             }
 
+    def test_daily_steps_paginates_with_next_page_token(self):
+        session = MagicMock()
+        session.post.side_effect = [
+            _mock_response(
+                200,
+                {
+                    "rollupDataPoints": [
+                        {"civilStartTime": {"date": {"year": 2026, "month": 1, "day": 1}}, "steps": {"countSum": "5"}}
+                    ],
+                    "nextPageToken": "p2",
+                },
+            ),
+            _mock_response(
+                200,
+                {
+                    "rollupDataPoints": [
+                        {"civilStartTime": {"date": {"year": 2026, "month": 1, "day": 2}}, "steps": {"countSum": "7"}}
+                    ]
+                },
+            ),
+        ]
+        client = api_client.GoogleHealthApiClient("tok", session=session, scopes=" ".join(gh_utils.OAUTH_SCOPES))
+        result = client.list_daily_steps(date(2026, 1, 1), date(2026, 1, 2))
+
+        assert result == {date(2026, 1, 1): 5, date(2026, 1, 2): 7}
+        assert "pageToken" not in session.post.call_args_list[0].kwargs["json"]
+        assert session.post.call_args_list[1].kwargs["json"]["pageToken"] == "p2"
+
+    def test_daily_steps_400_logs_safe_error_excerpt(self, caplog):
+        session = MagicMock()
+        resp = _mock_response(400)
+        resp.text = '{"error":  {"message": "Invalid\\n value"}}  Bearer ya29.SECRET ' + "x" * 1000
+        session.post.return_value = resp
+        client = api_client.GoogleHealthApiClient("tok", session=session, scopes=" ".join(gh_utils.OAUTH_SCOPES))
+
+        with caplog.at_level("WARNING"):
+            assert client.list_daily_steps(date(2026, 1, 1), date(2026, 1, 2)) == {}
+
+        joined = " ".join(r.getMessage() for r in caplog.records)
+        assert "HTTP 400" in joined
+        assert "Invalid" in joined
+        assert "ya29.SECRET" not in joined
+        assert len(joined) < 800
+
+    def test_safe_error_excerpt_normalizes_and_truncates(self):
+        resp = MagicMock()
+        resp.text = "a \n\n  b " + "z" * 600
+        out = api_client._safe_error_excerpt(resp)
+        assert out.startswith("a b zzz")
+        assert len(out) <= 503
+
+    def test_parse_civil_date_supports_nested_flat_and_iso(self):
+        expected = date(2026, 3, 4)
+        assert api_client._parse_civil_date({"date": {"year": 2026, "month": 3, "day": 4}}) == expected
+        assert api_client._parse_civil_date({"year": 2026, "month": 3, "day": 4}) == expected
+        assert api_client._parse_civil_date("2026-03-04T00:00:00") == expected
+
     def test_falsy_zero_values_preserved_for_steps_sleep_and_hrv(self):
         session = MagicMock()
         session.post.return_value = _mock_response(
@@ -587,7 +622,7 @@ class TestGoogleHealthPhase2AuditHardening:
             {
                 "rollupDataPoints": [
                     {
-                        "civilStartTime": {"year": 2026, "month": 4, "day": 10},
+                        "civilStartTime": {"date": {"year": 2026, "month": 4, "day": 10}},
                         "steps": {"countSum": 0},
                     }
                 ]

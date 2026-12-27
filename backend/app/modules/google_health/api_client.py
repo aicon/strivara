@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -360,16 +361,38 @@ def extract_exercise_metadata(point: dict[str, Any]) -> ExerciseMetadata:
     )
 
 
-def _civil_datetime_dict(day: date) -> dict[str, int]:
-    """Build a Google Health ``CivilDateTime`` object at midnight for ``day``."""
+def _civil_datetime_dict(day: date) -> dict[str, dict[str, int]]:
+    """Build a nested Google Health ``CivilDateTime`` (``date`` + midnight ``time``) for ``day``."""
     return {
-        "year": day.year,
-        "month": day.month,
-        "day": day.day,
-        "hours": 0,
-        "minutes": 0,
-        "seconds": 0,
+        "date": {"year": day.year, "month": day.month, "day": day.day},
+        "time": {"hours": 0, "minutes": 0, "seconds": 0},
     }
+
+
+_ERROR_EXCERPT_MAX_CHARS = 500
+_SECRET_PATTERN = re.compile(
+    r"(?i)(bearer\s+|authorization[\"':=\s]+|access_token[\"':=\s]+|refresh_token[\"':=\s]+)[^\s\"',}]+"
+)
+
+
+def _safe_error_excerpt(resp: Any) -> str:
+    """Return a short, whitespace-normalized, secret-redacted excerpt of an error response body."""
+    try:
+        raw = resp.text
+    except Exception:
+        return ""
+    if not isinstance(raw, str) or not raw:
+        return ""
+    text = _SECRET_PATTERN.sub(r"\1[REDACTED]", " ".join(raw.split()))
+    if len(text) > _ERROR_EXCERPT_MAX_CHARS:
+        text = text[:_ERROR_EXCERPT_MAX_CHARS] + "..."
+    return text
+
+
+def _http_error_detail(resp: Any) -> str:
+    """Format ``HTTP <status>`` plus a safe body excerpt when available."""
+    excerpt = _safe_error_excerpt(resp)
+    return f"HTTP {resp.status_code}: {excerpt}" if excerpt else f"HTTP {resp.status_code}"
 
 
 def _parse_civil_date(value: Any) -> date | None:
@@ -379,6 +402,8 @@ def _parse_civil_date(value: Any) -> date | None:
     if isinstance(value, date) and not isinstance(value, datetime):
         return value
     if isinstance(value, dict):
+        if isinstance(value.get("date"), dict):
+            value = value["date"]
         year = _to_int(value.get("year"))
         month = _to_int(value.get("month"))
         day = _to_int(value.get("day"))
@@ -407,14 +432,18 @@ def _parse_civil_datetime_as_utc(value: Any) -> datetime | None:
     if value is None:
         return None
     if isinstance(value, dict):
+        raw_time = value.get("time")
+        time_part: dict[str, Any] = raw_time if isinstance(raw_time, dict) else value
+        if isinstance(value.get("date"), dict):
+            value = value["date"]
         year = _to_int(value.get("year"))
         month = _to_int(value.get("month"))
         day = _to_int(value.get("day"))
         if not (year and month and day):
             return None
-        hours = _to_int(value.get("hours")) or 0
-        minutes = _to_int(value.get("minutes")) or 0
-        seconds = _to_int(value.get("seconds")) or 0
+        hours = _to_int(time_part.get("hours")) or 0
+        minutes = _to_int(time_part.get("minutes")) or 0
+        seconds = _to_int(time_part.get("seconds")) or 0
         try:
             return datetime(year, month, day, hours, minutes, seconds, tzinfo=UTC)
         except ValueError:
@@ -728,7 +757,10 @@ class GoogleHealthApiClient:
                 "Open the Google Health / Fitbit app, link your account, and try again."
             )
         if resp.status_code >= 400:
-            raise GoogleHealthApiError(f"Google Health identity check failed: HTTP {resp.status_code}")
+            raise GoogleHealthApiError(
+                f"Google Health identity check failed: {_http_error_detail(resp)}",
+                status_code=resp.status_code,
+            )
         return resp.json()
 
     def list_exercises(self, start_date: str, end_date_exclusive: str) -> list[dict[str, Any]]:
@@ -763,7 +795,10 @@ class GoogleHealthApiClient:
             url = f"{API_BASE}/users/me/dataTypes/exercise/dataPoints?{urlencode(params)}"
             resp = self._get(url)
             if resp.status_code >= 400:
-                raise GoogleHealthApiError(f"Google Health exercise list failed: HTTP {resp.status_code}")
+                raise GoogleHealthApiError(
+                    f"Google Health exercise list failed: {_http_error_detail(resp)}",
+                    status_code=resp.status_code,
+                )
             data = resp.json()
             for item in data.get("dataPoints") or []:
                 if is_strivara_echo_exercise(item):
@@ -818,7 +853,7 @@ class GoogleHealthApiClient:
                 )
                 return []
             if resp.status_code >= 400:
-                logger.warning(f"Google Health heart-rate list failed: HTTP {resp.status_code}")
+                logger.warning(f"Google Health heart-rate list failed: {_http_error_detail(resp)}")
                 return []
             data = resp.json()
             points.extend(data.get("dataPoints") or [])
@@ -941,7 +976,7 @@ class GoogleHealthApiClient:
         resp = self._get(url, accept="application/tcx+xml, application/xml, text/xml, */*")
         if resp.status_code >= 400:
             raise GoogleHealthApiError(
-                f"exportExerciseTcx failed for {resource_name}: HTTP {resp.status_code}",
+                f"exportExerciseTcx failed for {resource_name}: {_http_error_detail(resp)}",
                 status_code=resp.status_code,
             )
 
@@ -998,7 +1033,7 @@ class GoogleHealthApiClient:
                 )
                 return []
             if resp.status_code >= 400:
-                logger.warning(f"Google Health {data_type}:reconcile failed: HTTP {resp.status_code}")
+                logger.warning(f"Google Health {data_type}:reconcile failed: {_http_error_detail(resp)}")
                 return []
             data = resp.json()
             points.extend(data.get("dataPoints") or [])
@@ -1044,7 +1079,7 @@ class GoogleHealthApiClient:
                     logger.warning("Google Health steps:dailyRollUp returned 403; skipping steps")
                     return totals
                 if resp.status_code >= 400:
-                    logger.warning(f"Google Health steps:dailyRollUp failed: HTTP {resp.status_code}")
+                    logger.warning(f"Google Health steps:dailyRollUp failed: {_http_error_detail(resp)}")
                     break
                 data = resp.json()
                 items = data.get("rollupDataPoints") or data.get("dataPoints") or []
