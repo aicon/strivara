@@ -544,6 +544,22 @@ def set_activity_weather(activity_id: int, weather: dict, db: Session) -> bool:
     return activity_crud.update_activity_weather(activity_id, weather, db)
 
 
+def set_activity_total_cycles_if_missing(activity_id: int, total_cycles: int, db: Session) -> bool:
+    """Stage ``total_cycles`` on an activity whose value is missing or zero.
+
+    Never overwrites an existing positive value. The caller commits.
+
+    Args:
+        activity_id: ID of the activity.
+        total_cycles: Positive cycle/step count to store.
+        db: Database session.
+
+    Returns:
+        True when the activity was updated.
+    """
+    return activity_crud.update_activity_total_cycles_if_missing(activity_id, total_cycles, db)
+
+
 def set_activity_location(
     activity_id: int,
     city: str | None,

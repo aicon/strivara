@@ -11,6 +11,7 @@ import core.cryptography as core_cryptography
 import core.file_uploads as file_uploads
 import core.logger as core_logger
 import core.timezone as core_timezone
+import modules.activities.activity.constants as activity_constants
 import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity.integration_service as activity_integration
 import modules.activities.activity.schema as activity_schema
@@ -164,6 +165,11 @@ def _build_indoor_parsed_activity(
 
     activity_type_id = tcx_merge.activity_type_from_exercise_type(meta.exercise_type) or _DEFAULT_FALLBACK_ACTIVITY_TYPE
     activity_name = (meta.display_name or _default_activity_name(meta.exercise_type))[:250]
+    total_cycles = (
+        meta.steps
+        if meta.steps is not None and meta.steps > 0 and activity_type_id in activity_constants.FOOT_STEP_ACTIVITY_TYPES
+        else None
+    )
 
     import_info: dict[str, Any] = {
         "imported": True,
@@ -189,6 +195,7 @@ def _build_indoor_parsed_activity(
         average_hr=average_hr,
         max_hr=max_hr,
         calories=meta.calories_kcal,
+        total_cycles=total_cycles,
         tracker_manufacturer=meta.tracker_manufacturer,
         tracker_model=meta.tracker_model,
         google_health_activity_id=meta.exercise_id,
@@ -300,6 +307,7 @@ def _ingest_tcx_for_exercise(
     *,
     activity_name: str | None,
     activity_type: int | None,
+    steps: int | None = None,
 ) -> activity_ingestion_integration.FileImportResult | None:
     """Validate and ingest a single exported TCX payload through the activity pipeline."""
     safe_id = _SAFE_FILENAME_RE.sub("_", exercise_id)[:80] or "exercise"
@@ -318,7 +326,7 @@ def _ingest_tcx_for_exercise(
             return None
 
         with SessionLocal() as db:
-            return activity_ingestion_integration.ingest_activity_file_result(
+            result = activity_ingestion_integration.ingest_activity_file_result(
                 user_id=user_id,
                 file_path=str(tcx_path),
                 db=db,
@@ -328,6 +336,32 @@ def _ingest_tcx_for_exercise(
                     activity_type=activity_type,
                 ),
             )
+            if (
+                result is not None
+                and result.created
+                and steps is not None
+                and steps > 0
+                and activity_type in activity_constants.FOOT_STEP_ACTIVITY_TYPES
+            ):
+                updated_created: list[activity_schema.ActivityRead] = []
+                any_updated = False
+                for created_activity in result.created:
+                    if not created_activity.total_cycles:
+                        updated = activity_integration.set_activity_total_cycles_if_missing(
+                            created_activity.id, steps, db
+                        )
+                        if updated:
+                            any_updated = True
+                            updated_created.append(created_activity.model_copy(update={"total_cycles": steps}))
+                            continue
+                    updated_created.append(created_activity)
+                if any_updated:
+                    db.commit()
+                    result = activity_ingestion_integration.FileImportResult(
+                        created=updated_created,
+                        already_stored=result.already_stored,
+                    )
+            return result
 
 
 def _clear_tombstone_if_needed(user_id: int, exercise_id: str, deleted_ids: set[str]) -> None:
@@ -459,6 +493,7 @@ def get_user_google_health_activities_by_dates_summary(
                 tcx_text,
                 activity_name=meta.display_name,
                 activity_type=activity_type_id,
+                steps=meta.steps,
             )
             if result is not None:
                 if result.created:
@@ -472,6 +507,12 @@ def get_user_google_health_activities_by_dates_summary(
                 if include_deleted and (result.created or result.already_stored):
                     _clear_tombstone_if_needed(user_id, meta.exercise_id, deleted_ids)
             continue
+
+        if tcx_text is not None:
+            logger.info(
+                f"User {user_id}: Google Health exportExerciseTcx returned 200 without GPS trackpoints "
+                f"(exercise_id={meta.exercise_id}, type={meta.exercise_type}, tcx_len={len(tcx_text)}, has_gps=False)"
+            )
 
         # No GPS trackpoints (or 404 / missing location scope):
         # Defer fresh outdoor workouts inside GPS_GRACE_WINDOW so the next sync

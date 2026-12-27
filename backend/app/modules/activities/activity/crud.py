@@ -1361,6 +1361,37 @@ def update_activity_weather(activity_id: int, weather: dict, db: Session) -> boo
     return result.rowcount == 1
 
 
+def update_activity_total_cycles_if_missing(activity_id: int, total_cycles: int, db: Session) -> bool:
+    """Stage ``total_cycles`` on an activity whose step/cycle count is missing or zero.
+
+    Never overwrites an existing positive value. The caller commits.
+
+    Args:
+        activity_id: Target activity ID.
+        total_cycles: Positive cycle/step count to store.
+        db: Database session.
+
+    Returns:
+        True when the row was updated.
+    """
+    result = cast(
+        "CursorResult[Any]",
+        db.execute(
+            sa_update(activity_models.Activity)
+            .where(
+                activity_models.Activity.id == activity_id,
+                or_(
+                    activity_models.Activity.total_cycles.is_(None),
+                    activity_models.Activity.total_cycles <= 0,
+                ),
+            )
+            .values(total_cycles=total_cycles)
+        ),
+    )
+    db.flush()
+    return result.rowcount == 1
+
+
 def get_activities_missing_weather(
     db: Session,
     *,

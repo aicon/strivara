@@ -637,3 +637,197 @@ class TestGeneralizedMissingScopes:
         )
         assert me.google_health_missing_sleep_scope is True
         assert me.google_health_missing_scopes == ["location", "sleep"]
+
+
+class TestGoogleHealthStepsAndRefresh:
+    """Verify steps -> total_cycles mapping, GPS-less TCX INFO log, and best-effort refresh steps sync."""
+
+    def test_build_indoor_parsed_activity_sets_total_cycles_for_foot_sports_only(self):
+        walk_meta = gh_api_client.ExerciseMetadata(
+            resource_name="users/me/dataTypes/exercise/dataPoints/w1",
+            exercise_id="w1",
+            exercise_type="WALKING",
+            display_name="Afternoon Walk",
+            start_time="2026-12-27T12:09:00Z",
+            end_time="2026-12-27T12:15:00Z",
+            calories_kcal=34,
+            distance_mm=260_000.0,
+            steps=424,
+        )
+        walk_parsed = gh_activity_utils._build_indoor_parsed_activity(1, walk_meta, [])
+        assert walk_parsed is not None
+        assert walk_parsed.activity.total_cycles == 424
+        assert walk_parsed.activity.import_info is not None
+        assert walk_parsed.activity.import_info["steps"] == 424
+
+        ride_meta = gh_api_client.ExerciseMetadata(
+            resource_name="users/me/dataTypes/exercise/dataPoints/r1",
+            exercise_id="r1",
+            exercise_type="BIKING",
+            display_name="Ride",
+            start_time="2026-12-27T12:09:00Z",
+            end_time="2026-12-27T12:45:00Z",
+            calories_kcal=250,
+            distance_mm=10_000_000.0,
+            steps=100,
+        )
+        ride_parsed = gh_activity_utils._build_indoor_parsed_activity(1, ride_meta, [])
+        assert ride_parsed is not None
+        assert ride_parsed.activity.total_cycles is None
+        assert ride_parsed.activity.import_info is not None
+        assert ride_parsed.activity.import_info["steps"] == 100
+
+    def test_ingest_tcx_fills_missing_total_cycles_for_foot_sport_without_overwriting(self):
+        created_missing = MagicMock()
+        created_missing.id = 10
+        created_missing.total_cycles = None
+        created_missing.model_copy.return_value = MagicMock(id=10, total_cycles=424)
+        fake_result = MagicMock(created=[created_missing], already_stored=[])
+        valid_tcx = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">'
+            "<Activities/></TrainingCenterDatabase>"
+        )
+        with (
+            patch.object(gh_activity_utils, "SessionLocal") as mock_session_cls,
+            patch.object(
+                gh_activity_utils.activity_ingestion_integration,
+                "ingest_activity_file_result",
+                return_value=fake_result,
+            ),
+            patch.object(
+                gh_activity_utils.activity_integration,
+                "set_activity_total_cycles_if_missing",
+                return_value=True,
+            ) as mock_set,
+        ):
+            mock_db = MagicMock()
+            mock_session_cls.return_value.__enter__.return_value = mock_db
+            out = gh_activity_utils._ingest_tcx_for_exercise(
+                1,
+                "ex-tcx-1",
+                valid_tcx,
+                activity_name="Walk",
+                activity_type=11,
+                steps=424,
+            )
+            assert out is not None
+            assert out.created[0].total_cycles == 424
+            mock_set.assert_called_once_with(10, 424, mock_db)
+            mock_db.commit.assert_called_once()
+
+        created_existing = MagicMock()
+        created_existing.id = 11
+        created_existing.total_cycles = 500
+        fake_existing_result = MagicMock(created=[created_existing], already_stored=[])
+        with (
+            patch.object(gh_activity_utils, "SessionLocal") as mock_session_cls,
+            patch.object(
+                gh_activity_utils.activity_ingestion_integration,
+                "ingest_activity_file_result",
+                return_value=fake_existing_result,
+            ),
+            patch.object(
+                gh_activity_utils.activity_integration,
+                "set_activity_total_cycles_if_missing",
+            ) as mock_set,
+        ):
+            mock_db = MagicMock()
+            mock_session_cls.return_value.__enter__.return_value = mock_db
+            out = gh_activity_utils._ingest_tcx_for_exercise(
+                1,
+                "ex-tcx-2",
+                valid_tcx,
+                activity_name="Walk",
+                activity_type=11,
+                steps=424,
+            )
+            assert out is not None
+            assert out.created[0].total_cycles == 500
+            mock_set.assert_not_called()
+
+    def test_gps_less_tcx_200_logs_safe_info(self, sqlite_session_factory, caplog):
+        import logging
+
+        _, session_local = sqlite_session_factory
+        start = datetime.now(UTC) - timedelta(hours=5)
+        end = start + timedelta(minutes=10)
+        point = {
+            "name": "users/me/dataTypes/exercise/dataPoints/ex-no-gps-200",
+            "exercise": {
+                "exerciseType": "WALKING",
+                "displayName": "No GPS Walk",
+                "interval": {
+                    "startTime": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "endTime": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                },
+                "metricsSummary": {"caloriesKcal": 34, "distanceMillimeters": 260_000, "steps": 424},
+            },
+        }
+        empty_tcx = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"/>'
+        )
+        fake_client = MagicMock(spec=gh_api_client.GoogleHealthApiClient)
+        fake_client.verify_identity.return_value = {"userId": "u1"}
+        fake_client.list_exercises.return_value = [point]
+        fake_client.has_location_scope.return_value = True
+        fake_client.export_exercise_tcx.return_value = (empty_tcx, 0)
+        fake_client.list_heart_rates_for_interval.return_value = []
+
+        with (
+            caplog.at_level(logging.INFO),
+            patch.object(gh_activity_utils, "SessionLocal", session_local),
+            patch.object(gh_activity_utils, "_build_client_for_user", return_value=fake_client),
+            patch("modules.activities.activity.event_publishers.publish_activity_created"),
+        ):
+            gh_activity_utils.get_user_google_health_activities_by_dates(
+                datetime.now(UTC) - timedelta(days=1),
+                datetime.now(UTC),
+                user_id=1,
+            )
+
+        assert any(
+            "returned 200 without GPS trackpoints" in rec.message
+            and "ex-no-gps-200" in rec.message
+            and "has_gps=False" in rec.message
+            and f"tcx_len={len(empty_tcx)}" in rec.message
+            for rec in caplog.records
+        )
+
+    def test_provider_refresh_runs_best_effort_daily_steps_and_isolates_failure(self):
+        import modules.google_health.provider_registry as gh_provider_registry
+
+        now = datetime(2026, 12, 27, 15, 0, tzinfo=UTC)
+        summary = MagicMock()
+        fake_ui = MagicMock(google_health_token="enc")
+        fake_client = MagicMock()
+
+        with (
+            patch.object(
+                gh_provider_registry.google_health_activity_utils,
+                "get_user_google_health_activities_by_dates_summary",
+                return_value=summary,
+            ),
+            patch.object(gh_provider_registry, "SessionLocal") as mock_session_cls,
+            patch.object(
+                gh_provider_registry.user_integrations_crud,
+                "get_user_integrations_by_user_id",
+                return_value=fake_ui,
+            ),
+            patch.object(
+                gh_provider_registry.google_health_activity_utils,
+                "build_client_for_user",
+                return_value=fake_client,
+            ),
+            patch.object(
+                gh_provider_registry.google_health_health_utils,
+                "fetch_and_process_steps_by_dates",
+                side_effect=RuntimeError("missing metrics scope"),
+            ) as mock_steps,
+        ):
+            mock_session_cls.return_value.__enter__.return_value = MagicMock()
+            result = gh_provider_registry._fetch_window(1, now - timedelta(hours=12), now)
+
+        assert result is summary
+        mock_steps.assert_called_once_with(fake_client, (now - timedelta(days=1)).date(), now.date(), 1)
