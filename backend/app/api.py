@@ -29,6 +29,7 @@ import modules.followers.router as followers_router
 import modules.garmin.router as garmin_router
 import modules.gears.gear.router as gears_router
 import modules.gears.gear_components.router as gear_components_router
+import modules.google_health.router as google_health_router
 import modules.health.health_blood_pressure.router as health_blood_pressure_router
 import modules.health.health_fasting.router as health_fasting_router
 import modules.health.health_poop.router as health_poop_router
@@ -204,6 +205,11 @@ router.include_router(
     prefix=core_config.ROOT_PATH + "/gears",
     tags=["gears"],
     dependencies=[Depends(auth_dependencies.validate_access_token)],
+)
+router.include_router(
+    google_health_router.router,
+    prefix=core_config.ROOT_PATH + "/google-health",
+    tags=["google_health"],
 )
 router.include_router(
     health_router.router,

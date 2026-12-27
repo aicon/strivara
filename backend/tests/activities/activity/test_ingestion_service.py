@@ -17,7 +17,12 @@ def _parsed(**overrides):
     import modules.activities.activity.contracts as schema
 
     data = {
-        "activity": MagicMock(strava_activity_id=None, garminconnect_activity_id=None, user_id=3),
+        "activity": MagicMock(
+            strava_activity_id=None,
+            garminconnect_activity_id=None,
+            google_health_activity_id=None,
+            user_id=3,
+        ),
         "components": {},
         "source": schema.ImportSource(kind="upload"),
     }

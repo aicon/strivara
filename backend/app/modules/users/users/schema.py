@@ -396,6 +396,7 @@ class UsersMe(UsersRead):
 
     is_strava_linked: StrictInt | None = Field(default=None, description="Whether Strava is linked")
     is_garminconnect_linked: StrictInt | None = Field(default=None, description="Whether Garmin Connect is linked")
+    is_google_health_linked: StrictInt | None = Field(default=None, description="Whether Google Health is linked")
     default_activity_visibility: StrictStr | None = Field(default=None, description="Default activity visibility")
     hide_activity_start_time: StrictBool | None = Field(default=None, description="Hide activity start time")
     hide_activity_location: StrictBool | None = Field(default=None, description="Hide activity location")

@@ -15,6 +15,26 @@ export interface StravaClientInput {
   clientSecret: string
 }
 
+/** Per-user OAuth client credentials collected in the Google Health connect dialog. */
+export interface GoogleHealthClientInput {
+  clientId: string
+  clientSecret: string
+}
+
+/** Server-provided configuration for connecting Google Health. */
+export interface GoogleHealthConfig {
+  hasServerClient: boolean
+  hasUserClient: boolean
+  redirectUri: string
+  scopes: string[]
+}
+
+/** Result of requesting a Google Health OAuth2 authorization URL. */
+export interface GoogleHealthAuthorizeResult {
+  authorizationUrl: string
+  state: string
+}
+
 /** The clean credentials the Garmin Connect login dialog collects. */
 export interface GarminLoginInput {
   username: string

@@ -103,6 +103,8 @@ def enrich_parsed_activity(
     provider_gear_id: int | None = None,
     garminconnect_gear_id: str | None = None,
     garmin_connect_activity_id: int | None = None,
+    google_health_activity_id: str | None = None,
+    activity_type_override: int | None = None,
 ) -> None:
     """Populate owner privacy defaults, gear, and Garmin ids on a parsed activity in place.
 
@@ -124,6 +126,9 @@ def enrich_parsed_activity(
     for key, value in build_activity_privacy_kwargs(user_privacy_settings).items():
         setattr(activity, key, value)
 
+    if activity_type_override is not None:
+        activity.activity_type = activity_type_override
+
     activity.gear_id = resolve_gear_id(
         activity.activity_type,
         user_id,
@@ -139,6 +144,16 @@ def enrich_parsed_activity(
             extra=core_logger.context(
                 user_id=user_id,
                 garminconnect_activity_id=garmin_connect_activity_id,
+            ),
+        )
+
+    if google_health_activity_id is not None:
+        activity.google_health_activity_id = google_health_activity_id
+        logger.debug(
+            "Attached Google Health provider id to a parsed activity",
+            extra=core_logger.context(
+                user_id=user_id,
+                google_health_activity_id=google_health_activity_id,
             ),
         )
 

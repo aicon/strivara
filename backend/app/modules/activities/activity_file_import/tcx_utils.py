@@ -12,6 +12,7 @@ import modules.activities.activity.constants as activity_constants
 import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity_file_import.device_name as activity_file_import_device_name
 import modules.activities.activity_file_import.parser_utils as activity_file_import_parser_utils
+import modules.activities.activity_file_import.track_outlier_filter as activity_file_import_track_outlier_filter
 import modules.activities.computation as activities_computation
 
 logger = core_logger.get_logger(__name__)
@@ -129,18 +130,27 @@ def _parse_laps(
 def _extract_waypoints(
     trackpoints: list[dict],
     tcx_file: Any,
+    *,
+    activity_type: int | str | None = None,
 ) -> dict:
     """Extract typed waypoint lists from trackpoints.
+
+    Applies sport-aware GPS outlier filtering via :mod:`track_outlier_filter`
+    to each pause-delimited segment, excludes orphan 1-point GPS fragments in
+    multi-point tracks, assigns continuous ``seg`` indices, and guards against
+    non-advancing timestamps (``dt <= 0``).
 
     Args:
         trackpoints: Trackpoints as dicts from
             tcx_file.trackpoints_to_dict().
         tcx_file: Parsed TCX file object.
+        activity_type: Numeric activity type id or sport name used to select
+            the sport-specific speed ceiling for GPS outlier filtering.
 
     Returns:
         Dict with lat_lon, hr, cad, ele, power, vel, and pace waypoint
-        lists, plus pause-split ``lat_lon_segments`` and the accumulated
-        ``moving_time`` in seconds.
+        lists, plus pause/outlier-split ``lat_lon_segments`` and the
+        accumulated ``moving_time`` in seconds.
     """
     hr_waypoints = [
         {
@@ -192,102 +202,184 @@ def _extract_waypoints(
     vel_waypoints: list[dict] = []
     pace_waypoints: list[dict] = []
     moving_time = 0.0
+
+    timed_trackpoints = [tp for tp in trackpoints if tp.get("time") is not None]
     pause_threshold = activity_file_import_parser_utils.pause_threshold_seconds(
-        [tp["time"] for tp in trackpoints if tp["time"] is not None]
+        [tp["time"] for tp in timed_trackpoints]
     )
-    segment_start_idx = 0
-    current_segment_index = 0
-    last_time = None
-    prev_lat = None
-    prev_lon = None
-    prev_pos_time = None
 
-    def _close_segment() -> int:
-        """Flush the open pause-split sub-segment when it has two points."""
-        nonlocal current_segment_index
-        segment_waypoints = lat_lon_waypoints[segment_start_idx:]
-        if len(segment_waypoints) >= 2:
-            lat_lon_segments.append(segment_waypoints)
-        if segment_waypoints:
-            current_segment_index += 1
-        return len(lat_lon_waypoints)
+    total_positioned = sum(
+        1 for tp in timed_trackpoints if tp.get("latitude") is not None and tp.get("longitude") is not None
+    )
 
-    for tp in trackpoints:
-        lat = tp["latitude"]
-        lon = tp["longitude"]
+    # Split timed trackpoints into raw chunks separated by recording pauses.
+    raw_chunks: list[list[dict]] = []
+    current_chunk: list[dict] = []
+    chunk_last_time = None
+    for tp in timed_trackpoints:
         time_val = tp["time"]
+        if chunk_last_time is not None:
+            delta = (time_val - chunk_last_time).total_seconds()
+            if delta > pause_threshold:
+                if current_chunk:
+                    raw_chunks.append(current_chunk)
+                current_chunk = [tp]
+                chunk_last_time = time_val
+                continue
+        current_chunk.append(tp)
+        if chunk_last_time is None or time_val > chunk_last_time:
+            chunk_last_time = time_val
+    if current_chunk:
+        raw_chunks.append(current_chunk)
 
-        if time_val is None:
+    current_segment_index = 0
+    min_time = None
+    max_time = None
+
+    for chunk in raw_chunks:
+        positioned_in_chunk = [
+            tp for tp in chunk if tp.get("latitude") is not None and tp.get("longitude") is not None
+        ]
+
+        if not positioned_in_chunk:
+            # GPS-less chunk: compute moving time and emit zero velocity/pace placeholders.
+            last_time = None
+            for tp in chunk:
+                time_val = tp["time"]
+                if min_time is None or time_val < min_time:
+                    min_time = time_val
+                if max_time is None or time_val > max_time:
+                    max_time = time_val
+                if last_time is not None:
+                    delta = (time_val - last_time).total_seconds()
+                    if 0 < delta <= pause_threshold:
+                        moving_time += delta
+                timestamp = core_timezone.format_utc(time_val)
+                activities_computation.append_if_not_none(vel_waypoints, timestamp, 0, "vel")
+                activities_computation.append_if_not_none(pace_waypoints, timestamp, 0, "pace")
+                if last_time is None or time_val > last_time:
+                    last_time = time_val
             continue
 
-        if last_time is not None:
-            delta = (time_val - last_time).total_seconds()
-            if delta > pause_threshold:
-                # Recording pause (issue #571): split the GPS track so the
-                # gap contributes neither distance nor speed, and keep the
-                # gap out of the moving time.
-                segment_start_idx = _close_segment()
-                last_time = None
-                prev_lat = None
-                prev_lon = None
-                prev_pos_time = None
-            elif delta > 0:
-                moving_time += delta
-            # Non-positive deltas (duplicate/out-of-order timestamps) add
-            # nothing and leave the previous point as the baseline below.
+        cleaned_subsegments = activity_file_import_track_outlier_filter.filter_track_points(
+            positioned_in_chunk,
+            get_lat=lambda p: p["latitude"],
+            get_lon=lambda p: p["longitude"],
+            get_time=lambda p: p["time"],
+            activity_type=activity_type,
+        )
 
-        timestamp = core_timezone.format_utc(time_val)
+        # Map each kept positioned trackpoint (by identity) to its continuous subsegment index.
+        kept_subseg_by_id: dict[int, int] = {}
+        for subsegment in cleaned_subsegments:
+            if not subsegment:
+                continue
+            # Exclude orphan 1-point fragments on multi-point GPS tracks so stray
+            # vertices never pollute the route or leave gaps in ``seg`` indices.
+            if len(subsegment) == 1 and total_positioned >= 2:
+                continue
+            seg_idx = current_segment_index
+            for tp in subsegment:
+                kept_subseg_by_id[id(tp)] = seg_idx
+            if len(subsegment) >= 2:
+                current_segment_index += 1
 
-        # tcxreader emits latitude/longitude keys set to None for trackpoints
-        # without a Position. Skipping them keeps a GPS-less file off the GPS path.
-        if lat is not None and lon is not None:
-            lat_lon_waypoints.append(
-                {
+        active_seg_idx: int | None = None
+        active_seg_waypoints: list[dict] = []
+        last_time = None
+        prev_lat = None
+        prev_lon = None
+        prev_pos_time = None
+
+        def _flush_active_segment() -> None:
+            nonlocal active_seg_waypoints
+            if len(active_seg_waypoints) >= 2:
+                lat_lon_segments.append(active_seg_waypoints)
+            active_seg_waypoints = []
+
+        for tp in chunk:
+            lat = tp.get("latitude")
+            lon = tp.get("longitude")
+            time_val = tp["time"]
+
+            if lat is not None and lon is not None:
+                tp_seg_idx = kept_subseg_by_id.get(id(tp))
+                if tp_seg_idx is None:
+                    # Dropped GPS outlier or orphan 1-point fragment.
+                    continue
+
+                if active_seg_idx is not None and tp_seg_idx != active_seg_idx:
+                    _flush_active_segment()
+                    last_time = None
+                    prev_lat = None
+                    prev_lon = None
+                    prev_pos_time = None
+                active_seg_idx = tp_seg_idx
+
+                if prev_pos_time is not None and time_val <= prev_pos_time:
+                    continue
+
+                if min_time is None or time_val < min_time:
+                    min_time = time_val
+                if max_time is None or time_val > max_time:
+                    max_time = time_val
+
+                if last_time is not None:
+                    delta = (time_val - last_time).total_seconds()
+                    if 0 < delta <= pause_threshold:
+                        moving_time += delta
+
+                timestamp = core_timezone.format_utc(time_val)
+                wp = {
                     "time": timestamp,
                     "lat": lat,
                     "lon": lon,
-                    "seg": current_segment_index,
+                    "seg": tp_seg_idx,
                 }
-            )
-            instant_speed = activities_computation.calculate_instant_speed(
-                prev_pos_time,
-                time_val,
-                lat,
-                lon,
-                prev_lat,
-                prev_lon,
-            )
-        else:
-            instant_speed = 0
+                lat_lon_waypoints.append(wp)
+                active_seg_waypoints.append(wp)
 
-        instant_pace = 1 / instant_speed if instant_speed > 0 else 0
+                instant_speed = activities_computation.calculate_instant_speed(
+                    prev_pos_time,
+                    time_val,
+                    lat,
+                    lon,
+                    prev_lat,
+                    prev_lon,
+                )
+                instant_pace = 1 / instant_speed if instant_speed > 0 else 0
+                activities_computation.append_if_not_none(vel_waypoints, timestamp, instant_speed, "vel")
+                activities_computation.append_if_not_none(pace_waypoints, timestamp, instant_pace, "pace")
 
-        activities_computation.append_if_not_none(
-            vel_waypoints,
-            timestamp,
-            instant_speed,
-            "vel",
-        )
-        activities_computation.append_if_not_none(
-            pace_waypoints,
-            timestamp,
-            instant_pace,
-            "pace",
-        )
+                if last_time is None or time_val > last_time:
+                    last_time = time_val
+                prev_lat, prev_lon, prev_pos_time = lat, lon, time_val
+            else:
+                # Non-positioned point inside a GPS chunk (e.g. HR-only sample in a
+                # tunnel): keep velocity placeholder and moving time without
+                # disturbing the GPS baseline.
+                if min_time is None or time_val < min_time:
+                    min_time = time_val
+                if max_time is None or time_val > max_time:
+                    max_time = time_val
+                if last_time is not None:
+                    delta = (time_val - last_time).total_seconds()
+                    if 0 < delta <= pause_threshold:
+                        moving_time += delta
+                timestamp = core_timezone.format_utc(time_val)
+                activities_computation.append_if_not_none(vel_waypoints, timestamp, 0, "vel")
+                activities_computation.append_if_not_none(pace_waypoints, timestamp, 0, "pace")
+                if last_time is None or time_val > last_time:
+                    last_time = time_val
 
-        if last_time is None or time_val > last_time:
-            last_time = time_val
-        # Speed is measured from the last positioned point, so a point without a
-        # position neither moves the baseline nor blocks the next one.
-        if lat is not None and lon is not None and (prev_pos_time is None or time_val > prev_pos_time):
-            prev_lat, prev_lon, prev_pos_time = lat, lon, time_val
-
-    _close_segment()
+        _flush_active_segment()
 
     return {
         "lat_lon_waypoints": lat_lon_waypoints,
         "lat_lon_segments": lat_lon_segments,
         "moving_time": moving_time,
+        "min_time": min_time,
+        "max_time": max_time,
         "hr_waypoints": hr_waypoints,
         "cad_waypoints": cad_waypoints,
         "ele_waypoints": ele_waypoints,
@@ -314,6 +406,8 @@ def _build_activity(
     elevation_gain: int | None = None,
     elevation_loss: int | None = None,
     timer_time: float | None = None,
+    start_time_override: Any | None = None,
+    end_time_override: Any | None = None,
 ) -> activity_contracts.ActivityCore:
     """Construct an ActivityCore ingestion contract from parsed TCX data.
 
@@ -339,19 +433,23 @@ def _build_activity(
         elevation_loss: Smoothed elevation loss in metres or None.
         timer_time: Active (moving) time in seconds, or None to fall back
             to the wall-clock elapsed time.
+        start_time_override: Optional filtered start timestamp overriding
+            ``tcx_file.start_time``.
+        end_time_override: Optional filtered end timestamp overriding
+            ``tcx_file.end_time``.
 
     Returns:
         Populated Activity Pydantic schema.
     """
-    elapsed = (
-        (tcx_file.end_time - tcx_file.start_time).total_seconds() if tcx_file.start_time and tcx_file.end_time else None
-    )
+    raw_start = start_time_override if start_time_override is not None else tcx_file.start_time
+    raw_end = end_time_override if end_time_override is not None else tcx_file.end_time
+    elapsed = (raw_end - raw_start).total_seconds() if raw_start and raw_end else None
 
     # An activity without a start/end is not importable. Rejecting it here gives
     # a clear reason instead of a pydantic ValidationError raised deep inside
     # ``ActivityCore`` construction.
-    start_time = core_timezone.to_utc_second(tcx_file.start_time)
-    end_time = core_timezone.to_utc_second(tcx_file.end_time)
+    start_time = core_timezone.to_utc_second(raw_start)
+    end_time = core_timezone.to_utc_second(raw_end)
     if start_time is None or end_time is None:
         raise core_exceptions.InvalidInputError("Invalid TCX file - no activity start or end time found")
 
@@ -383,12 +481,14 @@ def _build_activity(
 
 
 def _read_tcx(file: str) -> Any:
-    """Read a TCX file, keeping position-less trackpoints when needed.
+    """Read a TCX file while preserving position-less sensor trackpoints.
 
-    tcxreader's default drops every trackpoint without a longitude, and it leaves
-    ``start_time`` unset when two or fewer trackpoints remain. GPS files keep
-    that default. A file left without a start time is re-read with
-    ``only_gps=False``.
+    tcxreader's default ``only_gps=True`` strips every trackpoint without a
+    ``<Position>`` element, which drops valid HR/cadence/power samples in mixed
+    GPS + indoor/tunnel TCX files as well as fully indoor sessions. Reading with
+    ``only_gps=False`` keeps all trackpoints so ``_extract_waypoints`` can feed
+    GPS fixes through outlier filtering while preserving non-positioned sensor
+    samples.
 
     Args:
         file: Path to the TCX file.
@@ -397,10 +497,7 @@ def _read_tcx(file: str) -> Any:
         Parsed TCX exercise object.
     """
     reader = tcxreader.TCXReader()
-    tcx_file = reader.read(file)
-    if tcx_file.start_time is None:
-        tcx_file = reader.read(file, only_gps=False)
-    return tcx_file
+    return reader.read(file, only_gps=False)
 
 
 def parse_tcx_file(
@@ -446,7 +543,7 @@ def parse_tcx_file(
 
         activity_type = activity_constants.define_activity_type(tcx_file.activity_type)
 
-        waypoints = _extract_waypoints(trackpoints, tcx_file)
+        waypoints = _extract_waypoints(trackpoints, tcx_file, activity_type=activity_type)
 
         # Activity and lap elevation both come from the altitude stream smoothed
         # once, mirroring the GPX importer; tcxreader's ascent/descent are raw
@@ -462,10 +559,12 @@ def parse_tcx_file(
 
         lat_lon_wp = waypoints["lat_lon_waypoints"]
         power_wp = waypoints["power_waypoints"]
-        # Pause-derived values are parser-internal: keep them out of the
-        # payload's waypoint streams.
+        # Pause-derived and time-bound values are parser-internal: keep them out
+        # of the payload's waypoint streams.
         lat_lon_segments = waypoints.pop("lat_lon_segments")
         moving_time = waypoints.pop("moving_time", 0.0)
+        min_time = waypoints.pop("min_time", None)
+        max_time = waypoints.pop("max_time", None)
 
         distance = round(tcx_file.distance) if tcx_file.distance else 0
         if not distance and lat_lon_wp:
@@ -480,9 +579,11 @@ def parse_tcx_file(
                 )
             )
 
+        effective_start = min_time if min_time is not None else tcx_file.start_time
+        effective_end = max_time if max_time is not None else tcx_file.end_time
         timer_time = moving_time
-        if not timer_time and tcx_file.start_time and tcx_file.end_time:
-            timer_time = (tcx_file.end_time - tcx_file.start_time).total_seconds()
+        if not timer_time and effective_start and effective_end:
+            timer_time = (effective_end - effective_start).total_seconds()
 
         if lat_lon_wp:
             pace = activities_computation.calculate_pace_from_duration(
@@ -530,6 +631,8 @@ def parse_tcx_file(
             elevation_gain=elevation_gain,
             elevation_loss=elevation_loss,
             timer_time=moving_time,
+            start_time_override=min_time,
+            end_time_override=max_time,
         )
         manufacturer, model = activity_file_import_device_name.split_device_name(
             activity_file_import_device_name.tcx_creator_name(file)

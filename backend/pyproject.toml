@@ -231,6 +231,7 @@ convention = "google"
 "app/modules/auth/**/*.py" = ["D"]
 "app/modules/garmin/**/*.py" = ["D"]
 "app/modules/gears/**/*.py" = ["D"]
+"app/modules/google_health/**/*.py" = ["D"]
 "app/modules/health/**/*.py" = ["D"]
 "app/modules/notifications/**/*.py" = ["D"]
 "app/modules/server_settings/**/*.py" = ["D"]

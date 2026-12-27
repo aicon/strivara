@@ -1,0 +1,64 @@
+"""Registers Google Health as an activity provider ingestion can pull from."""
+
+from datetime import datetime, timedelta
+
+import modules.activities.activity.schema as activity_schema
+import modules.activities.activity_ingestion.integration_service as activity_ingestion_integration
+import modules.google_health.activity_utils as google_health_activity_utils
+import modules.users.users_integrations.crud as user_integrations_crud
+from core.database import SessionLocal
+
+PROVIDER_NAME = "google_health"
+
+
+def _fetch_window(
+    user_id: int,
+    window_start: datetime,
+    window_end: datetime,
+) -> list[activity_schema.ActivityRead] | None:
+    """Fetch and store a user's Google Health activities in the given window.
+
+    Automatic hourly refreshes from ``activity_ingestion`` pass a 1-day rolling
+    window (non-midnight timestamps). For Google Health, widen that automatic
+    window to the 7-day default lookback so delayed Fitbit/cloud TCX exports are
+    picked up automatically while explicit manual date ranges stay exact.
+
+    Args:
+        user_id: The user whose Google Health account to pull from.
+        window_start: Inclusive start of the window.
+        window_end: Inclusive end of the window.
+
+    Returns:
+        The stored activities, or ``None`` when Google Health is not linked.
+    """
+    is_auto_refresh = (
+        window_end - window_start <= timedelta(days=1, minutes=5)
+        and window_start.time() != datetime.min.time()
+    )
+    effective_start = (
+        window_end - timedelta(days=google_health_activity_utils.DEFAULT_LOOKBACK_DAYS)
+        if is_auto_refresh
+        else window_start
+    )
+    return google_health_activity_utils.get_user_google_health_activities_by_dates(
+        effective_start, window_end, user_id
+    )
+
+
+def _linked_user_ids(after_id: int, limit: int) -> list[int]:
+    """Page through the users who have linked Google Health.
+
+    Args:
+        after_id: Return only users with an id greater than this.
+        limit: Maximum number of user ids to return.
+
+    Returns:
+        The linked user ids, ascending.
+    """
+    with SessionLocal() as db:
+        return user_integrations_crud.list_user_ids_with_google_health_linked(after_id, limit, db)
+
+
+def register_activity_provider() -> None:
+    """Register Google Health on the activities provider registry."""
+    activity_ingestion_integration.register_activity_provider(PROVIDER_NAME, _fetch_window, _linked_user_ids)

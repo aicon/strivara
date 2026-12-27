@@ -140,6 +140,7 @@ class ActivityBase(BaseModel):
     strava_activity_id: int | None = None
     garminconnect_activity_id: int | None = None
     garminconnect_gear_id: str | None = Field(default=None, max_length=45)
+    google_health_activity_id: str | None = Field(default=None, max_length=255)
     import_info: dict | None = None
     is_hidden: bool = False
     hide_start_time: bool | None = None

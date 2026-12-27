@@ -39,6 +39,10 @@
       "title": "A Garmin Connect figyelmet igényel",
       "body": "A Garmin Connect munkameneted lejárt. Csatlakoztasd újra a szinkronizálás folytatásához."
     },
+    "googleHealthTokenExpired": {
+      "title": "A Google Health figyelmet igényel",
+      "body": "A Google Health munkameneted lejárt. Csatlakoztasd újra a szinkronizálás folytatásához."
+    },
     "adminSignUpApproval": {
       "title": "Új regisztráció vár jóváhagyásra",
       "body": "{name} ({'@'}{username}) a fiók jóváhagyására vár."

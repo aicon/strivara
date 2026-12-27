@@ -12,6 +12,10 @@ import {
   unlinkGarmin,
 } from '@/features/integrations/services/garmin'
 import {
+  retrieveGoogleHealthActivities,
+  unlinkGoogleHealth,
+} from '@/features/integrations/services/googleHealth'
+import {
   retrieveStravaActivities,
   retrieveStravaGear,
   unlinkStrava,
@@ -91,6 +95,22 @@ export function useUnlinkGarminMutation() {
   const invalidateProfile = useProfileInvalidation()
   return useMutation<void, Error, void>({
     mutationFn: () => unlinkGarmin(),
+    onSuccess: invalidateProfile,
+  })
+}
+
+/** Imports Google Health activities for a date window (background task on the server). */
+export function useRetrieveGoogleHealthActivitiesMutation() {
+  return useMutation<void, Error, DateRange>({
+    mutationFn: (range) => retrieveGoogleHealthActivities(range),
+  })
+}
+
+/** Disconnects Google Health and refreshes the profile link status. */
+export function useUnlinkGoogleHealthMutation() {
+  const invalidateProfile = useProfileInvalidation()
+  return useMutation<void, Error, void>({
+    mutationFn: () => unlinkGoogleHealth(),
     onSuccess: invalidateProfile,
   })
 }

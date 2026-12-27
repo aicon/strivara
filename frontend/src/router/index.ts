@@ -67,6 +67,12 @@ const router = createRouter({
       meta: { requiresAuth: false, bare: true },
     },
     {
+      path: '/privacy',
+      name: 'privacy',
+      component: () => import('@/views/PrivacyView.vue'),
+      meta: { requiresAuth: false, bare: true },
+    },
+    {
       path: '/activities',
       name: 'activities',
       component: () => import('@/features/activities/views/ActivitiesView.vue'),
@@ -247,6 +253,13 @@ const router = createRouter({
       path: '/strava/callback',
       name: 'strava-callback',
       component: () => import('@/features/integrations/views/StravaCallbackView.vue'),
+      // Transient OAuth landing: finishes the link then redirects to settings.
+      meta: { requiresAuth: true, bare: true },
+    },
+    {
+      path: '/google-health/callback',
+      name: 'google-health-callback',
+      component: () => import('@/features/integrations/views/GoogleHealthCallbackView.vue'),
       // Transient OAuth landing: finishes the link then redirects to settings.
       meta: { requiresAuth: true, bare: true },
     },

@@ -175,6 +175,7 @@ def store_activities_from_file(
         raise core_exceptions.NotFoundError("User privacy settings not found")
 
     garmin_source = source if isinstance(source, activity_ingestion_contracts.GarminSource) else None
+    google_health_source = source if isinstance(source, activity_ingestion_contracts.GoogleHealthSource) else None
     bulk_source = source if isinstance(source, activity_ingestion_contracts.BulkImportSource) else None
     activity_name = (
         source.activity_name if not isinstance(source, activity_ingestion_contracts.BulkImportSource) else None
@@ -240,14 +241,16 @@ def store_activities_from_file(
     # provider id instead, so skip the hash there.
     import_source = activity_contracts.ImportSource(
         kind=source.kind,
-        content_hash=None if garmin_source else core_file_uploads.sha256_file(file_path),
+        content_hash=(
+            None if (garmin_source or google_health_source) else core_file_uploads.sha256_file(file_path)
+        ),
     )
     garmin_activity_id = int(garmin_connect_activity_id) if garmin_connect_activity_id else None
 
     created_activities: list[activity_schema.ActivityRead] = []
     already_stored: list[activity_schema.ActivityRead] = []
     for parsed in parsed_file.activities:
-        # Re-attach owner privacy defaults, gear, and Garmin ids before the
+        # Re-attach owner privacy defaults, gear, and provider ids before the
         # bulk-import metadata can override the gear.
         activity_ingestion_enrichment_service.enrich_parsed_activity(
             parsed.activity,
@@ -262,6 +265,12 @@ def store_activities_from_file(
             provider_gear_id=garmin_source.gear_id if garmin_source else None,
             garminconnect_gear_id=garmin_source.provider_gear_id if garmin_source else None,
             garmin_connect_activity_id=garmin_activity_id,
+            google_health_activity_id=(
+                google_health_source.google_health_activity_id if google_health_source else None
+            ),
+            activity_type_override=(
+                google_health_source.activity_type if google_health_source else None
+            ),
         )
 
         if bulk_source is not None:

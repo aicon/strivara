@@ -286,6 +286,12 @@ class Activity(Base):
         nullable=True,
         comment="Garmin Connect gear ID",
     )
+    google_health_activity_id: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        index=True,
+        comment="Google Health exercise data point ID",
+    )
     import_info: Mapped[dict | None] = mapped_column(
         JSON,
         default=None,

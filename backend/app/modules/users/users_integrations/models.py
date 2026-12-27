@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String
+from sqlalchemy import JSON, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
@@ -98,6 +98,48 @@ class UsersIntegrations(Base):
         nullable=False,
         default=False,
         comment="Whether Garmin Connect gear is to be synced",
+    )
+    google_health_client_id: Mapped[str | None] = mapped_column(
+        String(length=512),
+        default=None,
+        nullable=True,
+        comment="Google Health OAuth client ID encrypted at rest with Fernet key",
+    )
+    google_health_client_secret: Mapped[str | None] = mapped_column(
+        String(length=512),
+        default=None,
+        nullable=True,
+        comment="Google Health OAuth client secret encrypted at rest with Fernet key",
+    )
+    google_health_state: Mapped[str | None] = mapped_column(
+        String(length=64),
+        default=None,
+        nullable=True,
+        comment="Google Health temporary CSRF state for OAuth link process",
+    )
+    google_health_token: Mapped[str | None] = mapped_column(
+        Text,
+        default=None,
+        nullable=True,
+        comment="Google Health OAuth access token encrypted at rest with Fernet key",
+    )
+    google_health_refresh_token: Mapped[str | None] = mapped_column(
+        Text,
+        default=None,
+        nullable=True,
+        comment="Google Health OAuth refresh token encrypted at rest with Fernet key",
+    )
+    google_health_token_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        default=None,
+        nullable=True,
+        comment="Google Health OAuth access token expiration timestamp",
+    )
+    google_health_scopes: Mapped[str | None] = mapped_column(
+        String(length=1024),
+        default=None,
+        nullable=True,
+        comment="Space-separated Google Health OAuth scopes granted by the user",
     )
 
     # Define a relationship to the Users model

@@ -86,6 +86,10 @@ def _derive_dedup_key(
         if not isinstance(activity.start_time, datetime):
             return f"garmin:{activity.garminconnect_activity_id}"
         return f"garmin:{activity.garminconnect_activity_id}:{int(activity.start_time.timestamp())}"
+    if isinstance(activity.google_health_activity_id, str) and activity.google_health_activity_id:
+        if not isinstance(activity.start_time, datetime):
+            return f"ghealth:{activity.google_health_activity_id}"
+        return f"ghealth:{activity.google_health_activity_id}:{int(activity.start_time.timestamp())}"
     if source is not None and source.content_hash and isinstance(activity.start_time, datetime):
         return f"file:{source.content_hash}:{int(activity.start_time.timestamp())}"
     return None
@@ -167,7 +171,7 @@ def _dedup_key_kind(dedup_key: str) -> str:
         ``strava``, ``garmin``, ``file``, ``profile``, or ``source`` for another explicit key.
     """
     kind, separator, _rest = dedup_key.partition(":")
-    if separator and kind in {"strava", "garmin", "file", "profile"}:
+    if separator and kind in {"strava", "garmin", "ghealth", "file", "profile"}:
         return kind
     return "source"
 

@@ -24,6 +24,7 @@ source_modules =
     modules.followers
     modules.garmin
     modules.gears
+    modules.google_health
     modules.health
     modules.notifications
     modules.server_settings
@@ -102,6 +103,7 @@ source_modules =
 forbidden_modules =
     modules.strava
     modules.garmin
+    modules.google_health
 
 # The activities core (activity/) is parsing-agnostic: it exposes the typed
 # ParsedActivity contract + ingestion_service.store_parsed_activity, but never
@@ -158,6 +160,7 @@ forbidden_modules =
     modules.gears
     modules.users
     modules.garmin
+    modules.google_health
     modules.strava
     modules.activities.*.crud
     modules.activities.*.*.crud
@@ -210,6 +213,7 @@ allow_indirect_imports = True
 source_modules =
     modules.strava
     modules.garmin
+    modules.google_health
 forbidden_modules =
     modules.users.users_integrations.models
     modules.users.users_privacy_settings.models

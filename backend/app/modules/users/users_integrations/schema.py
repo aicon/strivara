@@ -62,6 +62,38 @@ class UsersIntegrationsBase(BaseModel):
         default=False,
         description="Whether Garmin Connect gear is to be synced",
     )
+    google_health_client_id: StrictStr | None = Field(
+        default=None,
+        max_length=512,
+        description="Google Health OAuth client ID encrypted at rest with Fernet key",
+    )
+    google_health_client_secret: StrictStr | None = Field(
+        default=None,
+        max_length=512,
+        description="Google Health OAuth client secret encrypted at rest with Fernet key",
+    )
+    google_health_state: StrictStr | None = Field(
+        default=None,
+        max_length=64,
+        description="Google Health temporary CSRF state for OAuth link process",
+    )
+    google_health_token: StrictStr | None = Field(
+        default=None,
+        description="Google Health OAuth access token encrypted at rest with Fernet key",
+    )
+    google_health_refresh_token: StrictStr | None = Field(
+        default=None,
+        description="Google Health OAuth refresh token encrypted at rest with Fernet key",
+    )
+    google_health_token_expires_at: datetime | None = Field(
+        default=None,
+        description="Google Health OAuth access token expiration timestamp",
+    )
+    google_health_scopes: StrictStr | None = Field(
+        default=None,
+        max_length=1024,
+        description="Space-separated Google Health OAuth scopes granted by the user",
+    )
 
     model_config = ConfigDict(
         from_attributes=True,

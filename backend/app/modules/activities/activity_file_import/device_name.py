@@ -9,8 +9,15 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 
+import defusedxml.ElementTree as DefusedET  # type: ignore[import-untyped]
+
 # Matches activities.tracker_manufacturer and activities.tracker_model.
 _MAX_NAME_LENGTH = 250
+
+# Shorthand wearable names that omit their manufacturer in raw TCX/GPX exports.
+_SHORTHAND_DEVICES: dict[str, tuple[str, str]] = {
+    "versa 4": ("Fitbit", "Versa 4"),
+}
 
 # Exporters, not the wearable that recorded the activity.
 _IGNORED_NAMES = frozenset(
@@ -42,6 +49,9 @@ def split_device_name(raw: str | None) -> tuple[str | None, str | None]:
     name = " ".join(raw.split())
     if not name or name.casefold() in _IGNORED_NAMES:
         return None, None
+    shorthand = _SHORTHAND_DEVICES.get(name.casefold())
+    if shorthand is not None:
+        return shorthand
     manufacturer, _, model = name.partition(" ")
     if not model:
         return None, manufacturer[:_MAX_NAME_LENGTH]
@@ -58,8 +68,8 @@ def tcx_creator_name(path: str) -> str | None:
         The creator name, or None when the file has none or cannot be read.
     """
     try:
-        root = ET.parse(path).getroot()
-    except (ET.ParseError, OSError):
+        root = DefusedET.parse(path).getroot()
+    except (ET.ParseError, OSError, ValueError):
         return None
     for element in root.iter():
         if element.tag.rsplit("}", 1)[-1] != "Creator":

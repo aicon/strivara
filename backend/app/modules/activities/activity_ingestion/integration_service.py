@@ -24,6 +24,7 @@ import modules.activities.activity_ingestion.service as activity_ingestion_servi
 #: provider names one module rather than reaching for the package internals.
 UploadSource = activity_ingestion_contracts.UploadSource
 GarminSource = activity_ingestion_contracts.GarminSource
+GoogleHealthSource = activity_ingestion_contracts.GoogleHealthSource
 BulkImportSource = activity_ingestion_contracts.BulkImportSource
 BulkImportFormat = activity_ingestion_contracts.BulkImportFormat
 ArchiveMemberReader = activity_ingestion_contracts.ArchiveMemberReader

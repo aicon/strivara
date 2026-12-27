@@ -461,6 +461,160 @@ def unlink_garminconnect_account(user_id: int, db: Session) -> None:
     db.refresh(db_user_integrations)
 
 
+def list_user_ids_with_google_health_linked(after_id: int, limit: int, db: Session) -> list[int]:
+    """List the users who have linked Google Health, ascending, a page at a time.
+
+    Args:
+        after_id: Return only users with an id greater than this.
+        limit: Maximum number of user ids to return.
+        db: SQLAlchemy database session.
+
+    Returns:
+        User ids with a stored Google Health token, ascending.
+    """
+    stmt = (
+        select(user_integrations_models.UsersIntegrations.user_id)
+        .where(
+            user_integrations_models.UsersIntegrations.user_id > after_id,
+            user_integrations_models.UsersIntegrations.google_health_token.is_not(None),
+        )
+        .order_by(user_integrations_models.UsersIntegrations.user_id)
+        .limit(limit)
+    )
+    return list(db.scalars(stmt).all())
+
+
+@core_decorators.handle_db_errors
+def get_user_integrations_by_google_health_state(
+    google_health_state: str, db: Session
+) -> user_integrations_schema.UsersIntegrationsRead | None:
+    """Retrieve integrations by Google Health OAuth state token.
+
+    Args:
+        google_health_state: The Google Health OAuth CSRF state to search for.
+        db: SQLAlchemy database session.
+
+    Returns:
+        The UsersIntegrationsRead schema if found, None otherwise.
+    """
+    stmt = select(user_integrations_models.UsersIntegrations).where(
+        user_integrations_models.UsersIntegrations.google_health_state == google_health_state
+    )
+    user_integrations = db.execute(stmt).scalar_one_or_none()
+    return _transform_users_integrations(user_integrations) if user_integrations else None
+
+
+@core_decorators.handle_db_errors
+def set_user_google_health_client(
+    user_id: int, client_id: str | None, client_secret: str | None, db: Session
+) -> None:
+    """Set or clear per-user Google Health OAuth client credentials.
+
+    Changing or clearing OAuth client credentials invalidates any existing
+    tokens and pending state issued for the previous client so background
+    refreshes cannot fail against mismatched credentials.
+
+    Args:
+        user_id: The ID of the user.
+        client_id: Google Health client ID to encrypt and store, or None to clear.
+        client_secret: Google Health client secret to encrypt and store, or None to clear.
+        db: SQLAlchemy database session.
+    """
+    db_user_integrations = _get_user_integrations_model_by_user_id_or_404(user_id, db)
+    db_user_integrations.google_health_client_id = (
+        core_cryptography.encrypt_token_fernet(client_id) if client_id else None
+    )
+    db_user_integrations.google_health_client_secret = (
+        core_cryptography.encrypt_token_fernet(client_secret) if client_secret else None
+    )
+    db_user_integrations.google_health_state = None
+    db_user_integrations.google_health_token = None
+    db_user_integrations.google_health_refresh_token = None
+    db_user_integrations.google_health_token_expires_at = None
+    db_user_integrations.google_health_scopes = None
+    db.commit()
+    db.refresh(db_user_integrations)
+
+
+@core_decorators.handle_db_errors
+def set_user_google_health_state(user_id: int, state: str | None, db: Session) -> None:
+    """Set or clear Google Health OAuth CSRF state for a user.
+
+    Args:
+        user_id: The ID of the user.
+        state: CSRF state token to store, or None to clear.
+        db: SQLAlchemy database session.
+    """
+    db_user_integrations = _get_user_integrations_model_by_user_id_or_404(user_id, db)
+    db_user_integrations.google_health_state = None if state in ("null", None, "") else state
+    db.commit()
+    db.refresh(db_user_integrations)
+
+
+@core_decorators.handle_db_errors
+def link_google_health_account(
+    user_id: int,
+    *,
+    access_token: str,
+    refresh_token: str | None,
+    expires_at: datetime,
+    scopes: str | None,
+    db: Session,
+) -> None:
+    """Link or refresh a Google Health account by storing encrypted OAuth tokens.
+
+    Preserves an existing refresh token if Google omits ``refresh_token`` on a
+    subsequent token refresh response.
+
+    Args:
+        user_id: The ID of the user to update.
+        access_token: Plaintext OAuth2 access token.
+        refresh_token: Plaintext OAuth2 refresh token, or None to keep existing.
+        expires_at: UTC expiration timestamp of the access token.
+        scopes: Space-separated granted scope string, or None to keep existing.
+        db: SQLAlchemy database session.
+    """
+    db_user_integrations = _get_user_integrations_model_by_user_id_or_404(user_id, db)
+    db_user_integrations.google_health_token = core_cryptography.encrypt_token_fernet(access_token)
+    if refresh_token:
+        db_user_integrations.google_health_refresh_token = core_cryptography.encrypt_token_fernet(refresh_token)
+    db_user_integrations.google_health_token_expires_at = expires_at
+    if scopes is not None:
+        db_user_integrations.google_health_scopes = scopes
+    db_user_integrations.google_health_state = None
+    db.commit()
+    db.refresh(db_user_integrations)
+
+
+@core_decorators.handle_db_errors
+def unlink_google_health_account(
+    user_id: int,
+    db: Session,
+    *,
+    clear_client: bool = True,
+) -> None:
+    """Unlink a Google Health account by clearing OAuth tokens and state.
+
+    Args:
+        user_id: The ID of the user to unlink.
+        db: SQLAlchemy database session.
+        clear_client: When True (manual disconnect), also clear per-user OAuth
+            client credentials; when False (automatic token expiry), keep the
+            user's saved client credentials so they can reconnect in one click.
+    """
+    db_user_integrations = _get_user_integrations_model_by_user_id_or_404(user_id, db)
+    db_user_integrations.google_health_state = None
+    db_user_integrations.google_health_token = None
+    db_user_integrations.google_health_refresh_token = None
+    db_user_integrations.google_health_token_expires_at = None
+    db_user_integrations.google_health_scopes = None
+    if clear_client:
+        db_user_integrations.google_health_client_id = None
+        db_user_integrations.google_health_client_secret = None
+    db.commit()
+    db.refresh(db_user_integrations)
+
+
 @core_decorators.handle_db_errors
 def edit_user_integrations(
     user_integrations: user_integrations_schema.UsersIntegrationsUpdate,

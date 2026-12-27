@@ -146,6 +146,13 @@ class Settings(BaseSettings):
 
     # --- Host / redirects ---
     STRIVARA_HOST: str = "http://localhost:8080"
+    # Optional shared Google Health OAuth2 client credentials (fallback when
+    # a user does not provide per-user client credentials in Settings).
+    GOOGLE_HEALTH_CLIENT_ID: str | None = None
+    GOOGLE_HEALTH_CLIENT_SECRET: str | None = None
+    # Optional administrator/operator contact email displayed on the public
+    # /privacy policy page (required for Google Play Store / OAuth review).
+    PRIVACY_CONTACT_EMAIL: str | None = None
     # NoDecode disables the default JSON pre-parsing for
     # complex types so the validators below see the raw
     # comma-separated env value (e.g. "a,b,c") rather than

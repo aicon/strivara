@@ -99,4 +99,6 @@ export type PublicServerSettings = Pick<
   demo_username?: string | null
   /** Demo sign-in password. Set only while demo mode is on. */
   demo_password?: string | null
+  /** Optional operator contact email shown on the public /privacy page. */
+  privacy_contact_email?: string | null
 }

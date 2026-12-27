@@ -55,6 +55,8 @@ import modules.auth.utils as auth_utils
 import modules.garmin.health_utils as garmin_health_utils
 import modules.garmin.provider_registry as garmin_provider_registry
 import modules.garmin.scheduled_jobs as garmin_scheduled_jobs
+import modules.google_health.provider_registry as google_health_provider_registry
+import modules.google_health.scheduled_jobs as google_health_scheduled_jobs
 import modules.server_settings.schema as server_settings_schema
 import modules.server_settings.utils as server_settings_utils
 import modules.strava.provider_registry as strava_provider_registry
@@ -141,6 +143,7 @@ def _recurring_jobs(*, include_external_sync: bool) -> list[core_scheduler.Sched
     if include_external_sync:
         jobs.extend(strava_scheduled_jobs.recurring_jobs())
         jobs.extend(garmin_scheduled_jobs.recurring_jobs())
+        jobs.extend(google_health_scheduled_jobs.recurring_jobs())
         return jobs
     return [
         job
@@ -243,6 +246,7 @@ async def startup_event(fastapi_app: FastAPI) -> None:
     # them. Must also happen in worker.py, where refresh jobs are claimed.
     strava_provider_registry.register_activity_provider()
     garmin_provider_registry.register_activity_provider()
+    google_health_provider_registry.register_activity_provider()
 
     # Start the event bus. No-op for the in-process bus (local); starts the
     # Redis Streams consumer thread in distributed mode.

@@ -24,6 +24,7 @@ const NOTIFICATION_TYPE = {
   NEW_FOLLOWER_REQUEST: 11,
   NEW_FOLLOWER_REQUEST_ACCEPTED: 12,
   GARMIN_TOKEN_EXPIRED: 21,
+  GOOGLE_HEALTH_TOKEN_EXPIRED: 22,
   ADMIN_NEW_SIGN_UP_APPROVAL_REQUEST: 101,
 } as const
 
@@ -152,6 +153,14 @@ export function presentNotification(
         icon: Watch,
         titleKey: `${base}.garminTokenExpired.title`,
         bodyKey: `${base}.garminTokenExpired.body`,
+        to: { name: 'settings', query: { tab: 'integrations' } },
+      }
+    }
+    case NOTIFICATION_TYPE.GOOGLE_HEALTH_TOKEN_EXPIRED: {
+      return {
+        icon: Watch,
+        titleKey: `${base}.googleHealthTokenExpired.title`,
+        bodyKey: `${base}.googleHealthTokenExpired.body`,
         to: { name: 'settings', query: { tab: 'integrations' } },
       }
     }

@@ -117,6 +117,27 @@ class GarminSource:
 
 
 @dataclass(frozen=True)
+class GoogleHealthSource:
+    """A file downloaded by the Google Health API v4 sync.
+
+    Google Health exercises carry a stable data-point id, so they are
+    deduplicated on that id rather than on a file content hash.
+
+    Attributes:
+        google_health_activity_id: The Google Health exercise data point ID.
+        activity_name: Optional override for the parsed activity's name.
+        activity_type: Optional Strivara numeric sport type derived from
+            Google Health ``exerciseType``, overriding generic TCX ``Other``.
+    """
+
+    google_health_activity_id: str
+    activity_name: str | None = None
+    activity_type: int | None = None
+
+    kind = "google_health"
+
+
+@dataclass(frozen=True)
 class BulkImportSource:
     """A file from a bulk import of a folder the athlete dropped in.
 
@@ -202,8 +223,8 @@ class BulkImportSource:
         return None
 
 
-#: Any of the three things that can feed the ingestion pipeline.
-IngestionSource = UploadSource | GarminSource | BulkImportSource
+#: Any of the four things that can feed the ingestion pipeline.
+IngestionSource = UploadSource | GarminSource | GoogleHealthSource | BulkImportSource
 
 
 #: Read one member of the archive being imported, by name, or ``None`` when it is

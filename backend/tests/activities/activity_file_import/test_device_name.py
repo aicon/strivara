@@ -8,6 +8,11 @@ def test_split_device_name_keeps_the_watch() -> None:
     assert split_device_name("Fitbit Versa 4") == ("Fitbit", "Versa 4")
 
 
+def test_split_device_name_normalizes_versa4_shorthand() -> None:
+    """Raw Fitbit exports that omit the manufacturer still resolve cleanly."""
+    assert split_device_name("Versa 4") == ("Fitbit", "Versa 4")
+
+
 def test_split_device_name_ignores_the_exporting_program() -> None:
     """An exporter name is not stored as the recording device."""
     assert split_device_name("FitBridge") == (None, None)

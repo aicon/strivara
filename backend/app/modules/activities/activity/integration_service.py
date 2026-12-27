@@ -59,6 +59,24 @@ def get_activity_by_garminconnect_id(
     return activity_crud.get_activity_by_garminconnect_id_from_user_id(garminconnect_activity_id, user_id, db)
 
 
+def get_activity_by_google_health_id(
+    google_health_activity_id: str,
+    user_id: int,
+    db: Session,
+) -> activity_schema.ActivityRead | None:
+    """Return the user's activity imported from the given Google Health activity id.
+
+    Args:
+        google_health_activity_id: The Google Health exercise data point id.
+        user_id: The owning user id.
+        db: Database session.
+
+    Returns:
+        The matching activity, or ``None`` when the user has no such import.
+    """
+    return activity_crud.get_activity_by_google_health_id_from_user_id(google_health_activity_id, user_id, db)
+
+
 def list_user_activities(user_id: int, db: Session) -> list[activity_schema.ActivityRead]:
     """Return all of a user's activities (used by provider gear reconciliation).
 

@@ -39,6 +39,10 @@
       "title": "Garmin Connect needs attention",
       "body": "Your Garmin Connect session expired. Reconnect it to keep syncing."
     },
+    "googleHealthTokenExpired": {
+      "title": "Google Health needs attention",
+      "body": "Your Google Health session expired. Reconnect it to keep syncing."
+    },
     "adminSignUpApproval": {
       "title": "New sign-up needs approval",
       "body": "{name} ({'@'}{username}) is waiting for account approval."

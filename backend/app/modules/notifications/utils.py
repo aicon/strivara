@@ -269,6 +269,7 @@ async def create_admin_new_sign_up_approval_request_notification(
 
 
 GARMIN_EXPIRED_WS_MESSAGE = "GARMIN_TOKEN_EXPIRED_NOTIFICATION"
+GOOGLE_HEALTH_EXPIRED_WS_MESSAGE = "GOOGLE_HEALTH_TOKEN_EXPIRED_NOTIFICATION"
 
 
 def create_garmin_token_expired_notification_row(
@@ -298,6 +299,30 @@ def create_garmin_token_expired_notification_row(
         db,
     )
     return notification, GARMIN_EXPIRED_WS_MESSAGE
+
+
+def create_google_health_token_expired_notification_row(
+    user_id: int,
+    db: Session,
+) -> tuple[notifications_schema.NotificationRead, str]:
+    """Create the notification row for an expired Google Health token (synchronous).
+
+    Args:
+        user_id: The user whose Google Health account was unlinked.
+        db: Database session used for the row write.
+
+    Returns:
+        Tuple of the created notification and the websocket message type string.
+    """
+    notification = notifications_crud.create_notification(
+        notifications_schema.NotificationCreate(
+            user_id=user_id,
+            type=notifications_constants.NotificationType.GOOGLE_HEALTH_TOKEN_EXPIRED,
+            options={},
+        ),
+        db,
+    )
+    return notification, GOOGLE_HEALTH_EXPIRED_WS_MESSAGE
 
 
 async def create_garmin_token_expired_notification(

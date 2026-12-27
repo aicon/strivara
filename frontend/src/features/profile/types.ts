@@ -94,6 +94,7 @@ export interface ProfileDetails {
   hasLocalPassword: boolean
   stravaLinked: boolean
   garminLinked: boolean
+  googleHealthLinked: boolean
   photoPath: string | null
   avatarUrl: string | null
   privacy: PrivacySettings

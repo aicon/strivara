@@ -326,6 +326,13 @@ class ServerSettingsReadPublic(ServerSettingsBase):
             return None
         return core_config.settings.DEMO_PASSWORD
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def privacy_contact_email(self) -> str | None:
+        """Operator contact email shown on the public /privacy page, if configured."""
+        email = (core_config.settings.PRIVACY_CONTACT_EMAIL or "").strip()
+        return email or None
+
 
 class TileMapsTemplate(BaseModel):
     """

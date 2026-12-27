@@ -701,7 +701,7 @@
   },
   "integrations": {
     "title": "Integrations",
-    "subtitle": "Connect Strava and Garmin Connect to import your activities and gear",
+    "subtitle": "Connect Strava, Garmin Connect and Google Health to import your activities and gear",
     "retry": "Try again",
     "cancel": "Cancel",
     "close": "Close",
@@ -777,6 +777,34 @@
       "unlinkBody": "Strivara will stop importing from Garmin Connect. Your existing data is kept.",
       "unlinkSuccess": "Garmin Connect disconnected",
       "unlinkError": "Couldn't disconnect Garmin Connect. Please try again."
+    },
+    "googleHealth": {
+      "title": "Google Health",
+      "subtitle": "Import your workouts, GPS routes and heart-rate data from Google Health / Fitbit",
+      "connect": "Connect",
+      "connectTitle": "Connect Google Health",
+      "connectDescription": "Configure your Google Cloud OAuth 2.0 client or use the server default to link your Google Health / Fitbit account.",
+      "connectHint": "You'll be redirected to Google to grant read-only access, then returned here.",
+      "redirectUriLabel": "Authorized redirect URI",
+      "redirectUriHint": "Add this exact URI to your Google Cloud OAuth 2.0 Web Client's Authorized redirect URIs.",
+      "copyRedirectUri": "Copy redirect URI",
+      "redirectUriCopied": "Redirect URI copied",
+      "redirectUriCopyError": "Couldn't copy the redirect URI.",
+      "serverClientAvailable": "This server has default Google OAuth credentials configured. Leave the fields below blank to use them, or enter your own.",
+      "userClientAvailable": "Your saved Google OAuth client credentials will be reused if you leave the fields below blank, or enter new ones to replace them.",
+      "clientId": "Client ID",
+      "clientIdPlaceholder": "1234567890-abcdef.apps.googleusercontent.com",
+      "clientSecret": "Client secret",
+      "connectError": "Couldn't connect to Google Health. Please check your configuration and try again.",
+      "completing": "Finishing the Google Health connection…",
+      "linkSuccess": "Google Health connected",
+      "retrieveActivitiesTitle": "Retrieve Google Health activities",
+      "retrievingActivities": "Retrieving your Google Health activities in the background…",
+      "retrieveActivitiesError": "Couldn't start retrieving Google Health activities. Please try again.",
+      "unlinkTitle": "Disconnect Google Health?",
+      "unlinkBody": "Strivara will stop importing from Google Health and remove stored OAuth tokens. Your existing activities are kept.",
+      "unlinkSuccess": "Google Health disconnected",
+      "unlinkError": "Couldn't disconnect Google Health. Please try again."
     }
   },
   "import": {

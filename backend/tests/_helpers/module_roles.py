@@ -32,6 +32,7 @@ UNCONVERTED_MODULES: tuple[str, ...] = (
     "auth",
     "garmin",
     "gears",
+    "google_health",
     "health",
     "notifications",
     "server_settings",
