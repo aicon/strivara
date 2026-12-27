@@ -69,7 +69,7 @@ function mountHome(user: Partial<User>) {
       stubs: {
         HomeActivityCalendar: stub,
         HomeProfileCard: stub,
-        UserDistanceStats: stub,
+        UserDistanceStats: { template: '<div data-testid="distance-stats" />' },
         UserGoalResults: stub,
         HomeActivityCard: stub,
         HomeActivityCardSkeleton: stub,
@@ -90,5 +90,13 @@ describe('HomeView quick refresh button', () => {
     ['Google Health', { isGoogleHealthLinked: true }],
   ])('is shown when only %s is linked', (_name, user) => {
     expect(mountHome(user).text()).toContain(i18n.global.t('home.refresh.label'))
+  })
+
+  it('is rendered below the distance stats card', () => {
+    const html = mountHome({ isStravaLinked: true }).html()
+    const statsIndex = html.indexOf('data-testid="distance-stats"')
+    const refreshIndex = html.indexOf(i18n.global.t('home.refresh.label'))
+    expect(statsIndex).toBeGreaterThan(-1)
+    expect(refreshIndex).toBeGreaterThan(statsIndex)
   })
 })

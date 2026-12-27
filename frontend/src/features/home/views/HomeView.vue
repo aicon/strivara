@@ -186,6 +186,16 @@ function onRefresh(): void {
         </Card>
       </div>
 
+      <!-- Distance stats — hidden on small screens. -->
+      <div class="hidden lg:block">
+        <UserDistanceStats
+          :week-stats="weekStats.data.value"
+          :month-stats="monthStats.data.value"
+          :units="units"
+          :is-loading="weekStats.isLoading.value || monthStats.isLoading.value"
+        />
+      </div>
+
       <Card v-if="canRefresh" class="flex flex-col gap-2">
         <Button
           variant="outline"
@@ -201,16 +211,6 @@ function onRefresh(): void {
           }}
         </Button>
       </Card>
-
-      <!-- Distance stats — hidden on small screens. -->
-      <div class="hidden lg:block">
-        <UserDistanceStats
-          :week-stats="weekStats.data.value"
-          :month-stats="monthStats.data.value"
-          :units="units"
-          :is-loading="weekStats.isLoading.value || monthStats.isLoading.value"
-        />
-      </div>
     </aside>
 
     <!-- Center feed -->
