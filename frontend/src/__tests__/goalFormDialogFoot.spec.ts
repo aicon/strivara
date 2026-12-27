@@ -6,8 +6,14 @@ import GoalFormDialog from "@/features/goals/components/GoalFormDialog.vue"
 import i18n from "@/i18n"
 
 vi.mock("@/features/goals/composables/useGoals", () => ({
-  useCreateGoalMutation: () => ({ mutateAsync: vi.fn(), isPending: { value: false } }),
-  useUpdateGoalMutation: () => ({ mutateAsync: vi.fn(), isPending: { value: false } }),
+  useCreateGoalMutation: () => ({
+    mutateAsync: vi.fn<() => Promise<void>>(),
+    isPending: { value: false },
+  }),
+  useUpdateGoalMutation: () => ({
+    mutateAsync: vi.fn<() => Promise<void>>(),
+    isPending: { value: false },
+  }),
 }))
 
 describe("GoalFormDialog", () => {
@@ -25,6 +31,7 @@ describe("GoalFormDialog", () => {
   it("mounts for editing a foot steps goal", () => {
     setActivePinia(createPinia())
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const passthrough = { template: '<div><slot /></div>' }
     const wrapper = mount(GoalFormDialog, {
       props: {
         open: true,
@@ -43,7 +50,17 @@ describe("GoalFormDialog", () => {
           steps: 4000,
         },
       },
-      global: { plugins: [i18n, [VueQueryPlugin, { queryClient: client }]] },
+      global: {
+        plugins: [i18n, [VueQueryPlugin, { queryClient: client }]],
+        stubs: {
+          Dialog: passthrough,
+          DialogContent: passthrough,
+          DialogHeader: passthrough,
+          DialogTitle: passthrough,
+          DialogDescription: passthrough,
+          DialogFooter: passthrough,
+        },
+      },
     })
     expect(wrapper.text()).toMatch(/Steps|Lépések|4000/)
   })

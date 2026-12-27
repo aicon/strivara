@@ -53,7 +53,7 @@ describe('steps foot goal rendering', () => {
       start_date: '2026-11-20',
       end_date: '2026-11-20',
       percentage_completed: 0,
-    } as any)
+    } as unknown as Parameters<typeof mapGoalProgress>[0])
     expect(progress.total).toBe(0)
     expect(progress.target).toBeNull()
   })
@@ -67,7 +67,7 @@ describe('steps foot goal rendering', () => {
       goal_type: 'distance',
       goal_distance: 1000,
     })
-    goal.activityType = 'unknown' as any
+    goal.activityType = 'unknown' as unknown as typeof goal.activityType
     expect(() =>
       mount(GoalListItem, {
         props: { goal, units: 'metric' },

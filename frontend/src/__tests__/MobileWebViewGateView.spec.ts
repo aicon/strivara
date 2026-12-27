@@ -6,7 +6,7 @@ import { openNativeLogin } from '@/features/auth/services/mobileBridge'
 import i18n from '@/i18n'
 
 vi.mock('@/features/auth/services/mobileBridge', () => ({
-  openNativeLogin: vi.fn().mockResolvedValue(undefined),
+  openNativeLogin: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
 }))
 
 vi.mock('@/features/config/composables/useAppConfig', () => ({
@@ -16,7 +16,10 @@ vi.mock('@/features/config/composables/useAppConfig', () => ({
 }))
 
 vi.mock('@/composables/useTelemetry', () => ({
-  useTelemetry: () => ({ captureError: vi.fn(), trackEvent: vi.fn() }),
+  useTelemetry: () => ({
+    captureError: vi.fn<(...args: unknown[]) => void>(),
+    trackEvent: vi.fn<(...args: unknown[]) => void>(),
+  }),
 }))
 
 describe('MobileWebViewGateView', () => {

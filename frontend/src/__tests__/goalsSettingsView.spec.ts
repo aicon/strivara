@@ -17,7 +17,7 @@ vi.mock('@/features/goals/services/goals', async () => {
   )
   return {
     ...actual,
-    fetchGoals: vi.fn(async () => [
+    fetchGoals: vi.fn<() => Promise<unknown[]>>(async () => [
       actual.mapGoal({
         id: 1,
         user_id: 1,

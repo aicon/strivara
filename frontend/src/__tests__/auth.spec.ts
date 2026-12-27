@@ -41,10 +41,10 @@ vi.mock('@/features/auth/services/session', () => ({
 }))
 
 vi.mock('@/features/auth/services/mobileBridge', () => ({
-  isMobileWebView: vi.fn(() => false),
-  requestWebViewTicket: vi.fn(),
-  openNativeLogin: vi.fn(),
-  requestNativeLogout: vi.fn(),
+  isMobileWebView: vi.fn<() => boolean>(() => false),
+  requestWebViewTicket: vi.fn<() => Promise<string>>(),
+  openNativeLogin: vi.fn<() => Promise<void> | void>(),
+  requestNativeLogout: vi.fn<() => Promise<void> | void>(),
 }))
 
 const realtimeConnect = vi.fn<() => void>()
@@ -74,6 +74,7 @@ const authUser: User = {
   avatarUrl: null,
   isStravaLinked: false,
   isGarminConnectLinked: false,
+  isGoogleHealthLinked: false,
   hasLocalPassword: true,
   units: 'metric',
   currency: 'euro',

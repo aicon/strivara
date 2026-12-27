@@ -31,23 +31,25 @@ describe('mobileBridge', () => {
 
   it('detects flutter_inappwebview callHandler as WebView', () => {
     window.flutter_inappwebview = {
-      callHandler: vi.fn().mockResolvedValue('ok'),
+      callHandler: vi.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue('ok'),
     }
     expect(isMobileWebView()).toBe(true)
   })
 
   it('requestWebViewTicket reads StrivaraNative', async () => {
     window.StrivaraNative = {
-      requestWebViewTicket: vi.fn().mockResolvedValue('  opaque-ticket  '),
-      openNativeLogin: vi.fn(),
-      requestNativeLogout: vi.fn(),
+      requestWebViewTicket: vi.fn<() => Promise<string>>().mockResolvedValue('  opaque-ticket  '),
+      openNativeLogin: vi.fn<() => Promise<void> | void>(),
+      requestNativeLogout: vi.fn<() => Promise<void> | void>(),
     }
 
     await expect(requestWebViewTicket()).resolves.toBe('opaque-ticket')
   })
 
   it('falls back to flutter_inappwebview StrivaraAuth handler', async () => {
-    const callHandler = vi.fn().mockResolvedValue('from-inapp')
+    const callHandler = vi
+      .fn<(...args: unknown[]) => Promise<unknown>>()
+      .mockResolvedValue('from-inapp')
     window.flutter_inappwebview = { callHandler }
 
     await expect(requestWebViewTicket()).resolves.toBe('from-inapp')
