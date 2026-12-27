@@ -36,6 +36,7 @@ import modules.auth.mfa.backup_codes.schema as mfa_backup_codes_schema
 import modules.auth.mfa.schema as mfa_schema
 import modules.auth.mfa.setup_store as auth_mfa_setup_store
 import modules.auth.sessions.schema as auth_sessions_schema
+import modules.google_health.utils as google_health_utils
 import modules.users.users.crud as users_crud
 import modules.users.users.schema as users_schema
 import modules.users.users.utils as users_utils
@@ -134,16 +135,14 @@ async def read_users_me(
     user_me = users_schema.UsersMe.model_validate(user)
 
     # Update with integration and privacy settings
+    google_health_missing_scopes = google_health_utils.get_missing_scope_keys(user_integrations)
     return user_me.model_copy(
         update={
             "is_strava_linked": (1 if user_integrations.strava_token else 0),
             "is_garminconnect_linked": (1 if user_integrations.garminconnect_token else 0),
             "is_google_health_linked": (1 if user_integrations.google_health_token else 0),
-            "google_health_missing_sleep_scope": bool(
-                user_integrations.google_health_token
-                and "https://www.googleapis.com/auth/googlehealth.sleep.readonly"
-                not in (user_integrations.google_health_scopes or "").split()
-            ),
+            "google_health_missing_sleep_scope": ("sleep" in google_health_missing_scopes),
+            "google_health_missing_scopes": google_health_missing_scopes,
             "default_activity_visibility": (user_privacy_settings.default_activity_visibility),
             "hide_activity_start_time": (user_privacy_settings.hide_activity_start_time),
             "hide_activity_location": (user_privacy_settings.hide_activity_location),

@@ -12,6 +12,7 @@ import jasil.providers as platform_providers
 from sqlalchemy.orm import Session
 
 import core.logger as core_logger
+import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity.schema as activity_schema
 import modules.activities.activity_ingestion.contracts as activity_ingestion_contracts
 import modules.activities.activity_ingestion.pipeline_service as activity_ingestion_pipeline_service
@@ -60,5 +61,43 @@ def store_activity_file(
             "Error in store_activity_file",
             exc_info=err,
             extra=core_logger.context(file=Path(file_path).name, user_id=token_user_id),
+        )
+        return None
+
+
+def store_parsed_activity(
+    token_user_id: int,
+    parsed: activity_contracts.ParsedActivity,
+    db: Session,
+    *,
+    source: activity_ingestion_contracts.IngestionSource,
+) -> activity_schema.ActivityRead | None:
+    """Enrich and persist an already-parsed activity, returning ``None`` on failure.
+
+    Swallows failures (rolling back the session) so a provider sync loop can
+    continue to the next activity, matching :func:`store_activity_file`.
+
+    Args:
+        token_user_id: ID of the user the activity belongs to.
+        parsed: Canonical :class:`ParsedActivity` constructed by a provider.
+        db: SQLAlchemy database session.
+        source: Where the activity came from, and any source-specific metadata.
+
+    Returns:
+        The persisted activity, or ``None`` if skipped or failed.
+    """
+    try:
+        return activity_ingestion_pipeline_service.ingest_parsed_activity(
+            token_user_id,
+            parsed,
+            db,
+            source=source,
+        )
+    except Exception as err:
+        db.rollback()
+        logger.error(
+            "Error in store_parsed_activity",
+            exc_info=err,
+            extra=core_logger.context(source_kind=source.kind, user_id=token_user_id),
         )
         return None

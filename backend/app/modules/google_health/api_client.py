@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode
@@ -43,9 +45,35 @@ _STRIVARA_ORIGIN_MARKERS: tuple[str, ...] = (
 class GoogleHealthApiError(RuntimeError):
     """Raised when a Google Health API v4 call fails with a non-retryable error."""
 
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class GoogleHealthAccountNotLinkedError(GoogleHealthApiError):
     """Raised when the authenticated Google account is not linked to Google Health / Fitbit."""
+
+
+@dataclass(frozen=True)
+class ExerciseMetadata:
+    """Normalized metadata extracted from a Google Health ``exercise/dataPoints`` item."""
+
+    resource_name: str
+    exercise_id: str
+    exercise_type: str | None = None
+    display_name: str | None = None
+    start_time: str | None = None
+    end_time: str | None = None
+    calories_kcal: int | None = None
+    distance_mm: float | None = None
+    active_duration_seconds: float | None = None
+    steps: int | None = None
+    average_hr_bpm: int | None = None
+    average_speed_mm_s: float | None = None
+    average_pace_s_m: float | None = None
+    elevation_gain_mm: float | None = None
+    tracker_manufacturer: str | None = None
+    tracker_model: str | None = None
 
 
 def lookback_civil_dates(days: int, today: date) -> tuple[str, str]:
@@ -155,9 +183,181 @@ def _to_float(value: Any) -> float | None:
     if value is None or isinstance(value, bool):
         return None
     try:
-        return float(str(value).strip())
+        num = float(str(value).strip())
     except (TypeError, ValueError):
         return None
+    return num if math.isfinite(num) else None
+
+
+def parse_protobuf_duration_seconds(value: Any) -> float | None:
+    """Parse a Google Protobuf Duration (e.g. ``"2700s"``, ``"12.5s"``, or dict) into seconds."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int | float):
+        num = float(value)
+        return num if math.isfinite(num) and num >= 0 else None
+    if isinstance(value, str):
+        raw = value.strip()
+        if not raw:
+            return None
+        if raw.endswith(("s", "S")):
+            raw = raw[:-1].strip()
+        try:
+            num = float(raw)
+        except ValueError:
+            return None
+        return num if math.isfinite(num) and num >= 0 else None
+    if isinstance(value, dict):
+        secs = _to_float(value.get("seconds"))
+        nanos = _to_float(value.get("nanos"))
+        if secs is None and nanos is None:
+            return None
+        total = (secs or 0.0) + (nanos or 0.0) / 1e9
+        return total if math.isfinite(total) and total >= 0 else None
+    return None
+
+
+_FITBIT_MODEL_MARKERS: tuple[str, ...] = (
+    "versa",
+    "charge",
+    "sense",
+    "inspire",
+    "luxe",
+    "ionic",
+    "alta",
+    "blaze",
+    "ace",
+)
+
+
+def _resolve_tracker_info(
+    device_display_name: str | None,
+    device_manufacturer: str | None,
+    platform: str | None,
+) -> tuple[str | None, str | None]:
+    """Normalize Google Health ``dataSource.device`` / ``platform`` into ``(manufacturer, model)``."""
+    model = (
+        device_display_name.strip() if isinstance(device_display_name, str) and device_display_name.strip() else None
+    )
+    manuf = (
+        device_manufacturer.strip() if isinstance(device_manufacturer, str) and device_manufacturer.strip() else None
+    )
+    plat = platform.strip() if isinstance(platform, str) and platform.strip() else None
+
+    if model:
+        lower_model = model.lower()
+        if lower_model.startswith("fitbit "):
+            stripped = model[7:].strip()
+            return ("Fitbit", stripped or model)
+        if any(marker in lower_model for marker in _FITBIT_MODEL_MARKERS):
+            return (manuf or "Fitbit", model)
+        if "pixel watch" in lower_model:
+            return (manuf or "Google", model)
+        if manuf:
+            return (manuf, model)
+        if plat:
+            plat_upper = plat.upper()
+            if "FITBIT" in plat_upper:
+                return ("Fitbit", model)
+            if "GOOGLE" in plat_upper or "ANDROID" in plat_upper:
+                return ("Google Health", model)
+            return (plat, model)
+        return ("Google Health", model)
+
+    if manuf:
+        return (manuf, None)
+    if plat:
+        plat_upper = plat.upper()
+        if "FITBIT" in plat_upper:
+            return ("Fitbit", None)
+        if "GOOGLE" in plat_upper or "ANDROID" in plat_upper:
+            return ("Google Health", None)
+        return (plat, None)
+    return (None, None)
+
+
+def extract_exercise_metadata(point: dict[str, Any]) -> ExerciseMetadata:
+    """Extract normalized exercise fields from a Google Health ``exercise/dataPoints`` item."""
+    resource_name = str(point.get("name") or "")
+    exercise_id = point_id(point)
+    exercise = point.get("exercise") or {}
+    if not isinstance(exercise, dict):
+        exercise = {}
+
+    exercise_type = _first_present(exercise, "exerciseType", "exercise_type")
+    display_name = _first_present(exercise, "displayName", "display_name")
+
+    interval = _first_present(exercise, "interval") or {}
+    if not isinstance(interval, dict):
+        interval = {}
+    start_time = _first_present(interval, "startTime", "start_time")
+    end_time = _first_present(interval, "endTime", "end_time")
+
+    metrics = _first_present(exercise, "metricsSummary", "metrics_summary") or {}
+    if not isinstance(metrics, dict):
+        metrics = {}
+
+    calories_raw = _first_present(metrics, "caloriesKcal", "calories_kcal", "calories")
+    if calories_raw is None:
+        calories_raw = _first_present(exercise, "caloriesKcal", "calories_kcal")
+    calories_kcal = _to_int(calories_raw)
+
+    distance_raw = _first_present(metrics, "distanceMillimeters", "distance_millimeters")
+    if distance_raw is None:
+        distance_raw = _first_present(exercise, "distanceMillimeters", "distance_millimeters")
+    distance_mm = _to_float(distance_raw)
+
+    active_dur_raw = _first_present(exercise, "activeDuration", "active_duration")
+    if active_dur_raw is None:
+        active_dur_raw = _first_present(metrics, "activeDuration", "active_duration")
+    active_duration_seconds = parse_protobuf_duration_seconds(active_dur_raw)
+
+    steps = _to_int(_first_present(metrics, "steps", "stepCount", "step_count"))
+    average_hr_bpm = _to_int(
+        _first_present(metrics, "averageHeartRateBeatsPerMinute", "average_heart_rate_beats_per_minute")
+    )
+    average_speed_mm_s = _to_float(
+        _first_present(metrics, "averageSpeedMillimetersPerSecond", "average_speed_millimeters_per_second")
+    )
+    average_pace_s_m = _to_float(
+        _first_present(metrics, "averagePaceSecondsPerMeter", "average_pace_seconds_per_meter")
+    )
+    elevation_gain_mm = _to_float(_first_present(metrics, "elevationGainMillimeters", "elevation_gain_millimeters"))
+
+    data_source = _first_present(point, "dataSource", "data_source")
+    if not isinstance(data_source, dict):
+        data_source = _first_present(exercise, "dataSource", "data_source")
+    if not isinstance(data_source, dict):
+        data_source = {}
+    raw_device = data_source.get("device")
+    device: dict[str, Any] = raw_device if isinstance(raw_device, dict) else {}
+    device_display_name = _first_present(device, "displayName", "display_name", "model")
+    device_manufacturer = _first_present(device, "manufacturer")
+    platform = _first_present(data_source, "platform")
+    tracker_manufacturer, tracker_model = _resolve_tracker_info(
+        str(device_display_name) if device_display_name is not None else None,
+        str(device_manufacturer) if device_manufacturer is not None else None,
+        str(platform) if platform is not None else None,
+    )
+
+    return ExerciseMetadata(
+        resource_name=resource_name,
+        exercise_id=exercise_id,
+        exercise_type=str(exercise_type) if exercise_type else None,
+        display_name=str(display_name) if display_name else None,
+        start_time=str(start_time) if start_time else None,
+        end_time=str(end_time) if end_time else None,
+        calories_kcal=calories_kcal,
+        distance_mm=distance_mm,
+        active_duration_seconds=active_duration_seconds,
+        steps=steps,
+        average_hr_bpm=average_hr_bpm,
+        average_speed_mm_s=average_speed_mm_s,
+        average_pace_s_m=average_pace_s_m,
+        elevation_gain_mm=elevation_gain_mm,
+        tracker_manufacturer=tracker_manufacturer,
+        tracker_model=tracker_model,
+    )
 
 
 def _civil_datetime_dict(day: date) -> dict[str, int]:
@@ -412,6 +612,12 @@ class GoogleHealthApiClient:
         self._base_backoff = max(0.0, base_backoff_seconds)
         self._hr_forbidden = False
         self._sleep_forbidden = False
+
+    def has_location_scope(self) -> bool:
+        """Return True if stored scopes include location (or scopes are unknown)."""
+        if not self._scopes:
+            return True
+        return google_health_utils.LOCATION_SCOPE in self._scopes.split()
 
     def has_metrics_scope(self) -> bool:
         """Return True if stored scopes include health metrics (or scopes are unknown)."""
@@ -676,6 +882,35 @@ class GoogleHealthApiClient:
             field="civil_time",
         )
 
+    def list_heart_rates_for_interval(
+        self,
+        start_time: datetime | None,
+        end_time: datetime | None,
+    ) -> list[tuple[datetime, int]]:
+        """Query intraday heart-rate samples for an exercise interval (physical_time, then civil_time).
+
+        Gracefully returns an empty list on HTTP 403 or missing metrics scope.
+        """
+        if start_time is None or end_time is None or self._hr_forbidden or not self.has_metrics_scope():
+            return []
+        padded_start, padded_end = tcx_merge.pad_window(start_time, end_time)
+        if padded_start is None or padded_end is None:
+            return []
+        samples = self.list_heart_rates(
+            tcx_merge.to_rfc3339_z(padded_start),
+            tcx_merge.to_rfc3339_z(padded_end),
+            field="physical_time",
+        )
+        if not samples and not self._hr_forbidden:
+            samples = self.list_heart_rates(
+                tcx_merge.to_civil_clock(padded_start),
+                tcx_merge.to_civil_clock(padded_end),
+                field="civil_time",
+            )
+        # Filter tightly to [start_time, end_time] so padded edge samples from
+        # outside the exercise do not skew average/max HR or the stream bounds.
+        return [(ts, bpm) for ts, bpm in samples if start_time <= ts <= end_time]
+
     def export_exercise_tcx(
         self,
         resource_name: str,
@@ -705,7 +940,10 @@ class GoogleHealthApiClient:
         url = f"{API_BASE}/{name}:exportExerciseTcx?{urlencode(params)}"
         resp = self._get(url, accept="application/tcx+xml, application/xml, text/xml, */*")
         if resp.status_code >= 400:
-            raise GoogleHealthApiError(f"exportExerciseTcx failed for {resource_name}: HTTP {resp.status_code}")
+            raise GoogleHealthApiError(
+                f"exportExerciseTcx failed for {resource_name}: HTTP {resp.status_code}",
+                status_code=resp.status_code,
+            )
 
         text = resp.text
         if "<TrainingCenterDatabase" not in text and "<Activity" not in text:

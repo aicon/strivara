@@ -18,6 +18,7 @@ class GoogleHealthConfigResponse(BaseModel):
     redirect_uri: str
     scopes: list[str]
     missing_sleep_scope: bool = False
+    missing_scopes: list[str] = Field(default_factory=list)
 
 
 class GoogleHealthAuthorizeResponse(BaseModel):

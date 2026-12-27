@@ -689,6 +689,7 @@ def calculate_np(data: list[dict]) -> float:
 
 # ── Calorie & Heart Rate Zone Verification Logic ────────────────────────────
 
+
 @dataclass(frozen=True)
 class CalorieResolution:
     """The outcome of verifying and resolving an activity's calories."""
@@ -699,22 +700,24 @@ class CalorieResolution:
     estimated_calories: int
 
 
-TRUSTED_MANUFACTURERS: frozenset[str] = frozenset({
-    "garmin",
-    "polar",
-    "suunto",
-    "coros",
-    "wahoo",
-    "apple",
-    "hammerhead",
-    "bryton",
-    "sigma",
-    "stages",
-    "srm",
-    "favero",
-    "quarq",
-    "4iiii",
-})
+TRUSTED_MANUFACTURERS: frozenset[str] = frozenset(
+    {
+        "garmin",
+        "polar",
+        "suunto",
+        "coros",
+        "wahoo",
+        "apple",
+        "hammerhead",
+        "bryton",
+        "sigma",
+        "stages",
+        "srm",
+        "favero",
+        "quarq",
+        "4iiii",
+    }
+)
 
 _WALK_ACTIVITY_TYPES: frozenset[int] = frozenset({11, 12, 31})  # Walk, Hike, Indoor walking
 _RUN_ACTIVITY_TYPES: frozenset[int] = frozenset({1, 2, 3, 34, 40})  # Run, Trail run, Virtual run, Track run, Treadmill
@@ -743,6 +746,7 @@ _DEFAULT_SPORT_MET: dict[int, float] = {
     21: 7.3,
     28: 6.8,
     31: 3.5,
+    34: 9.8,
     40: 9.0,
     41: 6.5,
     42: 5.0,
@@ -801,8 +805,9 @@ def estimate_gross_calories(
     # Max HR from Tanaka formula: 208 - 0.7 * age
     max_hr = round(208.0 - 0.7 * a)
 
-    # 1. Walking / Hiking (ACSM gross formula)
-    if activity_type in _WALK_ACTIVITY_TYPES:
+    # 1. Walking / Hiking (ACSM gross formula when distance is meaningful;
+    #    GPS-less / indoor walks with distance < 50m fall through to HR/MET below)
+    if activity_type in _WALK_ACTIVITY_TYPES and distance_m >= 50.0:
         v_m_min = (distance_m / moving_min) if moving_min > 0 else 0.0
         grade = (elevation_gain_m / distance_m) if distance_m > 0 else 0.0
         grade = max(0.0, grade)
@@ -816,8 +821,9 @@ def estimate_gross_calories(
             kcal_base *= hr_mult
         return max(0.0, kcal_base)
 
-    # 2. Running / Trail Running (ACSM gross formula)
-    if activity_type in _RUN_ACTIVITY_TYPES:
+    # 2. Running / Trail Running (ACSM gross formula when distance is meaningful;
+    #    GPS-less / treadmill runs with distance < 50m fall through to HR/MET below)
+    if activity_type in _RUN_ACTIVITY_TYPES and distance_m >= 50.0:
         v_m_min = (distance_m / moving_min) if moving_min > 0 else 0.0
         grade = (elevation_gain_m / distance_m) if distance_m > 0 else 0.0
         grade = max(0.0, grade)
@@ -902,25 +908,24 @@ def verify_and_resolve_calories(
         avg_hr=avg_hr,
         avg_power=avg_power,
     )
-    est_int = int(round(est_kcal))
-    raw_int = int(round(file_kcal)) if (file_kcal is not None and isfinite(file_kcal)) else None
+    est_int = round(est_kcal)
+    raw_int = round(file_kcal) if (file_kcal is not None and isfinite(file_kcal)) else None
 
     manuf = (tracker_manufacturer or "").lower()
     is_trusted_manuf = any(trusted in manuf for trusted in TRUSTED_MANUFACTURERS)
     has_power = has_power_sensor or (avg_power is not None and avg_power > 0)
 
     # Category 1: Trusted device or power meter
-    if is_trusted_manuf or has_power:
-        if raw_int is not None and raw_int > 0:
-            moving_hours = max(1.0 / 60.0, moving_seconds / 3600.0)
-            burn_rate = raw_int / moving_hours
-            if burn_rate <= 2500.0:
-                return CalorieResolution(
-                    calories=raw_int,
-                    status="trusted",
-                    raw_calories=raw_int,
-                    estimated_calories=est_int,
-                )
+    if (is_trusted_manuf or has_power) and (raw_int is not None and raw_int > 0):
+        moving_hours = max(1.0 / 60.0, moving_seconds / 3600.0)
+        burn_rate = raw_int / moving_hours
+        if burn_rate <= 2500.0:
+            return CalorieResolution(
+                calories=raw_int,
+                status="trusted",
+                raw_calories=raw_int,
+                estimated_calories=est_int,
+            )
 
     # Category 2: Missing or non-positive calories
     if raw_int is None or raw_int <= 0:
@@ -942,14 +947,18 @@ def verify_and_resolve_calories(
         )
 
     # Category 3: To be checked
-    # If no GPS distance (indoor/manual), do not override from GPS
-    if distance_m < 50.0 and activity_type not in _WALK_ACTIVITY_TYPES and activity_type not in _RUN_ACTIVITY_TYPES:
-        return CalorieResolution(
-            calories=raw_int,
-            status="accepted",
-            raw_calories=raw_int,
-            estimated_calories=est_int,
-        )
+    # If no GPS distance (indoor/manual, including treadmill / indoor walking / virtual run),
+    # accept the device's measured calories instead of overriding from zero-distance speed,
+    # unless the implied burn rate exceeds the 2500 kcal/h plausibility ceiling.
+    if distance_m < 50.0 and moving_seconds > 0:
+        moving_hours = max(1.0 / 60.0, moving_seconds / 3600.0)
+        if (raw_int / moving_hours) <= 2500.0:
+            return CalorieResolution(
+                calories=raw_int,
+                status="accepted",
+                raw_calories=raw_int,
+                estimated_calories=est_int,
+            )
 
     if activity_type in _RIDE_ACTIVITY_TYPES:
         lower_bound = max(0.0, 0.40 * est_kcal)

@@ -60,6 +60,7 @@ const profile = computed(() => profileQuery.data.value ?? null)
       <GoogleHealthCard
         :linked="profile.googleHealthLinked"
         :missing-sleep-scope="profile.googleHealthMissingSleepScope"
+        :missing-scopes="profile.googleHealthMissingScopes"
       />
     </template>
   </div>

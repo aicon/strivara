@@ -43,6 +43,13 @@ OAUTH_SCOPES: tuple[str, ...] = (
     SLEEP_SCOPE,
 )
 
+SCOPE_KEY_MAP: tuple[tuple[str, str], ...] = (
+    ("activity", ACTIVITY_SCOPE),
+    ("location", LOCATION_SCOPE),
+    ("metrics", METRICS_SCOPE),
+    ("sleep", SLEEP_SCOPE),
+)
+
 _OAUTH_TIMEOUT_SECONDS = 30
 _TOKEN_REFRESH_MARGIN = timedelta(minutes=5)
 
@@ -108,6 +115,19 @@ def resolve_client_credentials(
     )
 
 
+def get_missing_scope_keys(
+    user_integrations: user_integrations_schema.UsersIntegrationsRead | None,
+) -> list[str]:
+    """Return canonical scope keys (``activity``, ``location``, ``metrics``, ``sleep``) missing from a linked token.
+
+    Returns an empty list when Google Health is not linked.
+    """
+    if user_integrations is None or not user_integrations.google_health_token:
+        return []
+    granted = set((user_integrations.google_health_scopes or "").split())
+    return [key for key, scope in SCOPE_KEY_MAP if scope not in granted]
+
+
 def has_sleep_scope(scopes: str | None) -> bool:
     """Return True when the granted scope string includes the Google Health sleep scope."""
     if not scopes:
@@ -119,9 +139,7 @@ def is_missing_sleep_scope(
     user_integrations: user_integrations_schema.UsersIntegrationsRead | None,
 ) -> bool:
     """Return True when Google Health is linked but the sleep scope has not been granted."""
-    if user_integrations is None or not user_integrations.google_health_token:
-        return False
-    return not has_sleep_scope(user_integrations.google_health_scopes)
+    return "sleep" in get_missing_scope_keys(user_integrations)
 
 
 def build_authorization_url(

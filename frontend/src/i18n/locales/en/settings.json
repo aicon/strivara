@@ -807,6 +807,14 @@
       "retrieveHealthError": "Couldn't start retrieving Google Health health data. Please try again.",
       "missingSleepScopeBadge": "Sleep sync needs reconnect",
       "reconnectForSleep": "Reconnect to enable sleep sync",
+      "missingScopesBadge": "Permissions incomplete",
+      "missingScopesHint": "Missing access for: {scopes}",
+      "scopeLabels": {
+        "activity": "workouts",
+        "location": "GPS map",
+        "metrics": "heart rate & metrics",
+        "sleep": "sleep"
+      },
       "unlinkTitle": "Disconnect Google Health?",
       "unlinkBody": "Strivara will stop importing from Google Health and remove stored OAuth tokens. Your existing activities are kept.",
       "unlinkSuccess": "Google Health disconnected",

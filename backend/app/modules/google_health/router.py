@@ -64,12 +64,14 @@ def google_health_config(
         and user_integrations.google_health_client_id
         and user_integrations.google_health_client_secret
     )
+    missing_scopes = google_health_utils.get_missing_scope_keys(user_integrations)
     return google_health_schema.GoogleHealthConfigResponse(
         has_server_client=google_health_utils.has_server_client_credentials(),
         has_user_client=has_user_client,
         redirect_uri=google_health_utils.get_redirect_uri(),
         scopes=list(google_health_utils.OAUTH_SCOPES),
-        missing_sleep_scope=google_health_utils.is_missing_sleep_scope(user_integrations),
+        missing_sleep_scope="sleep" in missing_scopes,
+        missing_scopes=missing_scopes,
     )
 
 

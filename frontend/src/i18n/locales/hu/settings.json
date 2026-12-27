@@ -807,6 +807,14 @@
       "retrieveHealthError": "Nem sikerült elindítani a Google Health egészségügyi adatok lekérését. Próbáld újra.",
       "missingSleepScopeBadge": "Alvásszinkronhoz újracsatlakozás szükséges",
       "reconnectForSleep": "Újracsatlakozás az alvásszinkronhoz",
+      "missingScopesBadge": "Hiányzó jogosultságok",
+      "missingScopesHint": "Hiányzó hozzáférés: {scopes}",
+      "scopeLabels": {
+        "activity": "edzések",
+        "location": "GPS térkép",
+        "metrics": "pulzus és metrikák",
+        "sleep": "alvás"
+      },
       "unlinkTitle": "Lecsatlakoztatod a Google Health fiókot?",
       "unlinkBody": "A Strivara leállítja az importálást a Google Health szolgáltatásból és törli a tárolt OAuth tokeneket. A meglévő tevékenységeid megmaradnak.",
       "unlinkSuccess": "Google Health lecsatlakoztatva",

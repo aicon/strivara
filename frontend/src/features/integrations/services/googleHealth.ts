@@ -13,6 +13,7 @@ interface GoogleHealthConfigDto {
   redirect_uri: string
   scopes: string[]
   missing_sleep_scope?: boolean
+  missing_scopes?: string[]
 }
 
 interface GoogleHealthAuthorizeDto {
@@ -26,12 +27,19 @@ interface GoogleHealthAuthorizeDto {
  */
 export async function fetchGoogleHealthConfig(): Promise<GoogleHealthConfig> {
   const dto = await apiFetch<GoogleHealthConfigDto>('/google-health/config')
+  const missingSleepScope = dto.missing_sleep_scope ?? false
+  const missingScopes = Array.isArray(dto.missing_scopes)
+    ? dto.missing_scopes
+    : missingSleepScope
+      ? ['sleep']
+      : []
   return {
     hasServerClient: dto.has_server_client,
     hasUserClient: dto.has_user_client,
     redirectUri: dto.redirect_uri,
     scopes: dto.scopes,
-    missingSleepScope: dto.missing_sleep_scope ?? false,
+    missingSleepScope: missingSleepScope || missingScopes.includes('sleep'),
+    missingScopes,
   }
 }
 

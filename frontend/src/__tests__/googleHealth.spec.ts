@@ -141,21 +141,47 @@ describe('GoogleHealthCard', () => {
     expect(unlinked.text()).not.toContain('Connected')
 
     const linked = mount(GoogleHealthCard, {
-      props: { linked: true, missingSleepScope: false },
+      props: { linked: true, missingSleepScope: false, missingScopes: [] },
       global: { plugins: [i18n, VueQueryPlugin] },
     })
     expect(linked.text()).toContain('Connected')
     expect(linked.text()).toContain('Options')
-    expect(linked.text()).not.toContain('Sleep sync needs reconnect')
+    expect(linked.text()).not.toContain('Permissions incomplete')
   })
 
-  it('shows missing sleep scope badge and reconnect CTA when sleep scope is absent', () => {
+  it('shows missing scopes badge, sleep label and reconnect CTA when legacy missingSleepScope is true', () => {
     const wrapper = mount(GoogleHealthCard, {
       props: { linked: true, missingSleepScope: true },
       global: { plugins: [i18n, VueQueryPlugin] },
     })
-    expect(wrapper.text()).toContain('Sleep sync needs reconnect')
-    expect(wrapper.text()).toContain('Reconnect to enable sleep sync')
+    expect(wrapper.text()).toContain('Permissions incomplete')
+    expect(wrapper.text()).toContain('Missing access for: sleep')
+    expect(wrapper.text()).toContain('Reconnect')
+  })
+
+  it('lists all missing scope areas and opens connect dialog on Reconnect click', async () => {
+    const wrapper = mount(GoogleHealthCard, {
+      props: { linked: true, missingScopes: ['location', 'sleep'] },
+      global: {
+        plugins: [i18n, VueQueryPlugin],
+        stubs: {
+          GoogleHealthConnectDialog: {
+            name: 'GoogleHealthConnectDialog',
+            props: ['open', 'pending'],
+            template: '<div class="connect-dialog-stub" :data-open="String(open)" />',
+          },
+        },
+      },
+    })
+    expect(wrapper.text()).toContain('Permissions incomplete')
+    expect(wrapper.text()).toContain('Missing access for: GPS map, sleep')
+
+    const reconnectBtn = wrapper
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Reconnect')
+    expect(reconnectBtn).toBeDefined()
+    await reconnectBtn!.trigger('click')
+    expect(wrapper.find('.connect-dialog-stub').attributes('data-open')).toBe('true')
   })
 
   it('submits health retrieve range via retrieveGoogleHealthHealth', async () => {

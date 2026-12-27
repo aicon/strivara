@@ -97,6 +97,28 @@ describe('mapProfileDetails', () => {
     expect(mapProfileDetails(makeProfileDto({ timezone: null })).timezone).toBeNull()
     expect(mapProfileDetails(makeProfileDto()).timezone).toBeNull()
   })
+
+  it('maps googleHealthMissingScopes with backwards compatibility for google_health_missing_sleep_scope', () => {
+    const withList = mapProfileDetails(
+      makeProfileDto({
+        is_google_health_linked: 1,
+        google_health_missing_sleep_scope: true,
+        google_health_missing_scopes: ['location', 'sleep'],
+      } as Partial<ProfileDto>),
+    )
+    expect(withList.googleHealthLinked).toBe(true)
+    expect(withList.googleHealthMissingSleepScope).toBe(true)
+    expect(withList.googleHealthMissingScopes).toEqual(['location', 'sleep'])
+
+    const legacySleepOnly = mapProfileDetails(
+      makeProfileDto({
+        is_google_health_linked: 1,
+        google_health_missing_sleep_scope: true,
+      } as Partial<ProfileDto>),
+    )
+    expect(legacySleepOnly.googleHealthMissingSleepScope).toBe(true)
+    expect(legacySleepOnly.googleHealthMissingScopes).toEqual(['sleep'])
+  })
 })
 
 describe('mapPrivacySettings', () => {

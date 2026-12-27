@@ -46,6 +46,18 @@ export function mapPrivacySettings(dto: ProfileDto): PrivacySettings {
  * @returns The normalized self-profile model.
  */
 export function mapProfileDetails(dto: ProfileDto): ProfileDetails {
+  const ghDto = dto as ProfileDto & {
+    is_google_health_linked?: number | null
+    google_health_missing_sleep_scope?: boolean | null
+    google_health_missing_scopes?: string[] | null
+  }
+  const missingSleepScopeFlag = ghDto.google_health_missing_sleep_scope === true
+  const googleHealthMissingScopes = Array.isArray(ghDto.google_health_missing_scopes)
+    ? ghDto.google_health_missing_scopes
+    : missingSleepScopeFlag
+      ? ['sleep']
+      : []
+
   return {
     id: dto.id,
     name: dto.name,
@@ -65,12 +77,10 @@ export function mapProfileDetails(dto: ProfileDto): ProfileDetails {
     hasLocalPassword: dto.has_local_password ?? true,
     stravaLinked: dto.is_strava_linked === 1,
     garminLinked: dto.is_garminconnect_linked === 1,
-    googleHealthLinked:
-      (dto as ProfileDto & { is_google_health_linked?: number | null }).is_google_health_linked ===
-      1,
+    googleHealthLinked: ghDto.is_google_health_linked === 1,
     googleHealthMissingSleepScope:
-      (dto as ProfileDto & { google_health_missing_sleep_scope?: boolean | null })
-        .google_health_missing_sleep_scope === true,
+      missingSleepScopeFlag || googleHealthMissingScopes.includes('sleep'),
+    googleHealthMissingScopes,
     photoPath: dto.photo_path ?? null,
     avatarUrl: resolveAvatarUrl(dto.photo_path),
     privacy: mapPrivacySettings(dto),

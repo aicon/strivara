@@ -96,6 +96,7 @@ export interface ProfileDetails {
   garminLinked: boolean
   googleHealthLinked: boolean
   googleHealthMissingSleepScope: boolean
+  googleHealthMissingScopes: string[]
   photoPath: string | null
   avatarUrl: string | null
   privacy: PrivacySettings

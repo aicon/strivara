@@ -401,6 +401,10 @@ class UsersMe(UsersRead):
         default=None,
         description="Whether the linked Google Health token is missing the sleep scope",
     )
+    google_health_missing_scopes: list[StrictStr] | None = Field(
+        default=None,
+        description="Canonical Google Health scope keys missing from the linked token",
+    )
     default_activity_visibility: StrictStr | None = Field(default=None, description="Default activity visibility")
     hide_activity_start_time: StrictBool | None = Field(default=None, description="Hide activity start time")
     hide_activity_location: StrictBool | None = Field(default=None, description="Hide activity location")

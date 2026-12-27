@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown } from '@lucide/vue'
 
@@ -34,16 +34,40 @@ const props = withDefaults(
   defineProps<{
     /** Whether a Google Health account is currently connected. */
     linked: boolean
-    /** Whether the connected token is missing the sleep scope (Phase 1 link). */
+    /** Whether the connected token is missing the sleep scope (legacy boolean fallback). */
     missingSleepScope?: boolean
+    /** Canonical OAuth scope keys missing from the connected token. */
+    missingScopes?: string[]
   }>(),
   {
     missingSleepScope: false,
+    missingScopes: () => [],
   },
 )
 
 const { t } = useI18n()
 const toasts = useToasts()
+
+const KNOWN_SCOPE_KEYS = new Set(['activity', 'location', 'metrics', 'sleep'])
+
+const effectiveMissingScopes = computed<string[]>(() => {
+  if (props.missingScopes.length > 0) {
+    return props.missingScopes
+  }
+  return props.missingSleepScope ? ['sleep'] : []
+})
+
+const hasMissingScopes = computed(() => effectiveMissingScopes.value.length > 0)
+
+const missingScopeLabels = computed(() =>
+  effectiveMissingScopes.value
+    .map((key) =>
+      KNOWN_SCOPE_KEYS.has(key)
+        ? t(`settings.integrations.googleHealth.scopeLabels.${key}`)
+        : key,
+    )
+    .join(', '),
+)
 
 const activitiesMutation = useRetrieveGoogleHealthActivitiesMutation()
 const healthMutation = useRetrieveGoogleHealthHealthMutation()
@@ -118,11 +142,14 @@ function confirmUnlink(): void {
           <Badge v-if="props.linked" variant="secondary">
             {{ t('settings.integrations.connected') }}
           </Badge>
-          <Badge v-if="props.linked && props.missingSleepScope" variant="warning">
-            {{ t('settings.integrations.googleHealth.missingSleepScopeBadge') }}
+          <Badge v-if="props.linked && hasMissingScopes" variant="warning">
+            {{ t('settings.integrations.googleHealth.missingScopesBadge') }}
           </Badge>
         </div>
         <p class="text-hint">{{ t('settings.integrations.googleHealth.subtitle') }}</p>
+        <p v-if="props.linked && hasMissingScopes" class="text-hint mt-1">
+          {{ t('settings.integrations.googleHealth.missingScopesHint', { scopes: missingScopeLabels }) }}
+        </p>
       </div>
     </div>
 
@@ -132,12 +159,12 @@ function confirmUnlink(): void {
 
     <div v-else class="flex flex-wrap items-center gap-2">
       <Button
-        v-if="props.missingSleepScope"
+        v-if="hasMissingScopes"
         variant="outline"
         size="sm"
         @click="isConnectOpen = true"
       >
-        {{ t('settings.integrations.googleHealth.reconnectForSleep') }}
+        {{ t('settings.integrations.relink') }}
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger as-child>

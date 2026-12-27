@@ -43,6 +43,9 @@ def _make_user_mock() -> MagicMock:
     user.external_auth_count = 0
     user.is_strava_linked = 0
     user.is_garminconnect_linked = 0
+    user.is_google_health_linked = 0
+    user.google_health_missing_sleep_scope = False
+    user.google_health_missing_scopes = None
     user.default_activity_visibility = "public"
     user.hide_activity_start_time = False
     user.hide_activity_location = False
@@ -67,6 +70,8 @@ def _make_integration_mock() -> MagicMock:
     integ = MagicMock()
     integ.strava_token = None
     integ.garminconnect_token = None
+    integ.google_health_token = None
+    integ.google_health_scopes = None
     return integ
 
 
@@ -148,8 +153,43 @@ class TestReadUsersMe:
         assert data["id"] == 1
         assert data["name"] == "Test User"
         assert data["is_strava_linked"] == 0
+        assert data["is_google_health_linked"] == 0
+        assert data["google_health_missing_sleep_scope"] is False
+        assert data["google_health_missing_scopes"] == []
         assert data["has_local_password"] is True
         assert data["mfa_enabled"] is True
+
+    @patch("modules.users.users_profile.router.users_privacy_settings_crud.get_user_privacy_settings_by_user_id")
+    @patch("modules.users.users_profile.router.user_integrations_crud.get_user_integrations_by_user_id")
+    @patch("modules.users.users_profile.router.users_crud.get_user_by_id")
+    def test_google_health_missing_scopes_reported(
+        self,
+        mock_get_user,
+        mock_get_integrations,
+        mock_get_privacy,
+        profile_client,
+        mock_identity_service,
+    ):
+        """Linked Google Health token missing location and sleep reports both fields."""
+        mock_get_user.return_value = _make_user_mock()
+        integ = _make_integration_mock()
+        integ.google_health_token = "encrypted-tok"
+        integ.google_health_scopes = (
+            "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly "
+            "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly"
+        )
+        mock_get_integrations.return_value = integ
+        mock_get_privacy.return_value = _make_privacy_mock()
+        mock_identity_service.has_local_password.return_value = True
+        mock_identity_service.get_mfa_status.return_value = mfa_schema.MFAStatusResponse(mfa_enabled=False)
+
+        response = profile_client.get(PREFIX)
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["is_google_health_linked"] == 1
+        assert data["google_health_missing_sleep_scope"] is True
+        assert data["google_health_missing_scopes"] == ["location", "sleep"]
 
     @patch("modules.users.users_profile.router.users_privacy_settings_crud.get_user_privacy_settings_by_user_id")
     @patch("modules.users.users_profile.router.user_integrations_crud.get_user_integrations_by_user_id")

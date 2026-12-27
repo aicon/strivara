@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import re
 import tempfile
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import core.cryptography as core_cryptography
 import core.file_uploads as file_uploads
 import core.logger as core_logger
+import core.timezone as core_timezone
+import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity.integration_service as activity_integration
 import modules.activities.activity.schema as activity_schema
 import modules.activities.activity_ingestion.integration_service as activity_ingestion_integration
+import modules.activities.activity_streams.constants as activity_streams_constants
+import modules.activities.activity_streams.contracts as activity_streams_contracts
 import modules.google_health.api_client as google_health_api_client
 import modules.google_health.tcx_merge as tcx_merge
 import modules.google_health.utils as google_health_utils
@@ -23,42 +27,218 @@ from core.database import SessionLocal
 logger = core_logger.get_logger(__name__)
 
 DEFAULT_LOOKBACK_DAYS = 7
+GPS_GRACE_WINDOW = timedelta(hours=2)
+
+# Outdoor sports where Fitbit / Google Health may publish the exercise summary
+# before GPS TCX processing finishes; defer GPS-less imports within GPS_GRACE_WINDOW.
+_OUTDOOR_GPS_EXERCISE_TYPES: frozenset[str] = frozenset(
+    {
+        "RUNNING",
+        "TRAIL_RUNNING",
+        "WALKING",
+        "HIKING",
+        "BIKING",
+        "CYCLING",
+        "MOUNTAIN_BIKING",
+        "GRAVEL_CYCLING",
+        "SWIMMING_OPEN_WATER",
+        "SKIING",
+        "SNOWBOARDING",
+        "SNOWSHOEING",
+        "KAYAKING",
+        "PADDLING",
+        "SURFING",
+        "SKATING",
+        "GOLF",
+    }
+)
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9_.-]+")
 
+# Default fallback activity type when Google Health exerciseType is absent (Workout)
+_DEFAULT_FALLBACK_ACTIVITY_TYPE = 10
 
-def _extract_exercise_metadata(
-    point: dict[str, Any],
-) -> tuple[str, str, str | None, str | None, str | None, str | None, int | None]:
+
+def _extract_exercise_metadata(point: dict[str, Any]) -> google_health_api_client.ExerciseMetadata:
     """Extract normalized exercise fields from a Google Health dataPoint."""
-    resource_name = str(point.get("name") or "")
-    exercise_id = google_health_api_client.point_id(point)
-    exercise = point.get("exercise") or {}
-    exercise_type = exercise.get("exerciseType") or exercise.get("exercise_type")
-    display_name = exercise.get("displayName") or exercise.get("display_name")
+    return google_health_api_client.extract_exercise_metadata(point)
 
-    interval = exercise.get("interval") or {}
-    start_time = interval.get("startTime") or interval.get("start_time")
-    end_time = interval.get("endTime") or interval.get("end_time")
 
-    metrics = exercise.get("metricsSummary") or exercise.get("metrics_summary") or {}
-    avg_hr_raw = metrics.get("averageHeartRateBeatsPerMinute") or metrics.get("average_heart_rate_beats_per_minute")
-    avg_hr: int | None = None
-    if avg_hr_raw is not None:
-        try:
-            avg_hr = round(float(avg_hr_raw))
-        except (TypeError, ValueError):
-            avg_hr = None
+def _normalize_exercise_type(exercise_type: str | None) -> str:
+    """Normalize a Google Health ``exerciseType`` string for set membership checks."""
+    return (exercise_type or "").strip().upper().replace(" ", "_").replace("-", "_")
 
-    return (
-        resource_name,
-        exercise_id,
-        str(exercise_type) if exercise_type else None,
-        str(display_name) if display_name else None,
-        str(start_time) if start_time else None,
-        str(end_time) if end_time else None,
-        avg_hr,
+
+def _default_activity_name(exercise_type: str | None) -> str:
+    """Build a human-readable activity name when Google Health omits ``displayName``."""
+    norm = _normalize_exercise_type(exercise_type)
+    if not norm:
+        return "Google Health Workout"
+    return norm.replace("_", " ").title()
+
+
+def _should_defer_for_gps(
+    exercise_type: str | None,
+    end_time: datetime | None,
+    *,
+    location_forbidden: bool,
+    now_utc: datetime | None = None,
+) -> bool:
+    """Return True when a fresh outdoor exercise without GPS should wait for a later sync.
+
+    When ``location_forbidden`` is True (``LOCATION_SCOPE`` missing or 403), GPS
+    will never arrive so we import immediately on the GPS-less path.
+    """
+    if location_forbidden or end_time is None:
+        return False
+    if _normalize_exercise_type(exercise_type) not in _OUTDOOR_GPS_EXERCISE_TYPES:
+        return False
+    now = now_utc if now_utc is not None else datetime.now(UTC)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=UTC)
+    end_aware = end_time.replace(tzinfo=UTC) if end_time.tzinfo is None else end_time.astimezone(UTC)
+    return (now - end_aware) < GPS_GRACE_WINDOW
+
+
+def _build_indoor_parsed_activity(
+    user_id: int,
+    meta: google_health_api_client.ExerciseMetadata,
+    hr_samples: list[tuple[datetime, int]],
+) -> activity_contracts.ParsedActivity | None:
+    """Build a canonical :class:`ParsedActivity` from Google Health metadata + HR samples."""
+    start_dt = tcx_merge.parse_rfc3339(meta.start_time or "")
+    end_dt = tcx_merge.parse_rfc3339(meta.end_time or "")
+    if start_dt is None:
+        logger.warning(f"User {user_id}: Google Health exercise {meta.exercise_id} missing start_time; skipping")
+        return None
+    start_dt = core_timezone.to_utc_second(start_dt)
+    if end_dt is not None:
+        end_dt = core_timezone.to_utc_second(end_dt)
+    if end_dt is None or end_dt < start_dt:
+        if meta.active_duration_seconds is not None and meta.active_duration_seconds > 0:
+            end_dt = core_timezone.to_utc_second(start_dt + timedelta(seconds=meta.active_duration_seconds))
+        else:
+            end_dt = start_dt
+
+    elapsed_seconds = max(0.0, (end_dt - start_dt).total_seconds())
+    timer_seconds = (
+        meta.active_duration_seconds
+        if (meta.active_duration_seconds is not None and meta.active_duration_seconds > 0)
+        else elapsed_seconds
     )
+
+    distance_m = round(meta.distance_mm / 1000.0) if (meta.distance_mm is not None and meta.distance_mm > 0) else 0
+    elevation_gain_m = (
+        round(meta.elevation_gain_mm / 1000.0)
+        if (meta.elevation_gain_mm is not None and meta.elevation_gain_mm > 0)
+        else None
+    )
+
+    average_speed: float | None = None
+    pace: float | None = None
+    if distance_m > 0 and timer_seconds > 0:
+        if meta.average_speed_mm_s is not None and meta.average_speed_mm_s > 0:
+            average_speed = meta.average_speed_mm_s / 1000.0
+        else:
+            average_speed = distance_m / timer_seconds
+        if meta.average_pace_s_m is not None and meta.average_pace_s_m > 0:
+            pace = meta.average_pace_s_m
+        else:
+            pace = timer_seconds / distance_m
+
+    hr_waypoints: list[dict[str, Any]] = []
+    valid_bpms: list[int] = []
+    for sample_ts, bpm in hr_samples:
+        if bpm > 0:
+            hr_waypoints.append({"time": core_timezone.format_utc(sample_ts), "hr": int(bpm)})
+            valid_bpms.append(int(bpm))
+
+    average_hr: int | None
+    max_hr: int | None
+    if valid_bpms:
+        average_hr = round(sum(valid_bpms) / len(valid_bpms))
+        max_hr = max(valid_bpms)
+    else:
+        average_hr = meta.average_hr_bpm
+        max_hr = None
+
+    activity_type_id = tcx_merge.activity_type_from_exercise_type(meta.exercise_type) or _DEFAULT_FALLBACK_ACTIVITY_TYPE
+    activity_name = (meta.display_name or _default_activity_name(meta.exercise_type))[:250]
+
+    import_info: dict[str, Any] = {
+        "imported": True,
+        "import_source": "google_health",
+        "import_ISO_time": datetime.now(UTC).isoformat(),
+    }
+    if meta.steps is not None:
+        import_info["steps"] = meta.steps
+
+    activity_core = activity_contracts.ActivityCore(
+        user_id=user_id,
+        name=activity_name,
+        activity_type=activity_type_id,
+        distance=distance_m,
+        start_time=start_dt,
+        end_time=end_dt,
+        timezone=None,
+        total_elapsed_time=elapsed_seconds,
+        total_timer_time=timer_seconds,
+        elevation_gain=elevation_gain_m,
+        average_speed=average_speed,
+        pace=pace,
+        average_hr=average_hr,
+        max_hr=max_hr,
+        calories=meta.calories_kcal,
+        tracker_manufacturer=meta.tracker_manufacturer,
+        tracker_model=meta.tracker_model,
+        google_health_activity_id=meta.exercise_id,
+        import_info=import_info,
+    )
+
+    components: dict[str, Any] = {}
+    if hr_waypoints:
+        components["streams"] = [
+            activity_streams_contracts.ParsedStream(
+                stream_type=activity_streams_constants.STREAM_TYPE_HR,
+                stream_waypoints=hr_waypoints,
+            )
+        ]
+
+    return activity_contracts.ParsedActivity(activity=activity_core, components=components)
+
+
+def _ingest_indoor_exercise(
+    user_id: int,
+    meta: google_health_api_client.ExerciseMetadata,
+    client: google_health_api_client.GoogleHealthApiClient,
+) -> activity_schema.ActivityRead | None:
+    """Import a GPS-less Google Health exercise directly via ``ingest_parsed_activity``."""
+    start_dt = tcx_merge.parse_rfc3339(meta.start_time or "")
+    end_dt = tcx_merge.parse_rfc3339(meta.end_time or "")
+    hr_samples = client.list_heart_rates_for_interval(start_dt, end_dt)
+
+    parsed = _build_indoor_parsed_activity(user_id, meta, hr_samples)
+    if parsed is None:
+        return None
+
+    activity_type_id = tcx_merge.activity_type_from_exercise_type(meta.exercise_type)
+    with SessionLocal() as db:
+        created = activity_ingestion_integration.ingest_parsed_activity(
+            user_id=user_id,
+            parsed=parsed,
+            db=db,
+            source=activity_ingestion_integration.GoogleHealthSource(
+                google_health_activity_id=meta.exercise_id,
+                activity_name=meta.display_name,
+                activity_type=activity_type_id,
+            ),
+        )
+    if created is not None:
+        logger.info(
+            f"User {user_id}: Imported GPS-less Google Health exercise {meta.exercise_id} "
+            f"(type={meta.exercise_type}, hr_samples={len(hr_samples)})"
+        )
+    return created
 
 
 def _refresh_and_persist_token(
@@ -199,63 +379,88 @@ def get_user_google_health_activities_by_dates(
         return None
 
     stored: list[activity_schema.ActivityRead] = []
+    location_forbidden = not client.has_location_scope()
     for point in exercises:
-        (
-            resource_name,
-            exercise_id,
-            exercise_type,
-            display_name,
-            ex_start,
-            ex_end,
-            avg_hr,
-        ) = _extract_exercise_metadata(point)
+        meta = _extract_exercise_metadata(point)
 
-        if not resource_name or not exercise_id:
+        if not meta.resource_name or not meta.exercise_id:
             continue
 
         with SessionLocal() as db:
-            existing = activity_integration.get_activity_by_google_health_id(exercise_id, user_id, db)
+            existing = activity_integration.get_activity_by_google_health_id(meta.exercise_id, user_id, db)
         if existing is not None:
-            logger.debug(f"User {user_id}: Google Health exercise {exercise_id} already stored; skipping")
+            logger.debug(f"User {user_id}: Google Health exercise {meta.exercise_id} already stored; skipping")
             continue
 
-        try:
-            tcx_text, hr_count = client.export_exercise_tcx(
-                resource_name,
-                exercise_type=exercise_type,
-                start_time=ex_start,
-                end_time=ex_end,
-                average_hr_bpm=avg_hr,
+        tcx_text: str | None = None
+        hr_count = 0
+        if not location_forbidden:
+            try:
+                tcx_text, hr_count = client.export_exercise_tcx(
+                    meta.resource_name,
+                    exercise_type=meta.exercise_type,
+                    start_time=meta.start_time,
+                    end_time=meta.end_time,
+                    average_hr_bpm=meta.average_hr_bpm,
+                )
+            except google_health_utils.GoogleHealthAuthError as err:
+                logger.error(f"User {user_id}: Google Health auth failed during TCX export; unlinking account: {err}")
+                google_health_utils.unlink_expired_account(user_id)
+                return stored or None
+            except google_health_api_client.GoogleHealthApiError as err:
+                if err.status_code == 403:
+                    location_forbidden = True
+                    logger.warning(
+                        f"User {user_id}: Google Health TCX export returned 403 (missing location scope); "
+                        f"falling back to GPS-less import for exercise {meta.exercise_id}"
+                    )
+                elif err.status_code == 404:
+                    logger.info(f"User {user_id}: No TCX export (404) for Google Health exercise {meta.exercise_id}")
+                else:
+                    logger.warning(
+                        f"User {user_id}: Failed to export TCX for Google Health exercise {meta.exercise_id}: {err}"
+                    )
+                    continue
+            except Exception as err:
+                logger.warning(
+                    f"User {user_id}: Failed to export TCX for Google Health exercise {meta.exercise_id}: {err}"
+                )
+                continue
+
+        if tcx_text is not None and tcx_merge.has_gps_trackpoints(tcx_text):
+            activity_type_id = tcx_merge.activity_type_from_exercise_type(meta.exercise_type)
+            created = _ingest_tcx_for_exercise(
+                user_id,
+                meta.exercise_id,
+                tcx_text,
+                activity_name=meta.display_name,
+                activity_type=activity_type_id,
             )
-        except google_health_utils.GoogleHealthAuthError as err:
-            logger.error(f"User {user_id}: Google Health auth failed during TCX export; unlinking account: {err}")
-            google_health_utils.unlink_expired_account(user_id)
-            return stored or None
-        except Exception as err:
-            logger.warning(f"User {user_id}: Failed to export TCX for Google Health exercise {exercise_id}: {err}")
+            if created:
+                logger.info(
+                    f"User {user_id}: Imported Google Health exercise {meta.exercise_id} "
+                    f"(type={meta.exercise_type}, hr_samples={hr_count})"
+                )
+                stored.extend(created)
             continue
 
-        # Phase 1 imports GPS workouts only; skip GPS-less indoor exercises cleanly
-        # so they neither fail nor block future TCX availability / Phase 3 indoor sync.
-        if not tcx_merge.has_gps_trackpoints(tcx_text):
+        # No GPS trackpoints (or 404 / missing location scope):
+        # Defer fresh outdoor workouts inside GPS_GRACE_WINDOW so the next sync
+        # can still pick up the GPS TCX once Fitbit/Google finishes processing it.
+        end_dt = tcx_merge.parse_rfc3339(meta.end_time or "")
+        if _should_defer_for_gps(
+            meta.exercise_type,
+            end_dt,
+            location_forbidden=location_forbidden,
+        ):
             logger.info(
-                f"User {user_id}: Skipping Google Health exercise {exercise_id} (no GPS trackpoints in TCX yet)"
+                f"User {user_id}: Deferring outdoor Google Health exercise {meta.exercise_id} "
+                f"(type={meta.exercise_type}) without GPS inside {GPS_GRACE_WINDOW} grace window"
             )
             continue
 
-        activity_type_id = tcx_merge.activity_type_from_exercise_type(exercise_type)
-        created = _ingest_tcx_for_exercise(
-            user_id,
-            exercise_id,
-            tcx_text,
-            activity_name=display_name,
-            activity_type=activity_type_id,
-        )
-        if created:
-            logger.info(
-                f"User {user_id}: Imported Google Health exercise {exercise_id} "
-                f"(type={exercise_type}, hr_samples={hr_count})"
-            )
-            stored.extend(created)
+        indoor_created = _ingest_indoor_exercise(user_id, meta, client)
+        if indoor_created is not None:
+            stored.append(indoor_created)
 
     return stored

@@ -28,6 +28,7 @@ export interface GoogleHealthConfig {
   redirectUri: string
   scopes: string[]
   missingSleepScope?: boolean
+  missingScopes?: string[]
 }
 
 /** Result of requesting a Google Health OAuth2 authorization URL. */

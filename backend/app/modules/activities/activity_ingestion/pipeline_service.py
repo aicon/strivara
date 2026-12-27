@@ -241,9 +241,7 @@ def store_activities_from_file(
     # provider id instead, so skip the hash there.
     import_source = activity_contracts.ImportSource(
         kind=source.kind,
-        content_hash=(
-            None if (garmin_source or google_health_source) else core_file_uploads.sha256_file(file_path)
-        ),
+        content_hash=(None if (garmin_source or google_health_source) else core_file_uploads.sha256_file(file_path)),
     )
     garmin_activity_id = int(garmin_connect_activity_id) if garmin_connect_activity_id else None
 
@@ -268,9 +266,7 @@ def store_activities_from_file(
             google_health_activity_id=(
                 google_health_source.google_health_activity_id if google_health_source else None
             ),
-            activity_type_override=(
-                google_health_source.activity_type if google_health_source else None
-            ),
+            activity_type_override=(google_health_source.activity_type if google_health_source else None),
         )
 
         if bulk_source is not None:
@@ -299,9 +295,67 @@ def store_activities_from_file(
     if bulk_source is not None:
         _finish_bulk_import_file(bulk_source, created_activities, file_base_name, db)
 
-    return activity_ingestion_contracts.FileImportResult(
-        created=created_activities, already_stored=already_stored
+    return activity_ingestion_contracts.FileImportResult(created=created_activities, already_stored=already_stored)
+
+
+def ingest_parsed_activity(
+    token_user_id: int,
+    parsed: activity_contracts.ParsedActivity,
+    db: Session,
+    *,
+    source: activity_ingestion_contracts.IngestionSource,
+) -> activity_schema.ActivityRead | None:
+    """Enrich and persist an already-parsed activity without going through a file parser.
+
+    Mirrors the per-activity tail of :func:`store_activities_from_file`:
+    load owner + privacy settings -> apply ``user.timezone`` fallback ->
+    enrich (privacy, gear, provider ids, calories) -> store -> commit.
+
+    Args:
+        token_user_id: ID of the owning user.
+        parsed: Canonical :class:`ParsedActivity` built directly by a provider.
+        db: SQLAlchemy database session.
+        source: Where the activity came from, and any source-specific metadata.
+
+    Returns:
+        The persisted activity, or ``None`` when the similarity rule skipped it.
+
+    Raises:
+        NotFoundError: When the user or their privacy settings cannot be found.
+        ProcessingError: On a persistence failure.
+    """
+    user = users_integration.get_user(token_user_id, db)
+    if user is None:
+        raise core_exceptions.NotFoundError("User not found")
+
+    user_privacy_settings = users_integration.get_privacy_settings(user.id, db)
+    if user_privacy_settings is None:
+        raise core_exceptions.NotFoundError("User privacy settings not found")
+
+    if not parsed.activity.timezone:
+        parsed.activity.timezone = user.timezone or core_config.settings.TZ
+
+    garmin_source = source if isinstance(source, activity_ingestion_contracts.GarminSource) else None
+    google_health_source = source if isinstance(source, activity_ingestion_contracts.GoogleHealthSource) else None
+
+    activity_ingestion_enrichment_service.enrich_parsed_activity(
+        parsed.activity,
+        user_id=token_user_id,
+        user_privacy_settings=user_privacy_settings,
+        db=db,
+        from_garmin=garmin_source is not None,
+        provider_gear_id=garmin_source.gear_id if garmin_source else None,
+        garminconnect_gear_id=garmin_source.provider_gear_id if garmin_source else None,
+        google_health_activity_id=(google_health_source.google_health_activity_id if google_health_source else None),
+        activity_type_override=(google_health_source.activity_type if google_health_source else None),
     )
+
+    if parsed.source is None:
+        parsed.source = activity_contracts.ImportSource(kind=source.kind, content_hash=None)
+
+    stored = activity_integration.store_parsed_activity_result(parsed, db)
+    db.commit()
+    return None if stored.already_stored else stored.activity
 
 
 def _finish_bulk_import_file(
