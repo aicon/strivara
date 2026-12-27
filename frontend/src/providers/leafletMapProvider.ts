@@ -74,6 +74,26 @@ export function toLatLngs(points: readonly GeoPoint[]): LatLngTuple[] {
 }
 
 /**
+ * Converts a {@link MapTrack} into Leaflet polyline input: a MultiPolyline
+ * (`LatLngTuple[][]`) when the track has multiple segments, or a single
+ * polyline (`LatLngTuple[]`) for legacy/single-segment tracks.
+ *
+ * @param track - The track to convert.
+ * @returns Single or multi-segment Leaflet coordinate arrays.
+ */
+export function toPolylineLatLngs(track: MapTrack): LatLngTuple[] | LatLngTuple[][] {
+  if (track.segments && track.segments.length > 0) {
+    const drawable = track.segments.filter((segment) => segment.length >= 2)
+    if (drawable.length > 0) {
+      return drawable.length === 1
+        ? toLatLngs(drawable[0]!)
+        : drawable.map((segment) => toLatLngs(segment))
+    }
+  }
+  return toLatLngs(track.points)
+}
+
+/**
  * Computes the bounding box covering a track's points and markers.
  *
  * @param track - The track to bound.
@@ -265,7 +285,7 @@ export function createLeafletMapProvider(config: LeafletMapProviderConfig = {}):
         }
         overlays = []
 
-        const linePoints = toLatLngs(track.points)
+        const linePoints = toPolylineLatLngs(track)
         if (linePoints.length > 0) {
           const visible = polyline(linePoints, {
             color: trackColor,

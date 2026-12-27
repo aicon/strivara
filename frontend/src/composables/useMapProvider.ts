@@ -22,6 +22,12 @@ export interface GeoPoint {
 export interface MapTrack {
   /** Ordered coordinates forming the route polyline. */
   points: GeoPoint[]
+  /**
+   * Optional per-segment polylines for tracks split by pauses or relocations.
+   * When present with more than one segment, renderers draw each segment
+   * separately instead of bridging the gap.
+   */
+  segments?: GeoPoint[][]
   /** Optional start point, emphasised with a distinct (green) marker. */
   start?: GeoPoint
   /** Optional finish point, emphasised with a distinct (red) marker. */

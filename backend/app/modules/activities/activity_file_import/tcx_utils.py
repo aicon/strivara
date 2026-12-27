@@ -196,6 +196,7 @@ def _extract_waypoints(
         [tp["time"] for tp in trackpoints if tp["time"] is not None]
     )
     segment_start_idx = 0
+    current_segment_index = 0
     last_time = None
     prev_lat = None
     prev_lon = None
@@ -203,9 +204,12 @@ def _extract_waypoints(
 
     def _close_segment() -> int:
         """Flush the open pause-split sub-segment when it has two points."""
+        nonlocal current_segment_index
         segment_waypoints = lat_lon_waypoints[segment_start_idx:]
         if len(segment_waypoints) >= 2:
             lat_lon_segments.append(segment_waypoints)
+        if segment_waypoints:
+            current_segment_index += 1
         return len(lat_lon_waypoints)
 
     for tp in trackpoints:
@@ -242,6 +246,7 @@ def _extract_waypoints(
                     "time": timestamp,
                     "lat": lat,
                     "lon": lon,
+                    "seg": current_segment_index,
                 }
             )
             instant_speed = activities_computation.calculate_instant_speed(

@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest'
 import type { ActivityStream } from '@/features/activities/types'
 
 import {
+  mapFractionByTime,
+  pointAtFraction,
+} from '@/features/activities/utils/scrub'
+import {
   buildStreamChart,
   buildStreamCharts,
   extractTrack,
@@ -343,6 +347,36 @@ describe('extractTrackPoints', () => {
     ])
     expect(extractTrack([partial]).timesMs).toBeNull()
   })
+
+  it('groups multi-segment tracks by seg while preserving flat points and omits segments for legacy data', () => {
+    const legacy = stream(7, [
+      { lat: 1, lon: 2, time: '2024-01-15T08:00:00Z' },
+      { lat: 1.01, lon: 2.01, time: '2024-01-15T08:00:10Z' },
+    ])
+    const legacyTrack = extractTrack([legacy])
+    expect(legacyTrack.segments).toBeUndefined()
+    expect(legacyTrack.points).toHaveLength(2)
+
+    const segmented = stream(7, [
+      { lat: 1, lon: 2, seg: 0, time: '2024-01-15T08:00:00Z' },
+      { lat: 1.01, lon: 2.01, seg: 0, time: '2024-01-15T08:00:10Z' },
+      { lat: 2, lon: 3, seg: 1, time: '2024-01-15T08:10:00Z' },
+      { lat: 2.01, lon: 3.01, seg: 1, time: '2024-01-15T08:10:10Z' },
+    ])
+    const track = extractTrack([segmented])
+    expect(track.points).toHaveLength(4)
+    expect(track.timesMs).toHaveLength(4)
+    expect(track.segments).toEqual([
+      [
+        { lat: 1, lng: 2 },
+        { lat: 1.01, lng: 2.01 },
+      ],
+      [
+        { lat: 2, lng: 3 },
+        { lat: 2.01, lng: 3.01 },
+      ],
+    ])
+  })
 })
 
 describe('METRIC_PRIVACY_FIELD', () => {
@@ -350,5 +384,58 @@ describe('METRIC_PRIVACY_FIELD', () => {
     expect(METRIC_PRIVACY_FIELD.hr).toBe('hideHr')
     expect(METRIC_PRIVACY_FIELD.velocity).toBe('hideSpeed')
     expect(METRIC_PRIVACY_FIELD.temperature).toBeNull()
+  })
+})
+
+describe('time-based chart/map scrub synchronization', () => {
+  it('maps fractions by timestamp when stream lengths differ (e.g. 300 HR samples vs 200 GPS points)', () => {
+    const baseMs = Date.parse('2025-01-01T00:00:00Z')
+    // 300 HR samples: 1 per second for 300 s (including 100 s pause in the middle)
+    const hrTimesMs = Array.from({ length: 300 }, (_, i) => baseMs + i * 1000)
+    // 200 GPS points: 100 before pause (0..99 s) + 100 after pause (200..299 s)
+    const gpsTimesMs = [
+      ...Array.from({ length: 100 }, (_, i) => baseMs + i * 1000),
+      ...Array.from({ length: 100 }, (_, i) => baseMs + (200 + i) * 1000),
+    ]
+    const gpsPoints = gpsTimesMs.map((_, i) => ({ lat: 0, lng: i * 0.0001 }))
+
+    // Hovering HR sample 75 (t = 75 s, fraction = 75 / 299) maps to GPS point 75 (not index 50).
+    const hrFraction = 75 / 299
+    const mappedGpsFraction = mapFractionByTime(hrFraction, hrTimesMs, gpsTimesMs)
+    expect(mappedGpsFraction).toBeCloseTo(75 / 199, 5)
+    expect(pointAtFraction(gpsPoints, hrFraction, gpsTimesMs, hrTimesMs)).toEqual(gpsPoints[75])
+
+    // Reverse: hovering GPS point 150 (t = 250 s) maps to HR sample 250.
+    const gpsFraction = 150 / 199
+    expect(mapFractionByTime(gpsFraction, gpsTimesMs, hrTimesMs)).toBeCloseTo(250 / 299, 5)
+  })
+
+  it('falls back to raw index fraction when either stream lacks timesMs', () => {
+    const times = [0, 1000, 2000]
+    expect(mapFractionByTime(0.4, null, times)).toBe(0.4)
+    expect(mapFractionByTime(0.4, times, null)).toBe(0.4)
+    expect(mapFractionByTime(0.4, null, null)).toBe(0.4)
+  })
+
+  it('populates timesMs on StreamChart when every waypoint carries a valid timestamp', () => {
+    const timed = buildStreamChart(
+      stream(1, [
+        { hr: 120, time: '2025-01-01T00:00:00Z' },
+        { hr: 130, time: '2025-01-01T00:00:10Z' },
+      ]),
+      makeActivity({ activityType: 1, distance: 1000 }),
+      'metric',
+    )
+    expect(timed?.timesMs).toEqual([
+      Date.parse('2025-01-01T00:00:00Z'),
+      Date.parse('2025-01-01T00:00:10Z'),
+    ])
+
+    const untimed = buildStreamChart(
+      stream(1, [{ hr: 120 }, { hr: 130 }]),
+      makeActivity({ activityType: 1, distance: 1000 }),
+      'metric',
+    )
+    expect(untimed?.timesMs).toBeNull()
   })
 })

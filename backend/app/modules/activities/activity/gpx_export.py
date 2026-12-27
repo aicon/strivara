@@ -92,7 +92,9 @@ def gpx_bytes_from_streams(activity: activity_schema.ActivityRead, db: Session) 
     )
     saved_distance = int(activity.distance) if activity.distance is not None else None
     saved_moving = activity.total_timer_time if activity.total_timer_time and activity.total_timer_time > 0 else None
-    saved_elapsed = activity.total_elapsed_time if activity.total_elapsed_time and activity.total_elapsed_time > 0 else None
+    saved_elapsed = (
+        activity.total_elapsed_time if activity.total_elapsed_time and activity.total_elapsed_time > 0 else None
+    )
     saved_start = _gpx_time(activity.start_time) if activity.start_time else None
 
     gpx = ET.Element(f"{{{GPX_NS}}}gpx", {"version": "1.1", "creator": _local_creator(activity)})
@@ -121,12 +123,18 @@ def gpx_bytes_from_streams(activity: activity_schema.ActivityRead, db: Session) 
             ET.SubElement(extensions, f"{{{STRIVARA_NS}}}ElapsedTime").text = str(round(saved_elapsed))
         if saved_start is not None:
             ET.SubElement(extensions, f"{{{STRIVARA_NS}}}StartTime").text = saved_start
-    segment = ET.SubElement(track, f"{{{GPX_NS}}}trkseg")
+    segment: ET.Element | None = None
+    current_seg: object = None
     for waypoint in gps.stream_waypoints:
         latitude = waypoint.get("lat")
         longitude = waypoint.get("lon")
         if latitude is None or longitude is None:
             continue
+        wp_seg = waypoint.get("seg")
+        if segment is None or (wp_seg is not None and current_seg is not None and wp_seg != current_seg):
+            segment = ET.SubElement(track, f"{{{GPX_NS}}}trkseg")
+        if wp_seg is not None:
+            current_seg = wp_seg
         stamp = _gpx_time(waypoint.get("time"))
         point = ET.SubElement(
             segment,
@@ -151,11 +159,11 @@ def gpx_bytes_from_streams(activity: activity_schema.ActivityRead, db: Session) 
             extensions = ET.SubElement(point, f"{{{GPX_NS}}}extensions")
             tpx = ET.SubElement(extensions, f"{{{TPX_NS}}}TrackPointExtension")
             if hr is not None:
-                ET.SubElement(tpx, f"{{{TPX_NS}}}hr").text = str(int(round(float(hr))))
+                ET.SubElement(tpx, f"{{{TPX_NS}}}hr").text = str(round(float(hr)))
             if cad is not None:
-                ET.SubElement(tpx, f"{{{TPX_NS}}}cad").text = str(int(round(float(cad))))
+                ET.SubElement(tpx, f"{{{TPX_NS}}}cad").text = str(round(float(cad)))
 
-    if segment.find(f"{{{GPX_NS}}}trkpt") is None:
+    if track.find(f"{{{GPX_NS}}}trkseg/{{{GPX_NS}}}trkpt") is None:
         return None
 
     saved = dict(ET._namespace_map)

@@ -75,6 +75,8 @@ export interface StreamWaypoint {
   lat?: number | null
   /** Longitude in decimal degrees (present on the GPS/map stream, type 7). */
   lon?: number | null
+  /** Track segment index (0, 1, 2…) separating pauses/relocations on the GPS stream. */
+  seg?: number | null
   /** Sample time, ISO-8601 when the importer stored one. */
   time?: string | null
 }

@@ -65,6 +65,41 @@ class TestRenderRouteMap:
     @patch("core.route_map._GuardedStaticMap")
     @patch(
         "core.route_map.core_network.resolve_url_addresses",
+        return_value=(("203.0.113.10",), None),
+    )
+    def test_renders_separate_lines_per_segment_when_segments_provided(self, _mock_rejection, mock_static_map):
+        image = MagicMock()
+        image.save.side_effect = lambda buffer, *_args, **_kwargs: buffer.write(b"webpdata")
+        mock_static_map.return_value.render.return_value = image
+
+        req = RouteMapRenderRequest(
+            coordinates=((-9.0, 38.0), (-9.01, 38.01), (-9.1, 38.1), (-9.11, 38.11)),
+            segments=(((-9.0, 38.0), (-9.01, 38.01)), ((-9.1, 38.1), (-9.11, 38.11))),
+            tile_url="https://tiles.example.com/{z}/{x}/{y}.png",
+            background_color="#ffffff",
+            headers={"User-Agent": "Strivara"},
+            width=1200,
+            height=400,
+            line_color="#00aa00",
+            line_width=4,
+            marker_outer_color="#ffffff",
+            marker_outer_radius=20,
+            start_color="#00ff00",
+            end_color="#ff0000",
+            marker_inner_radius=13,
+            quality=75,
+            encoder_method=6,
+        )
+
+        data = render(req)
+
+        assert data == b"webpdata"
+        assert mock_static_map.return_value.add_line.call_count == 2
+        assert mock_static_map.return_value.add_marker.call_count == 2
+
+    @patch("core.route_map._GuardedStaticMap")
+    @patch(
+        "core.route_map.core_network.resolve_url_addresses",
         return_value=((), "URL resolves to a non-public address"),
     )
     def test_rejects_a_private_tile_target_before_rendering(self, _mock_rejection, mock_static_map):

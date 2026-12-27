@@ -482,6 +482,8 @@ export interface StreamChart {
   render: ChartRenderOptions
   /** Summary stats shown beneath the chart. */
   stats: StreamStat[]
+  /** Epoch milliseconds per sample when every waypoint carries a valid time, otherwise `null`. */
+  timesMs: number[] | null
 }
 
 /**
@@ -511,6 +513,17 @@ export function buildStreamChart(
 
   const xAxis = buildChartXAxis(data.length, activity, units)
   const elevationAxis = metric === 'elevation' ? elevationAxisBounds(data, units) : null
+  const times: number[] = []
+  let timed = true
+  for (const waypoint of stream.waypoints) {
+    const time = waypointTimeMs(waypoint.time)
+    if (time == null) {
+      timed = false
+    } else {
+      times.push(time)
+    }
+  }
+  const timesMs = timed && times.length === stream.waypoints.length ? times : null
 
   return {
     metric,
@@ -526,9 +539,10 @@ export function buildStreamChart(
       valueFormat: valueFormatter(metric, type, units),
       zoom: true,
       showTooltip: false,
-      ...(elevationAxis ?? {}),
+      ...elevationAxis,
     },
     stats: buildStreamStats(metric, activity, units),
+    timesMs,
   }
 }
 
@@ -614,6 +628,12 @@ export interface TrackTimeline {
   /** Ordered geo points. */
   points: GeoPoint[]
   /**
+   * Per-segment polylines when the GPS stream marks multiple segments via
+   * `seg`. Omitted for legacy or single-segment tracks so callers render one
+   * continuous polyline.
+   */
+  segments?: GeoPoint[][]
+  /**
    * Epoch milliseconds for each point. `null` when any sample has no time, so
    * playback walks the points evenly instead.
    */
@@ -647,6 +667,9 @@ export function extractTrack(streams: ActivityStream[]): TrackTimeline {
   for (const stream of streams) {
     const points: GeoPoint[] = []
     const times: number[] = []
+    const rawSegments: GeoPoint[][] = []
+    let hasSeg = false
+    let currentSeg: number | null | undefined
     let timed = true
     for (const waypoint of stream.waypoints) {
       const lat = num(waypoint.lat)
@@ -654,7 +677,21 @@ export function extractTrack(streams: ActivityStream[]): TrackTimeline {
       if (Number.isNaN(lat) || Number.isNaN(lon)) {
         continue
       }
-      points.push({ lat, lng: lon })
+      const point: GeoPoint = { lat, lng: lon }
+      points.push(point)
+      const seg =
+        typeof waypoint.seg === 'number' && Number.isFinite(waypoint.seg) ? waypoint.seg : null
+      if (seg !== null) {
+        hasSeg = true
+      }
+      if (rawSegments.length === 0 || (seg !== null && currentSeg !== undefined && seg !== currentSeg)) {
+        rawSegments.push([point])
+      } else {
+        rawSegments[rawSegments.length - 1]!.push(point)
+      }
+      if (seg !== null) {
+        currentSeg = seg
+      }
       const time = waypointTimeMs(waypoint.time)
       if (time == null) {
         timed = false
@@ -663,7 +700,11 @@ export function extractTrack(streams: ActivityStream[]): TrackTimeline {
       }
     }
     if (points.length > 0) {
-      return { points, timesMs: timed && times.length === points.length ? times : null }
+      return {
+        points,
+        ...(hasSeg && rawSegments.length > 1 ? { segments: rawSegments } : {}),
+        timesMs: timed && times.length === points.length ? times : null,
+      }
     }
   }
   return { points: [], timesMs: null }

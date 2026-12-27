@@ -98,6 +98,42 @@ def _normalise_tile_url(url: str) -> str:
 DEFAULT_USER_AGENT = "Strivara - StaticMap backend thumbnail generator"
 
 
+def _extract_segments(waypoints: list[dict]) -> tuple[tuple[tuple[float, float], ...], ...] | None:
+    """Group waypoints into per-segment ``(lon, lat)`` polylines when ``seg`` is present.
+
+    Returns ``None`` for legacy tracks without ``seg`` keys or single-segment
+    tracks so the renderer falls back to a single polyline.
+
+    Args:
+        waypoints: Ordered GPS waypoint dicts containing ``lat``, ``lon``, and
+            optional ``seg``.
+
+    Returns:
+        Tuple of coordinate tuples (each with at least 2 points) when multiple
+        segments exist, otherwise ``None``.
+    """
+    if not any("seg" in wp and wp["seg"] is not None for wp in waypoints):
+        return None
+
+    groups: list[list[tuple[float, float]]] = []
+    current_seg: object = object()
+    for wp in waypoints:
+        seg = wp.get("seg")
+        coord = (float(wp["lon"]), float(wp["lat"]))
+        if seg != current_seg or not groups:
+            groups.append([coord])
+            current_seg = seg
+        else:
+            groups[-1].append(coord)
+
+    multi = tuple(tuple(group) for group in groups if len(group) >= 2)
+    if not multi:
+        return None
+    if len(multi) > 1 or len(multi) < len(groups):
+        return multi
+    return None
+
+
 def render_activity_thumbnail(
     activity_id: int,
     waypoints: list[dict],
@@ -148,6 +184,7 @@ def render_activity_thumbnail(
     try:
         # staticmap expects (longitude, latitude) order
         coords = [(float(wp["lon"]), float(wp["lat"])) for wp in waypoints]
+        segments = _extract_segments(waypoints)
 
         normalised_url = _normalise_tile_url(tile_url)
 
@@ -189,6 +226,7 @@ def render_activity_thumbnail(
                 marker_inner_radius=_MARKER_INNER_RADIUS,
                 quality=_THUMBNAIL_QUALITY,
                 encoder_method=_THUMBNAIL_METHOD,
+                segments=segments,
             )
         )
 

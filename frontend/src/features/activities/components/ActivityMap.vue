@@ -21,6 +21,8 @@ const props = withDefaults(
   defineProps<{
     /** Ordered GPS coordinates forming the route polyline. */
     points: GeoPoint[]
+    /** Optional per-segment polylines for multi-segment tracks. */
+    segments?: GeoPoint[][]
     /** Whether the map responds to pan/zoom. */
     interactive?: boolean
     /** Point on the route that follows the chart cursor. `null` hides it. */
@@ -43,6 +45,7 @@ const props = withDefaults(
     scrubSignal?: number
   }>(),
   {
+    segments: undefined,
     interactive: true,
     cursor: null,
     follow: false,
@@ -105,7 +108,7 @@ function mountMap(): void {
   }
   const { provider } = useMapProvider()
   instance = provider.mount(container.value, {
-    track: { points: props.points, ...endpoints(props.points) },
+    track: { points: props.points, segments: props.segments, ...endpoints(props.points) },
     interactive: props.interactive,
   })
   syncCursor()
@@ -323,6 +326,7 @@ async function mountTilted(): Promise<void> {
   try {
     const mapHandle = await mountReplayMap(host, {
       points: props.points,
+      segments: props.segments,
       tileUrl: config.value.map.tileUrl,
       attribution: config.value.map.attribution,
       fraction: scrubModel.value,
@@ -352,15 +356,15 @@ onMounted(mountMap)
 watch(ready, mountMap)
 watch(() => [props.cursor, props.follow] as const, syncCursor)
 watch(
-  () => props.points,
-  (points) => {
+  () => [props.points, props.segments] as const,
+  ([points, segments]) => {
     pause()
     if (!instance) {
       mountMap()
       return
     }
     instance.update({
-      track: { points, ...endpoints(points) },
+      track: { points, segments, ...endpoints(points) },
       interactive: props.interactive,
     })
     closeTilted()

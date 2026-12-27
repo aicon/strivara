@@ -153,3 +153,75 @@ def test_a_downloaded_file_matches_the_stored_outing_until_the_date_changes(tmp_
 def test_gpx_returns_none_without_gps():
     with patch.object(gpx_export.activity_streams_integration, "get_stream_for_derivation", return_value=None):
         assert gpx_export.gpx_bytes_from_streams(_activity(), db=None) is None
+
+
+def test_gpx_splits_trkseg_on_seg_transitions_and_keeps_legacy_single_segment():
+    from defusedxml import ElementTree
+
+    multi_gps = _stream(
+        [
+            {"time": "2026-11-05T13:20:00Z", "lat": 46.8, "lon": 17.4, "seg": 0},
+            {"time": "2026-11-05T13:20:05Z", "lat": 46.81, "lon": 17.41, "seg": 0},
+            {"time": "2026-11-05T13:30:00Z", "lat": 46.9, "lon": 17.5, "seg": 1},
+            {"time": "2026-11-05T13:30:05Z", "lat": 46.91, "lon": 17.51, "seg": 1},
+        ]
+    )
+    with patch.object(
+        gpx_export.activity_streams_integration,
+        "get_stream_for_derivation",
+        side_effect=lambda _aid, st, _db: multi_gps if st == 7 else None,
+    ):
+        payload = gpx_export.gpx_bytes_from_streams(_activity(), db=None)
+
+    assert payload is not None
+    root = ElementTree.fromstring(payload)
+    ns = {"gpx": gpx_export.GPX_NS}
+    trksegs = root.findall(".//gpx:trkseg", ns)
+    assert len(trksegs) == 2
+    assert len(trksegs[0].findall("gpx:trkpt", ns)) == 2
+    assert len(trksegs[1].findall("gpx:trkpt", ns)) == 2
+
+    # Legacy waypoints without "seg" produce one <trkseg>
+    legacy_gps = _stream(
+        [
+            {"time": "2026-11-05T13:20:00Z", "lat": 46.8, "lon": 17.4},
+            {"time": "2026-11-05T13:20:05Z", "lat": 46.81, "lon": 17.41},
+        ]
+    )
+    with patch.object(
+        gpx_export.activity_streams_integration,
+        "get_stream_for_derivation",
+        side_effect=lambda _aid, st, _db: legacy_gps if st == 7 else None,
+    ):
+        legacy_payload = gpx_export.gpx_bytes_from_streams(_activity(), db=None)
+
+    assert legacy_payload is not None
+    legacy_root = ElementTree.fromstring(legacy_payload)
+    assert len(legacy_root.findall(".//gpx:trkseg", ns)) == 1
+
+
+def test_gpx_keeps_previous_seg_across_none_so_next_seg_opens_new_trkseg():
+    from defusedxml import ElementTree
+
+    mixed_gps = _stream(
+        [
+            {"time": "2026-11-05T13:20:00Z", "lat": 46.8, "lon": 17.4, "seg": 0},
+            {"time": "2026-11-05T13:20:05Z", "lat": 46.81, "lon": 17.41},
+            {"time": "2026-11-05T13:30:00Z", "lat": 46.9, "lon": 17.5, "seg": 1},
+            {"time": "2026-11-05T13:30:05Z", "lat": 46.91, "lon": 17.51, "seg": 1},
+        ]
+    )
+    with patch.object(
+        gpx_export.activity_streams_integration,
+        "get_stream_for_derivation",
+        side_effect=lambda _aid, st, _db: mixed_gps if st == 7 else None,
+    ):
+        payload = gpx_export.gpx_bytes_from_streams(_activity(), db=None)
+
+    assert payload is not None
+    root = ElementTree.fromstring(payload)
+    ns = {"gpx": gpx_export.GPX_NS}
+    trksegs = root.findall(".//gpx:trkseg", ns)
+    assert len(trksegs) == 2
+    assert len(trksegs[0].findall("gpx:trkpt", ns)) == 2
+    assert len(trksegs[1].findall("gpx:trkpt", ns)) == 2

@@ -147,15 +147,131 @@ export function meanBearing(bearings: readonly number[], fallback: number): numb
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
 }
 
+interface SegmentRange {
+  start: number
+  end: number
+}
+
+/**
+ * Returns contiguous `[start, end)` ranges when `segments` partitions `points`
+ * into multiple segments, or `null` for single-segment / mismatched inputs.
+ */
+function segmentRanges(
+  pointsLength: number,
+  segments?: readonly (readonly GeoPoint[])[],
+): SegmentRange[] | null {
+  if (!segments || segments.length <= 1) {
+    return null
+  }
+  const ranges: SegmentRange[] = []
+  let offset = 0
+  for (const segment of segments) {
+    const start = offset
+    const end = offset + segment.length
+    ranges.push({ start, end })
+    offset = end
+  }
+  return offset === pointsLength ? ranges : null
+}
+
+/** Returns the segment range containing `index`, or `[0, pointsLength)`. */
+function rangeForIndex(
+  ranges: readonly SegmentRange[] | null,
+  index: number,
+  pointsLength: number,
+): SegmentRange {
+  if (!ranges) {
+    return { start: 0, end: pointsLength }
+  }
+  for (const range of ranges) {
+    if (index >= range.start && index < range.end) {
+      return range
+    }
+  }
+  return ranges[ranges.length - 1] ?? { start: 0, end: pointsLength }
+}
+
+/**
+ * Largest vertex inside `[segStart, segEnd)` whose cumulative distance is at
+ * most `distance`.
+ */
+function indexAtDistanceInRange(
+  cumulative: readonly number[],
+  distance: number,
+  segStart: number,
+  segEnd: number,
+): number {
+  const last = segEnd - 1
+  if (last <= segStart) {
+    return segStart
+  }
+  const minDist = cumulative[segStart] ?? 0
+  const maxDist = cumulative[last] ?? minDist
+  const target = Math.min(maxDist, Math.max(minDist, distance))
+  let low = segStart
+  let high = last
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2)
+    if ((cumulative[mid] ?? Infinity) <= target) {
+      low = mid
+    } else {
+      high = mid - 1
+    }
+  }
+  return low
+}
+
+/**
+ * Interpolates a point strictly within `[segStart, segEnd)`, never crossing
+ * into an adjacent segment across a pause gap.
+ */
+function pointAtDistanceInRange(
+  points: readonly GeoPoint[],
+  cumulative: readonly number[],
+  distance: number,
+  segStart: number,
+  segEnd: number,
+): GeoPoint | null {
+  if (segEnd <= segStart || segStart < 0 || segEnd > points.length) {
+    return null
+  }
+  const minDist = cumulative[segStart] ?? 0
+  const maxDist = cumulative[segEnd - 1] ?? minDist
+  const along = Math.min(maxDist, Math.max(minDist, distance))
+  const index = indexAtDistanceInRange(cumulative, along, segStart, segEnd)
+  const from = points[index]
+  if (!from) {
+    return null
+  }
+  if (index >= segEnd - 1) {
+    return from
+  }
+  const to = points[index + 1]
+  const start = cumulative[index] ?? 0
+  const end = cumulative[index + 1] ?? start
+  const span = end - start
+  if (!to || span < 1e-6) {
+    return from
+  }
+  const mix = (along - start) / span
+  return {
+    lat: from.lat + (to.lat - from.lat) * mix,
+    lng: from.lng + (to.lng - from.lng) * mix,
+  }
+}
+
 /**
  * Camera target heading from several look-ahead distances, so one GPS kink
- * does not yank the horizon.
+ * does not yank the horizon. When `segStart`/`segEnd` are given, look-ahead
+ * is clamped to the current segment and never peers across a pause gap.
  *
  * @param points - Ordered route.
  * @param cumulative - Path lengths.
  * @param here - Interpolated athlete position.
  * @param distance - Path metres at `here`.
  * @param fallback - Used when no sample is far enough.
+ * @param segStart - Optional inclusive start index of the active segment.
+ * @param segEnd - Optional exclusive end index of the active segment.
  */
 export function lookAheadBearing(
   points: readonly GeoPoint[],
@@ -163,10 +279,12 @@ export function lookAheadBearing(
   here: GeoPoint,
   distance: number,
   fallback: number,
+  segStart = 0,
+  segEnd = points.length,
 ): number {
   const samples: number[] = []
   for (const offset of LOOK_AHEAD_OFFSETS_M) {
-    const ahead = pointAtDistance(points, cumulative, distance + offset)
+    const ahead = pointAtDistanceInRange(points, cumulative, distance + offset, segStart, segEnd)
     if (ahead && metersBetween(here, ahead) >= MIN_HEADING_M) {
       samples.push(bearingDegrees(here, ahead))
     }
@@ -333,6 +451,41 @@ export function cumulativeDistances(points: readonly GeoPoint[]): number[] {
 }
 
 /**
+ * Segment-aware cumulative path length at each vertex, in metres. Pause jumps
+ * between consecutive segments add `0.0 m`, so distance-based interpolation
+ * never flies through empty space across a pause gap.
+ *
+ * @param points - Ordered flat route points.
+ * @param segments - Optional contiguous partition of `points` into segments.
+ */
+export function cumulativeSegmentedDistances(
+  points: readonly GeoPoint[],
+  segments?: readonly (readonly GeoPoint[])[],
+): number[] {
+  const ranges = segmentRanges(points.length, segments)
+  if (!ranges) {
+    return cumulativeDistances(points)
+  }
+  const distances = Array.from({ length: points.length }, () => 0)
+  let running = 0
+  for (const { start, end } of ranges) {
+    if (start >= end) {
+      continue
+    }
+    distances[start] = running
+    for (let index = start + 1; index < end; index += 1) {
+      const prev = points[index - 1]
+      const here = points[index]
+      if (prev && here) {
+        running += metersBetween(prev, here)
+      }
+      distances[index] = running
+    }
+  }
+  return distances
+}
+
+/**
  * Largest vertex whose cumulative distance is at most `distance`.
  *
  * @param cumulative - Path lengths from {@link cumulativeDistances}.
@@ -434,27 +587,33 @@ export function chasePose(
   previousBearing: number,
   snap = false,
   cumulative?: readonly number[],
+  segments?: readonly (readonly GeoPoint[])[],
 ): ChasePose | null {
-  const lengths = cumulative ?? cumulativeDistances(points)
+  const ranges = segmentRanges(points.length, segments)
+  const lengths = cumulative ?? cumulativeSegmentedDistances(points, segments)
   const distance = distanceAlongFraction(lengths, fraction)
-  const here = pointAtDistance(points, lengths, distance)
+  const currentIndex = indexAtDistance(lengths, distance)
+  const { start: segStart, end: segEnd } = rangeForIndex(ranges, currentIndex, points.length)
+  const here = pointAtDistanceInRange(points, lengths, distance, segStart, segEnd)
   if (!here) {
     return null
   }
-  const behind = pointAtDistance(points, lengths, distance - CAMERA_BEHIND_M) ?? here
-  let target = lookAheadBearing(points, lengths, here, distance, previousBearing)
+  const behind =
+    pointAtDistanceInRange(points, lengths, distance - CAMERA_BEHIND_M, segStart, segEnd) ?? here
+  let target = lookAheadBearing(points, lengths, here, distance, previousBearing, segStart, segEnd)
   if (target === previousBearing && metersBetween(behind, here) >= MIN_HEADING_M) {
     target = bearingDegrees(behind, here)
   }
   const bearing = snap ? target : mixBearing(previousBearing, target, BEARING_SMOOTH)
-  const near = pointAtDistance(points, lengths, distance + MARKER_AHEAD_M) ?? here
+  const near =
+    pointAtDistanceInRange(points, lengths, distance + MARKER_AHEAD_M, segStart, segEnd) ?? here
   let heading = bearing
   if (metersBetween(here, near) >= MIN_HEADING_M * 0.5) {
     heading = bearingDegrees(here, near)
   } else if (metersBetween(behind, here) >= MIN_HEADING_M * 0.5) {
     heading = bearingDegrees(behind, here)
   }
-  const along = pointAtDistance(points, lengths, distance + LOOK_AT_M)
+  const along = pointAtDistanceInRange(points, lengths, distance + LOOK_AT_M, segStart, segEnd)
   const lookAt =
     along && metersBetween(here, along) >= LOOK_AT_M * 0.4
       ? along
@@ -490,6 +649,85 @@ export function splitRouteAtDistance(
     traveled.push(here)
   }
   const remaining = [here, ...points.slice(index + 1)]
+  return { traveled, remaining }
+}
+
+/**
+ * Splits a single- or multi-segment route at a path distance without ever
+ * bridging pause gaps between segments.
+ *
+ * When `segments` is omitted or has at most one segment, delegates directly to
+ * {@link splitRouteAtDistance}. When multiple segments partition `points`,
+ * each segment is split independently against the flat `points` index so
+ * playback progress and chart scrubbing stay aligned.
+ *
+ * @param points - Ordered flat route points.
+ * @param cumulative - Path lengths from {@link cumulativeDistances}.
+ * @param distance - Metres from the start.
+ * @param segments - Optional contiguous partition of `points` into segments.
+ */
+export function splitSegmentedRouteAtDistance(
+  points: readonly GeoPoint[],
+  cumulative: readonly number[],
+  distance: number,
+  segments?: readonly (readonly GeoPoint[])[],
+): { traveled: GeoPoint[][]; remaining: GeoPoint[][] } {
+  if (!segments || segments.length <= 1) {
+    const split = splitRouteAtDistance(points, cumulative, distance)
+    return {
+      traveled: split.traveled.length >= 2 ? [split.traveled] : [],
+      remaining: split.remaining.length >= 2 ? [split.remaining] : [],
+    }
+  }
+
+  const totalSegmented = segments.reduce((sum, seg) => sum + seg.length, 0)
+  if (totalSegmented !== points.length) {
+    const split = splitRouteAtDistance(points, cumulative, distance)
+    return {
+      traveled: split.traveled.length >= 2 ? [split.traveled] : [],
+      remaining: split.remaining.length >= 2 ? [split.remaining] : [],
+    }
+  }
+
+  const here = pointAtDistance(points, cumulative, distance)
+  if (!here) {
+    return { traveled: [], remaining: [] }
+  }
+
+  const index = indexAtDistance(cumulative, distance)
+  const traveled: GeoPoint[][] = []
+  const remaining: GeoPoint[][] = []
+  let offset = 0
+
+  for (const segment of segments) {
+    const segStart = offset
+    const segEnd = offset + segment.length
+    offset = segEnd
+
+    if (segment.length < 2) {
+      continue
+    }
+
+    if (index >= segEnd - 1) {
+      traveled.push([...segment])
+    } else if (index < segStart) {
+      remaining.push([...segment])
+    } else {
+      const segTraveled = points.slice(segStart, index + 1)
+      const last = segTraveled[segTraveled.length - 1]
+      if (!last || metersBetween(last, here) >= 0.01) {
+        segTraveled.push(here)
+      }
+      if (segTraveled.length >= 2) {
+        traveled.push(segTraveled)
+      }
+      const segRemaining = [here, ...points.slice(index + 1, segEnd)]
+      if (segRemaining.length >= 2) {
+        remaining.push(segRemaining)
+      }
+    }
+  }
+
   return { traveled, remaining }
 }
 
@@ -642,13 +880,15 @@ export function speedMpsAtFraction(
   points: readonly GeoPoint[],
   fraction: number,
   timesMs: readonly number[] | null,
+  segments?: readonly (readonly GeoPoint[])[],
 ): number {
   if (points.length < 2) {
     return 0
   }
   const index = indexAtFraction(points.length, fraction)
-  const from = Math.max(0, index - SPEED_HALF_WINDOW)
-  const to = Math.min(points.length - 1, index + SPEED_HALF_WINDOW)
+  const { start, end } = rangeForIndex(segmentRanges(points.length, segments), index, points.length)
+  const from = Math.max(start, index - SPEED_HALF_WINDOW)
+  const to = Math.min(end - 1, index + SPEED_HALF_WINDOW)
   if (to <= from) {
     return 0
   }

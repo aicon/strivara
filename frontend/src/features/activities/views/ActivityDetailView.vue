@@ -37,7 +37,7 @@ import {
   streamMetricVisibility,
 } from '@/features/activities/utils/privacy'
 import { extractHrZones } from '@/features/activities/utils/hrZones'
-import { pointAtFraction } from '@/features/activities/utils/scrub'
+import { mapFractionByTime, pointAtFraction } from '@/features/activities/utils/scrub'
 import {
   buildStreamCharts,
   extractTrack,
@@ -91,12 +91,15 @@ const metricVisibility = computed(() =>
 
 const track = computed(() => extractTrack(streams.value ?? []))
 const trackPoints = computed(() => track.value.points)
+const trackSegments = computed(() => track.value.segments)
 const trackTimesMs = computed(() => track.value.timesMs)
 
 const scrubFraction = ref<number | null>(null)
+const scrubSourceTimesMs = ref<readonly number[] | null>(null)
 const scrubSignal = ref(0)
 let scrubFrame = 0
 let scrubPending: number | null = null
+let scrubPendingTimes: readonly number[] | null = null
 
 /** A lifted finger has no hover, so the cursor should not stay behind. */
 function onPointerUp(event: PointerEvent): void {
@@ -106,22 +109,24 @@ function onPointerUp(event: PointerEvent): void {
 }
 
 /** A chart or route hover takes the cursor, so playback stops. */
-function onUserScrub(fraction: number | null): void {
+function onUserScrub(fraction: number | null, sourceTimesMs: readonly number[] | null = null): void {
   if (fraction != null) {
     scrubSignal.value += 1
   }
-  onScrub(fraction)
+  onScrub(fraction, sourceTimesMs)
 }
 
 /** Keeps one pointer position per frame for every chart and the map marker. */
-function onScrub(fraction: number | null): void {
+function onScrub(fraction: number | null, sourceTimesMs: readonly number[] | null = null): void {
   scrubPending = fraction
+  scrubPendingTimes = fraction == null ? null : sourceTimesMs
   if (scrubFrame !== 0) {
     return
   }
   scrubFrame = requestAnimationFrame(() => {
     scrubFrame = 0
     scrubFraction.value = scrubPending
+    scrubSourceTimesMs.value = scrubPendingTimes
   })
 }
 
@@ -131,8 +136,20 @@ onBeforeUnmount(() => {
   }
 })
 
+const mapScrubFraction = computed(() =>
+  scrubFraction.value == null
+    ? null
+    : mapFractionByTime(scrubFraction.value, scrubSourceTimesMs.value, trackTimesMs.value),
+)
 const cursorPoint = computed(() =>
-  scrubFraction.value == null ? null : pointAtFraction(trackPoints.value, scrubFraction.value),
+  scrubFraction.value == null
+    ? null
+    : pointAtFraction(
+        trackPoints.value,
+        scrubFraction.value,
+        trackTimesMs.value,
+        scrubSourceTimesMs.value,
+      ),
 )
 const showMap = computed(
   () =>
@@ -316,17 +333,18 @@ const notFound = computed(() => !isPending.value && !isError.value && activity.v
 
       <ActivityGallery
         :points="showMap ? trackPoints : []"
+        :segments="showMap ? trackSegments : undefined"
         :activity-id="activity.id"
         :is-owner="isOwner"
         :cursor="cursorPoint"
         :times-ms="trackTimesMs"
-        :scrub-fraction="scrubFraction"
+        :scrub-fraction="mapScrubFraction"
         :scrub-signal="scrubSignal"
         follow
         replay
         sticky
-        @track-hover="onUserScrub"
-        @replay="onScrub"
+        @track-hover="onUserScrub($event, trackTimesMs)"
+        @replay="onScrub($event, trackTimesMs)"
       />
 
       <!-- Below the map on purpose, so these cards slide under it while it is pinned. -->
@@ -347,8 +365,12 @@ const notFound = computed(() => !isPending.value && !isError.value && activity.v
               :title="t(panel.chart.titleKey)"
               :render="panel.chart.render"
               :stats="panel.chart.stats"
-              :cursor-fraction="scrubFraction"
-              @scrub="onUserScrub"
+              :cursor-fraction="
+                scrubFraction == null
+                  ? null
+                  : mapFractionByTime(scrubFraction, scrubSourceTimesMs, panel.chart.timesMs)
+              "
+              @scrub="onUserScrub($event, panel.chart.timesMs)"
             />
             <Card v-else class="flex min-w-0 flex-col gap-3">
               <div class="flex items-center gap-2">

@@ -72,6 +72,7 @@ class TestParseGpxFile:
                 </extensions>
                 <trkseg>
                   <trkpt lat="47.0" lon="19.0"><time>2026-11-23T15:47:00Z</time></trkpt>
+                  <trkpt lat="47.0001" lon="19.0001"><time>2026-11-23T15:47:05Z</time></trkpt>
                   <trkpt lat="47.02" lon="19.02"><time>2026-11-23T16:55:37Z</time></trkpt>
                 </trkseg>
               </trk>
@@ -172,7 +173,7 @@ class TestParseGpxFile:
                     <time>2025-01-01T00:00:20Z</time>
                   </trkpt>
                   <trkpt lat="0.0" lon="0.004">
-                    <time>2025-01-01T00:00:30Z</time>
+                    <time>2025-01-01T00:00:40Z</time>
                   </trkpt>
                 </trkseg>
               </trk>
@@ -376,7 +377,7 @@ class TestParseGpxFile:
                   <trkpt lat="0.0" lon="0.0">
                     <time>2025-01-01T00:00:00Z</time>
                   </trkpt>
-                  <trkpt lat="0.0" lon="0.001">
+                  <trkpt lat="0.0" lon="0.0">
                     <time>2025-01-01T00:01:40Z</time>
                   </trkpt>
                 </trkseg>
@@ -449,9 +450,9 @@ class TestParseGpxFile:
                 <type>Run</type>
                 <trkseg>
                   <trkpt lat="0.0" lon="0.0"><time>2025-01-01T00:00:00Z</time></trkpt>
-                  <trkpt lat="0.0" lon="0.001"><time>2025-01-01T00:00:10Z</time></trkpt>
-                  <trkpt lat="0.0" lon="0.002"><time>2025-01-01T00:00:05Z</time></trkpt>
-                  <trkpt lat="0.0" lon="0.003"><time>2025-01-01T00:00:15Z</time></trkpt>
+                  <trkpt lat="0.0" lon="0.0002"><time>2025-01-01T00:00:10Z</time></trkpt>
+                  <trkpt lat="0.0" lon="0.0004"><time>2025-01-01T00:00:05Z</time></trkpt>
+                  <trkpt lat="0.0" lon="0.0006"><time>2025-01-01T00:00:15Z</time></trkpt>
                 </trkseg>
               </trk>
             </gpx>
@@ -928,12 +929,13 @@ class TestParseGpxFile:
         assert received_streams[0] == activities_computation.smooth_elevation_stream(result["ele_waypoints"])
 
 
-def _steady_run_gpx(n_points: int, spike_indexes: dict[int, float]) -> str:
-    """Build a ~3 m/s eastbound GPX run with 1 s spacing.
+def _steady_workout_gpx(n_points: int, spike_indexes: dict[int, float], *, sport: str = "Workout") -> str:
+    """Build a ~3 m/s eastbound GPX track with 1 s spacing.
 
     Args:
         n_points: Number of trackpoints.
         spike_indexes: Map of point index to extra longitude offset in degrees.
+        sport: GPX ``<type>`` value.
 
     Returns:
         GPX XML text.
@@ -943,7 +945,9 @@ def _steady_run_gpx(n_points: int, spike_indexes: dict[int, float]) -> str:
     for i in range(n_points):
         lon = i * step + spike_indexes.get(i, 0.0)
         points.append(f'<trkpt lat="0.0" lon="{lon:.7f}"><time>2025-01-01T00:00:{i:02d}Z</time></trkpt>')
-    return f'<gpx version="1.1" creator="pytest"><trk><type>Run</type><trkseg>{"".join(points)}</trkseg></trk></gpx>'
+    return (
+        f'<gpx version="1.1" creator="pytest"><trk><type>{sport}</type><trkseg>{"".join(points)}</trkseg></trk></gpx>'
+    )
 
 
 class TestParseGpxMaxSpeed:
@@ -951,7 +955,7 @@ class TestParseGpxMaxSpeed:
 
     def test_single_gps_spike_does_not_set_max_speed(self, tmp_path, monkeypatch):
         _patch_parser_side_effects(monkeypatch)
-        path = _write_gpx(tmp_path, _steady_run_gpx(30, {15: 0.00045}))  # one fix ~50 m ahead
+        path = _write_gpx(tmp_path, _steady_workout_gpx(30, {15: 0.00045}))  # one fix ~50 m ahead
 
         result = gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
 
@@ -960,7 +964,7 @@ class TestParseGpxMaxSpeed:
 
     def test_two_adjacent_spiked_fixes_are_ignored(self, tmp_path, monkeypatch):
         _patch_parser_side_effects(monkeypatch)
-        path = _write_gpx(tmp_path, _steady_run_gpx(30, {15: 0.00045, 16: 0.00045}))
+        path = _write_gpx(tmp_path, _steady_workout_gpx(30, {15: 0.00045, 16: 0.00045}))
 
         result = gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
 
@@ -989,7 +993,7 @@ class TestParseGpxMaxSpeed:
 
     def test_fewer_than_window_samples_use_plain_max(self, tmp_path, monkeypatch):
         _patch_parser_side_effects(monkeypatch)
-        path = _write_gpx(tmp_path, _steady_run_gpx(4, {2: 0.00045}))
+        path = _write_gpx(tmp_path, _steady_workout_gpx(4, {2: 0.00045}))
 
         result = gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
 
@@ -1161,17 +1165,21 @@ class TestParseGpxMaxSpeedSegmentPlaceholders:
 
         assert result["activity"].max_speed == pytest.approx(3, abs=0.5)
 
-    def test_stored_stream_and_average_still_include_the_placeholders(self, tmp_path, monkeypatch):
+    def test_stored_stream_excludes_single_point_segments_and_avg_speed_matches_pace(self, tmp_path, monkeypatch):
         _patch_parser_side_effects(monkeypatch)
         path = _write_gpx(tmp_path, self._short_segments())
 
         result = gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
 
+        # Five 2-point segments emit 10 velocity samples (5 start placeholders + 5 measured);
+        # the five 1-point pause segments emit no GPS or velocity placeholders.
         vels = [w["vel"] for w in result["vel_waypoints"]]
-        assert len(vels) == 15
-        assert vels.count(0) == 10
+        assert len(vels) == 10
+        assert vels.count(0) == 5
+        assert len(result["lat_lon_waypoints"]) == 10
         assert set(result["vel_waypoints"][0]) == {"time", "vel"}
-        assert result["activity"].average_speed == pytest.approx(sum(vels) / len(vels))
+        assert result["activity"].average_speed == pytest.approx(3, abs=0.2)
+        assert result["activity"].average_speed == pytest.approx(1 / result["activity"].pace, rel=1e-6)
 
     def test_a_lap_starting_at_a_segment_start_reports_the_measured_speed(self, tmp_path, monkeypatch):
         _patch_parser_side_effects(monkeypatch)
@@ -1182,7 +1190,8 @@ class TestParseGpxMaxSpeedSegmentPlaceholders:
         assert len(result["laps"]) == 5
         assert all(lap["enhanced_max_speed"] == pytest.approx(3, abs=0.5) for lap in result["laps"])
 
-    def test_non_advancing_clock_gives_zero_max_speed(self, tmp_path, monkeypatch):
+    def test_non_advancing_clock_rejects_when_no_valid_segment_remains(self, tmp_path, monkeypatch):
+        """Duplicate-only timestamps reduce each segment to 1 point, leaving no valid GPS segment."""
         _patch_parser_side_effects(monkeypatch)
         path = _write_gpx(
             tmp_path,
@@ -1194,9 +1203,8 @@ class TestParseGpxMaxSpeedSegmentPlaceholders:
             ),
         )
 
-        result = gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
-
-        assert result["activity"].max_speed == 0
+        with pytest.raises(core_exceptions.InvalidInputError):
+            gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
 
     def test_single_point_segments_do_not_raise(self, tmp_path, monkeypatch):
         _patch_parser_side_effects(monkeypatch)
@@ -1250,3 +1258,262 @@ class TestGenerateLapsMeasuredSamples:
 
     def test_without_measured_indices_every_sample_counts(self):
         assert self._laps(None)[0]["enhanced_max_speed"] == 0
+
+
+class TestSmartPauseOutlierAndSegments:
+    """Tests for smart tunnel/red-light gaps, 1-pt HR segments, outliers, and seg indices."""
+
+    def test_tunnel_gap_25s_87m_preserves_distance_moving_time_laps_and_segment(self, tmp_path, monkeypatch):
+        """A 25 s tunnel covering ~87.5 m (~3.5 m/s) stays in one segment and counts as moving time."""
+        _patch_parser_side_effects(monkeypatch)
+        # 0.0000314 deg lon at equator ≈ 3.5 m
+        step = 0.0000314
+        points = [
+            (0.0, "00:00:00"),
+            (step * 1, "00:00:01"),
+            (step * 2, "00:00:02"),
+            # 25 s tunnel covering 87.5 m (25 * step)
+            (step * 27, "00:00:27"),
+            (step * 28, "00:00:28"),
+            (step * 29, "00:00:29"),
+        ]
+        path = _write_gpx(tmp_path, _segments_gpx([points]))
+        result = gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
+
+        activity = result["activity"]
+        expected_distance = geodesic((0.0, 0.0), (0.0, step * 29)).meters
+        assert activity.distance == pytest.approx(round(expected_distance), abs=1)
+        assert activity.total_timer_time == 29
+        assert activity.total_elapsed_time == 29
+        assert {wp["seg"] for wp in result["lat_lon_waypoints"]} == {0}
+        assert len(result["laps"]) == 1
+        assert result["laps"][0]["total_distance"] == pytest.approx(expected_distance, rel=0.01)
+
+    def test_red_light_stop_35s_8m_keeps_distance_and_segment_but_excludes_wait_from_moving_time(
+        self, tmp_path, monkeypatch
+    ):
+        """A 35 s red-light wait with 8 m creep keeps the track connected and excludes 35 s from moving_time."""
+        _patch_parser_side_effects(monkeypatch)
+        step_3m = 0.0000269
+        creep_8m = 0.000072  # ~8 m -> 8 / 35 ≈ 0.23 m/s (< 0.4 m/s)
+        points = [
+            (0.0, "00:00:00"),
+            (step_3m, "00:00:01"),
+            (step_3m * 2, "00:00:02"),
+            (step_3m * 2 + creep_8m, "00:00:37"),  # 35 s red light
+            (step_3m * 3 + creep_8m, "00:00:38"),
+            (step_3m * 4 + creep_8m, "00:00:39"),
+        ]
+        path = _write_gpx(tmp_path, _segments_gpx([points]))
+        result = gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
+
+        activity = result["activity"]
+        expected_distance = geodesic((0.0, 0.0), (0.0, step_3m * 4 + creep_8m)).meters
+        assert activity.distance == pytest.approx(round(expected_distance), abs=1)
+        assert activity.total_elapsed_time == 39
+        assert activity.total_timer_time == 4  # 2 s before + 2 s after; 35 s wait excluded
+        assert {wp["seg"] for wp in result["lat_lon_waypoints"]} == {0}
+        # Slow red-light transition (~0.23 m/s) is omitted from pace_waypoints and lap timing/speed
+        assert len(result["pace_waypoints"]) == 5
+        assert all(wp["time"] != "2025-01-01T00:00:37" for wp in result["pace_waypoints"])
+        assert len(result["laps"]) == 1
+        assert result["laps"][0]["total_elapsed_time"] == 39
+        assert result["laps"][0]["total_timer_time"] == 4
+        assert result["laps"][0]["enhanced_avg_speed"] == pytest.approx(3.0, abs=0.2)
+
+    @pytest.mark.parametrize("drift_lon", [0.00036, 0.0], ids=["40m_drift", "0m_drift"])
+    def test_coffee_break_1800s_splits_segment_without_ghost_distance_or_lap_distortion(
+        self, tmp_path, monkeypatch, drift_lon
+    ):
+        """A 30 min pause (> 180 s) always opens a new segment even when step_distance <= 100 m (#571)."""
+        _patch_parser_side_effects(monkeypatch)
+        step = 0.0000269  # ~3 m/s
+        points = [
+            (0.0, "00:00:00"),
+            (step, "00:00:01"),
+            (step * 2, "00:00:02"),
+            # 1800 s (30 min) coffee break with 40 m or 0 m drift
+            (step * 2 + drift_lon, "00:30:02"),
+            (step * 3 + drift_lon, "00:30:03"),
+            (step * 4 + drift_lon, "00:30:04"),
+        ]
+        path = _write_gpx(tmp_path, _segments_gpx([points]))
+        result = gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
+
+        activity = result["activity"]
+        expected_distance = geodesic((0.0, 0.0), (0.0, step * 2)).meters * 2
+        assert activity.distance == pytest.approx(round(expected_distance), abs=1)
+        assert activity.total_timer_time == 4
+        assert activity.total_elapsed_time == 1804
+        assert [wp["seg"] for wp in result["lat_lon_waypoints"]] == [0, 0, 0, 1, 1, 1]
+        assert len(result["laps"]) == 2
+        assert all(lap["total_timer_time"] == 2 for lap in result["laps"])
+        assert all(lap["enhanced_avg_speed"] == pytest.approx(3.0, abs=0.2) for lap in result["laps"])
+
+    def test_pause_split_drops_orphan_single_point_fragments_and_keeps_seg_contiguous(self, tmp_path, monkeypatch):
+        """Orphan 1-point fragments created by pause splits are dropped from GPS/vel/pace streams."""
+        _patch_parser_side_effects(monkeypatch)
+        step = 0.0000269
+        # 1 orphan point before a 30 min pause, 4 valid points at 1 s spacing, then 1 orphan point after a 30 min pause
+        points = [
+            (0.0, "00:00:00"),
+            (0.01, "00:30:00"),
+            (0.01 + step, "00:30:01"),
+            (0.01 + step * 2, "00:30:02"),
+            (0.01 + step * 3, "00:30:03"),
+            (0.02, "01:00:03"),
+        ]
+        path = _write_gpx(tmp_path, _segments_gpx([points]))
+        result = gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
+
+        assert len(result["lat_lon_waypoints"]) == 4
+        assert [wp["lon"] for wp in result["lat_lon_waypoints"]] == [
+            0.01,
+            0.01 + step,
+            0.01 + step * 2,
+            0.01 + step * 3,
+        ]
+        assert [wp["seg"] for wp in result["lat_lon_waypoints"]] == [0, 0, 0, 0]
+        assert len(result["vel_waypoints"]) == 4
+        assert len(result["pace_waypoints"]) == 4
+
+    def test_outlier_reduced_single_point_subsegment_preserves_hr_without_orphan_gps(self, tmp_path, monkeypatch):
+        """A 1-point subsegment returned by filter_track_points goes to the sensor-only path."""
+        _patch_parser_side_effects(monkeypatch)
+        # First <trkseg> has 3 points where points 2 and 3 are chaotic 5 km / 10 km spikes -> filter leaves 1 point.
+        gpx_path = _write_gpx(
+            tmp_path,
+            """
+            <gpx version="1.1" creator="pytest">
+              <trk>
+                <name>Outlier reduced</name>
+                <type>Run</type>
+                <trkseg>
+                  <trkpt lat="0.0" lon="0.0">
+                    <time>2025-01-01T00:00:00Z</time>
+                    <extensions><TrackPointExtension><hr>105</hr></TrackPointExtension></extensions>
+                  </trkpt>
+                  <trkpt lat="0.0" lon="0.05">
+                    <time>2025-01-01T00:00:01Z</time>
+                    <extensions><TrackPointExtension><hr>106</hr></TrackPointExtension></extensions>
+                  </trkpt>
+                  <trkpt lat="0.0" lon="0.15">
+                    <time>2025-01-01T00:00:02Z</time>
+                    <extensions><TrackPointExtension><hr>107</hr></TrackPointExtension></extensions>
+                  </trkpt>
+                </trkseg>
+                <trkseg>
+                  <trkpt lat="0.0" lon="0.00010">
+                    <time>2025-01-01T00:01:00Z</time>
+                    <extensions><TrackPointExtension><hr>120</hr></TrackPointExtension></extensions>
+                  </trkpt>
+                  <trkpt lat="0.0" lon="0.00013">
+                    <time>2025-01-01T00:01:01Z</time>
+                    <extensions><TrackPointExtension><hr>122</hr></TrackPointExtension></extensions>
+                  </trkpt>
+                </trkseg>
+              </trk>
+            </gpx>
+            """.strip(),
+        )
+
+        result = gpx_utils.parse_gpx_file(gpx_path, user_id=1, default_timezone=_SERVER_TZ)
+
+        assert len(result["lat_lon_waypoints"]) == 2
+        assert [wp["seg"] for wp in result["lat_lon_waypoints"]] == [0, 0]
+        assert len(result["vel_waypoints"]) == 2
+        assert 105 in [wp["hr"] for wp in result["hr_waypoints"]]
+
+    def test_all_orphan_pause_split_points_raise_invalid_input_error(self, tmp_path, monkeypatch):
+        """A track where every pause-split fragment has only 1 point is rejected."""
+        _patch_parser_side_effects(monkeypatch)
+        points = [
+            (0.0, "00:00:00"),
+            (0.01, "00:30:00"),
+            (0.02, "01:00:00"),
+        ]
+        path = _write_gpx(tmp_path, _segments_gpx([points]))
+
+        with pytest.raises(core_exceptions.InvalidInputError):
+            gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
+
+    def test_single_point_held_sensor_hr_segment_keeps_hr_but_omits_gps_and_vel(self, tmp_path, monkeypatch):
+        """A 1-point <trkseg> (mobile auto-pause BLE HR sample) keeps HR and does not pollute map or velocity."""
+        _patch_parser_side_effects(monkeypatch)
+        gpx_path = _write_gpx(
+            tmp_path,
+            """
+            <gpx version="1.1" creator="Strivara mobile app">
+              <trk>
+                <name>Paused walk with HR</name>
+                <type>Walk</type>
+                <trkseg>
+                  <trkpt lat="0.0" lon="0.00000">
+                    <time>2025-01-01T00:00:00Z</time>
+                    <extensions><TrackPointExtension><hr>110</hr></TrackPointExtension></extensions>
+                  </trkpt>
+                  <trkpt lat="0.0" lon="0.00002">
+                    <time>2025-01-01T00:00:02Z</time>
+                    <extensions><TrackPointExtension><hr>112</hr></TrackPointExtension></extensions>
+                  </trkpt>
+                </trkseg>
+                <trkseg>
+                  <trkpt lat="0.0" lon="0.00002">
+                    <time>2025-01-01T00:00:30Z</time>
+                    <extensions><TrackPointExtension><hr>95</hr></TrackPointExtension></extensions>
+                  </trkpt>
+                </trkseg>
+                <trkseg>
+                  <trkpt lat="0.0" lon="0.00002">
+                    <time>2025-01-01T00:01:00Z</time>
+                    <extensions><TrackPointExtension><hr>115</hr></TrackPointExtension></extensions>
+                  </trkpt>
+                  <trkpt lat="0.0" lon="0.00004">
+                    <time>2025-01-01T00:01:02Z</time>
+                    <extensions><TrackPointExtension><hr>118</hr></TrackPointExtension></extensions>
+                  </trkpt>
+                </trkseg>
+              </trk>
+            </gpx>
+            """.strip(),
+        )
+
+        result = gpx_utils.parse_gpx_file(gpx_path, user_id=1, default_timezone=_SERVER_TZ)
+
+        assert [wp["hr"] for wp in result["hr_waypoints"]] == [110, 112, 95, 115, 118]
+        assert len(result["lat_lon_waypoints"]) == 4
+        assert [wp["seg"] for wp in result["lat_lon_waypoints"]] == [0, 0, 1, 1]
+        assert len(result["vel_waypoints"]) == 4
+        assert result["activity"].average_speed == pytest.approx(1 / result["activity"].pace, rel=1e-6)
+
+    def test_versa_or_polar_200m_spike_is_dropped_from_gpx_run(self, tmp_path, monkeypatch):
+        """A 200 m GPS spike during a Run is removed before distance, map, and velocity."""
+        _patch_parser_side_effects(monkeypatch)
+        path = _write_gpx(tmp_path, _steady_workout_gpx(10, {5: 0.0018}, sport="Run"))
+
+        result = gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
+
+        assert len(result["lat_lon_waypoints"]) == 9
+        assert max(wp["vel"] for wp in result["vel_waypoints"]) < 5.0
+        assert result["activity"].distance == pytest.approx(27, abs=2)
+
+    def test_out_of_order_segments_keep_non_negative_elapsed_time(self, tmp_path, monkeypatch):
+        """Chronological min/max bounds prevent negative total_elapsed_time."""
+        _patch_parser_side_effects(monkeypatch)
+        step = 0.0000269
+        path = _write_gpx(
+            tmp_path,
+            _segments_gpx(
+                [
+                    [(0.0, "00:05:00"), (step, "00:05:01")],
+                    [(0.001, "00:00:00"), (0.001 + step, "00:00:01")],
+                ]
+            ),
+        )
+
+        result = gpx_utils.parse_gpx_file(path, user_id=1, default_timezone=_SERVER_TZ)
+
+        activity = result["activity"]
+        assert activity.start_time < activity.end_time
+        assert activity.total_elapsed_time == 301
+        assert [wp["seg"] for wp in result["lat_lon_waypoints"]] == [0, 0, 1, 1]

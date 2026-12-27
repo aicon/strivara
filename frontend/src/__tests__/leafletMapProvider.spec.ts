@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { setMapProvider, useMapProvider } from '@/composables/useMapProvider'
-import { boundsOf, createLeafletMapProvider, toLatLngs } from '@/providers/leafletMapProvider'
+import {
+  boundsOf,
+  createLeafletMapProvider,
+  toLatLngs,
+  toPolylineLatLngs,
+} from '@/providers/leafletMapProvider'
 
 describe('toLatLngs', () => {
   it('converts geo points to [lat, lng] tuples preserving order', () => {
@@ -18,6 +23,65 @@ describe('toLatLngs', () => {
 
   it('returns an empty array when there are no points', () => {
     expect(toLatLngs([])).toEqual([])
+  })
+})
+
+describe('toPolylineLatLngs', () => {
+  it('returns flat tuples for legacy single-segment tracks', () => {
+    expect(
+      toPolylineLatLngs({
+        points: [
+          { lat: 1, lng: 2 },
+          { lat: 3, lng: 4 },
+        ],
+      }),
+    ).toEqual([
+      [1, 2],
+      [3, 4],
+    ])
+  })
+
+  it('returns MultiPolyline tuples when multiple segments are present', () => {
+    const seg0 = [
+      { lat: 1, lng: 2 },
+      { lat: 1.1, lng: 2.1 },
+    ]
+    const seg1 = [
+      { lat: 5, lng: 6 },
+      { lat: 5.1, lng: 6.1 },
+    ]
+    expect(
+      toPolylineLatLngs({
+        points: [...seg0, ...seg1],
+        segments: [seg0, seg1],
+      }),
+    ).toEqual([
+      [
+        [1, 2],
+        [1.1, 2.1],
+      ],
+      [
+        [5, 6],
+        [5.1, 6.1],
+      ],
+    ])
+  })
+
+  it('excludes orphan 1-point segments instead of falling back to flat points', () => {
+    const orphan = [{ lat: 0, lng: 0 }]
+    const valid = [
+      { lat: 5, lng: 6 },
+      { lat: 5.1, lng: 6.1 },
+    ]
+    expect(
+      toPolylineLatLngs({
+        points: [...orphan, ...valid],
+        segments: [orphan, valid],
+      }),
+    ).toEqual([
+      [5, 6],
+      [5.1, 6.1],
+    ])
   })
 })
 

@@ -21,6 +21,8 @@ const props = withDefaults(
   defineProps<{
     /** GPS track points; when non-empty the interactive map leads the slides. */
     points: GeoPoint[]
+    /** Optional per-segment polylines for multi-segment tracks. */
+    segments?: GeoPoint[][]
     /** The activity whose photos populate the remaining slides. */
     activityId: number
     /**
@@ -70,6 +72,7 @@ const props = withDefaults(
     sticky?: boolean
   }>(),
   {
+    segments: undefined,
     thumbnailUrl: null,
     loadMedia: true,
     thumbnailTo: undefined,
@@ -234,6 +237,7 @@ async function confirmDelete(): Promise<void> {
           <ActivityMap
             v-if="slide.kind === 'map'"
             :points="points"
+            :segments="segments"
             :cursor="cursor"
             :follow="follow"
             :replay="replay"

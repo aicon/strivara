@@ -124,3 +124,54 @@ class TestRenderActivityThumbnail:
         assert warning_call.kwargs["extra"]["error_type"] == "OSError"
         assert "exc_info" not in warning_call.kwargs
         assert "secret-key" not in repr(warning_call)
+
+    @patch("modules.activities.activity_thumbnail.render.core_route_map")
+    def test_passes_segments_for_multi_segment_waypoints_and_none_for_legacy(self, mock_route_map):
+        from modules.activities.activity_thumbnail.render import render_activity_thumbnail
+
+        mock_route_map.render.return_value = b"webpdata"
+
+        # Legacy waypoints without "seg" -> segments is None (single polyline)
+        render_activity_thumbnail(
+            1,
+            [{"lat": 38.0, "lon": -9.0}, {"lat": 38.1, "lon": -9.1}],
+            tile_url="https://tiles/{z}/{x}/{y}.png",
+        )
+        legacy_req = mock_route_map.render.call_args.args[0]
+        assert legacy_req.segments is None
+
+        # Multi-segment waypoints with "seg" -> grouped per segment
+        render_activity_thumbnail(
+            1,
+            [
+                {"lat": 38.0, "lon": -9.0, "seg": 0},
+                {"lat": 38.01, "lon": -9.01, "seg": 0},
+                {"lat": 38.1, "lon": -9.1, "seg": 1},
+                {"lat": 38.11, "lon": -9.11, "seg": 1},
+            ],
+            tile_url="https://tiles/{z}/{x}/{y}.png",
+        )
+        multi_req = mock_route_map.render.call_args.args[0]
+        assert multi_req.segments == (
+            ((-9.0, 38.0), (-9.01, 38.01)),
+            ((-9.1, 38.1), (-9.11, 38.11)),
+        )
+
+    @patch("modules.activities.activity_thumbnail.render.core_route_map")
+    def test_single_valid_segment_plus_orphan_does_not_fall_back_to_flat_coordinates(self, mock_route_map):
+        """When seg labels include a 1-point orphan alongside 1 valid segment, keep only the valid segment."""
+        from modules.activities.activity_thumbnail.render import render_activity_thumbnail
+
+        mock_route_map.render.return_value = b"webpdata"
+
+        render_activity_thumbnail(
+            1,
+            [
+                {"lat": 38.0, "lon": -9.0, "seg": 0},
+                {"lat": 38.5, "lon": -9.5, "seg": 1},
+                {"lat": 38.51, "lon": -9.51, "seg": 1},
+            ],
+            tile_url="https://tiles/{z}/{x}/{y}.png",
+        )
+        req = mock_route_map.render.call_args.args[0]
+        assert req.segments == (((-9.5, 38.5), (-9.51, 38.51)),)

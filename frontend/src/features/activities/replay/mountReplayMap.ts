@@ -22,14 +22,14 @@ import {
   PITCH_SLOW,
   ZOOM_SLOW,
   chasePose,
-  cumulativeDistances,
+  cumulativeSegmentedDistances,
   distanceAlongFraction,
   easeFraming,
   framingFromSpeedKmh,
   indexAtDistance,
   mpsToKmh,
   speedMpsAtFraction,
-  splitRouteAtDistance,
+  splitSegmentedRouteAtDistance,
   turnAngleDegrees,
 } from '@/features/activities/utils/course'
 import '@/features/activities/replay/replayPlaceLabel.css'
@@ -99,7 +99,7 @@ export interface ReplayMap {
     timesMs?: readonly number[] | null,
   ): void
   /** Replaces the drawn route. */
-  setTrack(points: readonly GeoPoint[]): void
+  setTrack(points: readonly GeoPoint[], segments?: readonly (readonly GeoPoint[])[]): void
   /** Releases the WebGL map. */
   destroy(): void
 }
@@ -108,6 +108,8 @@ export interface ReplayMap {
 export interface ReplayMapOptions {
   /** Ordered route points. */
   points: readonly GeoPoint[]
+  /** Optional per-segment polylines partitioning `points` (omitted for single-segment tracks). */
+  segments?: readonly (readonly GeoPoint[])[]
   /**
    * Raster tile template of the closed Leaflet map. Unused while playing:
    * the chase camera uses Esri World Imagery instead.
@@ -220,14 +222,25 @@ function collapseAttribution(map: Map): void {
   }
 }
 
-/** GeoJSON line for the route. MapLibre expects `[lng, lat]`. */
-function routeLine(points: readonly GeoPoint[]) {
+/** GeoJSON LineString or MultiLineString for the route. MapLibre expects `[lng, lat]`. */
+function routeFeature(lines: readonly (readonly GeoPoint[])[]) {
+  const validLines = lines.filter((line) => line.length >= 2)
+  if (validLines.length === 1) {
+    return {
+      type: 'Feature' as const,
+      properties: {},
+      geometry: {
+        type: 'LineString' as const,
+        coordinates: validLines[0]!.map((point) => [point.lng, point.lat]),
+      },
+    }
+  }
   return {
     type: 'Feature' as const,
     properties: {},
     geometry: {
-      type: 'LineString' as const,
-      coordinates: points.map((point) => [point.lng, point.lat]),
+      type: 'MultiLineString' as const,
+      coordinates: validLines.map((line) => line.map((point) => [point.lng, point.lat])),
     },
   }
 }
@@ -259,9 +272,12 @@ export async function mountReplayMap(
   options: ReplayMapOptions,
 ): Promise<ReplayMap> {
   const start = options.points[0] ?? { lat: 0, lng: 0 }
-  let lengths = cumulativeDistances(options.points)
-  const fullRoute = routeLine(options.points)
-  const emptyRoute = routeLine([])
+  let latestSegments = options.segments
+  let lengths = cumulativeSegmentedDistances(options.points, latestSegments)
+  const initialLines =
+    latestSegments && latestSegments.length > 1 ? latestSegments : [options.points]
+  const fullRoute = routeFeature(initialLines)
+  const emptyRoute = routeFeature([])
   target.style.width = '100%'
   target.style.height = '100%'
   target.style.backgroundColor = FOG_COLOR
@@ -465,12 +481,10 @@ export async function mountReplayMap(
   let latestFraction = options.fraction ?? 0
   let lastLookAt: { lat: number; lng: number } | null = null
   const startFraming = framingFromSpeedKmh(
-    mpsToKmh(speedMpsAtFraction(latestPoints, latestFraction, latestTimes)),
+    mpsToKmh(speedMpsAtFraction(latestPoints, latestFraction, latestTimes, latestSegments)),
   )
   let currentZoom = startFraming.zoom
   let currentPitch = startFraming.pitch
-  const traveledFeature = routeLine(options.points)
-  const remainFeature = routeLine([])
   const puckFeature = routePuck(start)
   let lastLineAt = 0
   let lastLineVertex = -1
@@ -478,10 +492,6 @@ export async function mountReplayMap(
   void fetchReplayPlaces(options.points, placesAbort.signal).then((loaded) => {
     places = snapPlacesToRoute(loaded, latestPoints)
   })
-
-  /** Writes lng/lat pairs without cloning the GeoJSON wrapper twice. */
-  const toCoords = (points: readonly GeoPoint[]): [number, number][] =>
-    points.map((point) => [point.lng, point.lat])
 
   /** Moves the lead puck every frame. A single point is cheap for the worker. */
   const paintPuck = (puck: GeoPoint): void => {
@@ -508,16 +518,14 @@ export async function mountReplayMap(
     }
     lastLineAt = now
     lastLineVertex = vertex
-    const split = splitRouteAtDistance(latestPoints, lengths, distance)
-    traveledFeature.geometry.coordinates = toCoords(split.traveled)
-    remainFeature.geometry.coordinates = toCoords(split.remaining)
+    const split = splitSegmentedRouteAtDistance(latestPoints, lengths, distance, latestSegments)
     const traveled = map.getSource('route-traveled')
     if (traveled instanceof GeoJSONSource) {
-      traveled.setData(traveledFeature)
+      traveled.setData(routeFeature(split.traveled))
     }
     const remain = map.getSource('route-remain')
     if (remain instanceof GeoJSONSource) {
-      remain.setData(remainFeature)
+      remain.setData(routeFeature(split.remaining))
     }
   }
 
@@ -526,7 +534,7 @@ export async function mountReplayMap(
     if (replayState !== 'PLAYING') {
       return
     }
-    const pose = chasePose(latestPoints, latestFraction, bearing, snap, lengths)
+    const pose = chasePose(latestPoints, latestFraction, bearing, snap, lengths, latestSegments)
     if (!pose) {
       return
     }
@@ -541,7 +549,7 @@ export async function mountReplayMap(
           }
     lastLookAt = lookAt
     const target = framingFromSpeedKmh(
-      mpsToKmh(speedMpsAtFraction(latestPoints, latestFraction, latestTimes)),
+      mpsToKmh(speedMpsAtFraction(latestPoints, latestFraction, latestTimes, latestSegments)),
       turnAngleDegrees(previousBearing, pose.lookAhead),
     )
     const framing = easeFraming({ zoom: currentZoom, pitch: currentPitch }, target, snap)
@@ -591,7 +599,7 @@ export async function mountReplayMap(
       duration: 0,
     })
   }
-  const startPose = chasePose(latestPoints, latestFraction, 0, true, lengths)
+  const startPose = chasePose(latestPoints, latestFraction, 0, true, lengths, latestSegments)
   if (startPose) {
     bearing = startPose.bearing
     marker.setLngLat([startPose.marker.lng, startPose.marker.lat]).setRotation(startPose.heading)
@@ -636,7 +644,7 @@ export async function mountReplayMap(
     follow(points, fraction, snap = false, timesMs) {
       if (points !== latestPoints) {
         latestPoints = points
-        lengths = cumulativeDistances(points)
+        lengths = cumulativeSegmentedDistances(points, latestSegments)
       }
       latestFraction = fraction
       if (timesMs !== undefined) {
@@ -646,17 +654,18 @@ export async function mountReplayMap(
         aim(snap)
       }
     },
-    setTrack(points) {
+    setTrack(points, segments) {
       latestPoints = points
-      lengths = cumulativeDistances(points)
+      latestSegments = segments
+      lengths = cumulativeSegmentedDistances(points, segments)
       void fetchReplayPlaces(points, placesAbort.signal).then((loaded) => {
         places = snapPlacesToRoute(loaded, latestPoints)
-        const next = chasePose(latestPoints, latestFraction, bearing, true, lengths)
+        const next = chasePose(latestPoints, latestFraction, bearing, true, lengths, latestSegments)
         if (next) {
           paintPlace(next.marker)
         }
       })
-      const pose = chasePose(latestPoints, latestFraction, bearing, true, lengths)
+      const pose = chasePose(latestPoints, latestFraction, bearing, true, lengths, latestSegments)
       const puck = pose?.marker ?? points[0] ?? start
       paintPuck(puck)
       paintPlace(puck)

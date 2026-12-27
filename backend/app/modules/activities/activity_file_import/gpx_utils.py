@@ -8,6 +8,7 @@ from typing import TypedDict
 
 import gpxpy
 import gpxpy.gpx
+from geopy.distance import geodesic
 
 import core.exceptions as core_exceptions
 import core.logger as core_logger
@@ -17,6 +18,7 @@ import modules.activities.activity.contracts as activity_contracts
 import modules.activities.activity_file_import.device_name as activity_file_import_device_name
 import modules.activities.activity_file_import.elevation_dem as activity_file_import_elevation_dem
 import modules.activities.activity_file_import.parser_utils as activity_file_import_parser_utils
+import modules.activities.activity_file_import.track_outlier_filter as activity_file_import_track_outlier_filter
 import modules.activities.computation as activities_computation
 
 logger = core_logger.get_logger(__name__)
@@ -25,6 +27,18 @@ logger = core_logger.get_logger(__name__)
 # (or non-finite) are dropped to guard against sentinel/garbage readings.
 _ELEVATION_MIN = -9999.99
 _ELEVATION_MAX = 9999.99
+
+# Within-segment gap continuation thresholds (short tunnel / traffic-light stops).
+# A gap above ``pause_threshold`` stays in the same segment when it is short in
+# time (up to 90 s) or a bounded stop (up to 180 s and <= 100 m) and implies a
+# physically plausible speed for the sport; it only counts toward moving time
+# and speed/pace samples when average speed across the gap meets the minimum
+# moving speed. Longer stops (> 180 s, e.g. coffee breaks) always split the
+# segment even when the user stayed at the same coordinates.
+_MAX_CONTINUATION_GAP_SECONDS: float = 90.0
+_MAX_CONTINUATION_STOP_GAP_SECONDS: float = 180.0
+_MAX_CONTINUATION_STEP_METERS: float = 100.0
+_MIN_MOVING_GAP_SPEED_MPS: float = 0.4
 
 
 @dataclass
@@ -73,12 +87,16 @@ class ParseState:
     power_waypoints: list[dict] = field(default_factory=list)
     vel_waypoints: list[dict] = field(default_factory=list)
     measured_vel_indices: set[int] = field(default_factory=set)
+    excluded_wait_gaps: set[tuple[str, str]] = field(default_factory=set)
     pace_waypoints: list[dict] = field(default_factory=list)
     prev_latitude: float | None = None
     prev_longitude: float | None = None
     prev_waypoint_time: datetime | None = None
     lat_lon_segments: list[list[dict]] = field(default_factory=list)
     segment_start_idx: int = 0
+    segment_vel_start_idx: int = 0
+    segment_pace_start_idx: int = 0
+    current_segment_index: int = 0
     is_lat_lon_set: bool = False
     is_elevation_set: bool = False
     is_power_set: bool = False
@@ -97,13 +115,26 @@ class ParseState:
 
         Appends the open sub-segment to ``lat_lon_segments`` when it holds
         at least two points (shorter runs carry no distance or laps), then
-        advances the segment cursor. Called at ``<trkseg>`` ends and at
+        advances the segment cursor and segment index. Orphan 1-point GPS
+        fragments produced by a pause split are removed from
+        ``lat_lon_waypoints``, ``vel_waypoints``, and ``pace_waypoints`` so
+        ``lat_lon_waypoints`` and ``lat_lon_segments`` stay identical and
+        ``seg`` indices remain contiguous. Called at ``<trkseg>`` ends and at
         detected pause boundaries (issue #571).
         """
         segment_waypoints = self.lat_lon_waypoints[self.segment_start_idx :]
         if len(segment_waypoints) >= 2:
             self.lat_lon_segments.append(segment_waypoints)
+            self.current_segment_index += 1
+        elif segment_waypoints:
+            del self.lat_lon_waypoints[self.segment_start_idx :]
+            del self.vel_waypoints[self.segment_vel_start_idx :]
+            del self.pace_waypoints[self.segment_pace_start_idx :]
+            self.measured_vel_indices = {idx for idx in self.measured_vel_indices if idx < self.segment_vel_start_idx}
+            self.is_lat_lon_set = bool(self.lat_lon_waypoints)
         self.segment_start_idx = len(self.lat_lon_waypoints)
+        self.segment_vel_start_idx = len(self.vel_waypoints)
+        self.segment_pace_start_idx = len(self.pace_waypoints)
 
     def effective_timer_time(self) -> float:
         """Return moving time, falling back to wall-clock elapsed time.
@@ -422,6 +453,66 @@ def _process_track_metadata(
         state.recorded_start_time = _strivara_track_text(track, "StartTime")
 
 
+def _update_time_bounds(state: ParseState, time: datetime) -> None:
+    """Update first and last waypoint timestamps monotonically.
+
+    Args:
+        state: Mutable parse state.
+        time: Valid trackpoint timestamp.
+    """
+    if state.first_waypoint_time is None or time < state.first_waypoint_time:
+        state.first_waypoint_time = time
+    if state.last_waypoint_time is None or time > state.last_waypoint_time:
+        state.last_waypoint_time = time
+
+
+def _process_single_point_sensor_segment(
+    point: gpxpy.gpx.GPXTrackPoint,
+    state: ParseState,
+) -> None:
+    """Extract sensor streams from a 1-point ``<trkseg>`` without emitting GPS or velocity.
+
+    Mobile auto-pause emits single-point segments to preserve BLE heart-rate
+    samples while stationary. Keeping their sensor data without adding them to
+    ``lat_lon_waypoints`` or ``vel_waypoints`` avoids stray map vertices and
+    0 m/s velocity placeholders.
+
+    Args:
+        point: The lone timed GPX trackpoint in the segment.
+        state: Mutable parse state.
+    """
+    time = point.time
+    if time is None:
+        return
+
+    _update_time_bounds(state, time)
+
+    elevation = _sanitize_elevation(point.elevation)
+    if elevation is not None:
+        state.is_elevation_set = True
+
+    heart_rate, cadence, raw_power = _extract_extension_data(point)
+    power: int | None = raw_power
+
+    if heart_rate is not None and heart_rate != 0:
+        state.is_heart_rate_set = True
+    if cadence is not None and cadence != 0:
+        state.is_cadence_set = True
+    if raw_power is not None and raw_power != 0:
+        state.is_power_set = True
+    else:
+        power = None
+
+    timestamp = core_timezone.format_utc(time)
+    activities_computation.append_if_not_none(state.ele_waypoints, timestamp, elevation, "ele")
+    if elevation is not None and point.latitude is not None and point.longitude is not None and state.ele_waypoints:
+        state.ele_waypoints[-1]["lat"] = point.latitude
+        state.ele_waypoints[-1]["lon"] = point.longitude
+    activities_computation.append_if_not_none(state.hr_waypoints, timestamp, heart_rate, "hr")
+    activities_computation.append_if_not_none(state.cad_waypoints, timestamp, cadence, "cad")
+    activities_computation.append_if_not_none(state.power_waypoints, timestamp, power, "power")
+
+
 def _process_trackpoint(
     point: gpxpy.gpx.GPXTrackPoint,
     state: ParseState,
@@ -441,14 +532,45 @@ def _process_trackpoint(
     if time is None:
         return
 
+    is_stationary_gap = False
     if state.prev_waypoint_time is not None:
         delta = (time - state.prev_waypoint_time).total_seconds()
         if delta > state.pause_threshold:
-            # Recording pause (issue #571): split the segment so the gap
-            # contributes neither distance nor speed, and keep the gap out
-            # of the moving time.
-            state.close_segment()
-            state.reset_segment()
+            is_continuation = False
+            step_speed = 0.0
+            if (
+                latitude is not None
+                and longitude is not None
+                and state.prev_latitude is not None
+                and state.prev_longitude is not None
+            ):
+                step_distance = geodesic(
+                    (state.prev_latitude, state.prev_longitude),
+                    (latitude, longitude),
+                ).meters
+                step_speed = step_distance / delta
+                sport_max_speed = activity_file_import_track_outlier_filter.max_speed_mps_for_activity_type(
+                    state.activity_type
+                )
+                is_continuation = (
+                    delta <= _MAX_CONTINUATION_GAP_SECONDS
+                    or (delta <= _MAX_CONTINUATION_STOP_GAP_SECONDS and step_distance <= _MAX_CONTINUATION_STEP_METERS)
+                ) and step_speed <= sport_max_speed
+
+            if is_continuation:
+                if step_speed >= _MIN_MOVING_GAP_SPEED_MPS:
+                    state.moving_time += delta
+                else:
+                    is_stationary_gap = True
+                    state.excluded_wait_gaps.add(
+                        (core_timezone.format_utc(state.prev_waypoint_time), core_timezone.format_utc(time))
+                    )
+            else:
+                # Recording pause (issue #571): split the segment so the gap
+                # contributes neither distance nor speed, and keep the gap out
+                # of the moving time.
+                state.close_segment()
+                state.reset_segment()
         elif delta > 0:
             state.moving_time += delta
         # Non-positive deltas (duplicate/out-of-order timestamps) add nothing
@@ -457,8 +579,7 @@ def _process_trackpoint(
     if elevation is not None:
         state.is_elevation_set = True
 
-    if state.first_waypoint_time is None:
-        state.first_waypoint_time = time
+    _update_time_bounds(state, time)
 
     heart_rate, cadence, raw_power = _extract_extension_data(point)
     power: int | None = raw_power
@@ -482,16 +603,18 @@ def _process_trackpoint(
     )
 
     instant_pace: float = 0
-    if instant_speed > 0:
+    if instant_speed > 0 and not is_stationary_gap:
         instant_pace = 1 / instant_speed
         state.is_velocity_set = True
 
     timestamp = core_timezone.format_utc(time)
 
     # A segment's first point (and a non-advancing clock) yields a 0 placeholder,
-    # not a measurement; only max speed ignores it, the stored stream keeps it.
+    # not a measurement; stationary traffic-light waits are also excluded from
+    # measured speed and pace samples so they do not distort lap/activity pace.
     if (
-        state.prev_waypoint_time is not None
+        not is_stationary_gap
+        and state.prev_waypoint_time is not None
         and state.prev_latitude is not None
         and state.prev_longitude is not None
         and time > state.prev_waypoint_time
@@ -504,6 +627,7 @@ def _process_trackpoint(
                 "time": timestamp,
                 "lat": latitude,
                 "lon": longitude,
+                "seg": state.current_segment_index,
             }
         )
         state.is_lat_lon_set = True
@@ -541,18 +665,18 @@ def _process_trackpoint(
         instant_speed,
         "vel",
     )
-    activities_computation.append_if_not_none(
-        state.pace_waypoints,
-        timestamp,
-        instant_pace,
-        "pace",
-    )
+    if not is_stationary_gap:
+        activities_computation.append_if_not_none(
+            state.pace_waypoints,
+            timestamp,
+            instant_pace,
+            "pace",
+        )
 
     if state.prev_waypoint_time is None or time > state.prev_waypoint_time:
         state.prev_latitude = latitude
         state.prev_longitude = longitude
         state.prev_waypoint_time = time
-    state.last_waypoint_time = time
 
 
 def _compute_derived_metrics(
@@ -606,18 +730,20 @@ def _compute_derived_metrics(
         )
 
     if state.vel_waypoints:
-        state.avg_speed, state.max_speed = activities_computation.calculate_avg_and_max(
-            state.vel_waypoints,
-            "vel",
-        )
-        state.max_speed = activities_computation.calculate_robust_max(
-            [
-                waypoint["vel"]
-                for waypoint in activity_file_import_parser_utils._measured_speed_samples(
-                    state.vel_waypoints, state.measured_vel_indices
-                )
-            ],
-        )
+        measured_vels = [
+            waypoint["vel"]
+            for waypoint in activity_file_import_parser_utils._measured_speed_samples(
+                state.vel_waypoints, state.measured_vel_indices
+            )
+        ]
+        timer_time = state.effective_timer_time()
+        if state.distance > 0 and timer_time > 0:
+            state.avg_speed = state.distance / timer_time
+        elif measured_vels:
+            state.avg_speed = sum(measured_vels) / len(measured_vels)
+        else:
+            state.avg_speed = 0.0
+        state.max_speed = activities_computation.calculate_robust_max(measured_vels)
 
     if state.power_waypoints:
         (
@@ -753,12 +879,30 @@ def parse_gpx_file(
                     raise core_exceptions.InvalidInputError("Invalid GPX file - no segments found in the GPX file")
 
                 for segment in track.segments:
-                    state.reset_segment()
+                    timed_points = [point for point in segment.points if point.time is not None]
+                    if not timed_points:
+                        continue
+                    if len(timed_points) == 1:
+                        _process_single_point_sensor_segment(timed_points[0], state)
+                        continue
 
-                    for point in segment.points:
-                        _process_trackpoint(point, state)
-
-                    state.close_segment()
+                    cleaned_subsegments = activity_file_import_track_outlier_filter.filter_track_points(
+                        timed_points,
+                        get_lat=lambda p: p.latitude,
+                        get_lon=lambda p: p.longitude,
+                        get_time=lambda p: p.time,
+                        activity_type=state.activity_type,
+                    )
+                    for subsegment in cleaned_subsegments:
+                        if not subsegment:
+                            continue
+                        if len(subsegment) == 1:
+                            _process_single_point_sensor_segment(subsegment[0], state)
+                            continue
+                        state.reset_segment()
+                        for point in subsegment:
+                            _process_trackpoint(point, state)
+                        state.close_segment()
 
         if state.first_waypoint_time is None or state.last_waypoint_time is None:
             raise core_exceptions.InvalidInputError("Invalid GPX file - no trackpoints with valid time data found")
@@ -801,6 +945,7 @@ def parse_gpx_file(
                     state.vel_waypoints,
                     measured_vel_indices=state.measured_vel_indices,
                     smoothed_ele_waypoints=smoothed_ele_waypoints,
+                    excluded_wait_gaps=state.excluded_wait_gaps,
                 )
             )
 

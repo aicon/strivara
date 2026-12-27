@@ -46,6 +46,7 @@ class RouteMapRenderRequest:
     quality: int
     encoder_method: int
     request_timeout_seconds: float = _DEFAULT_TILE_REQUEST_TIMEOUT_SECONDS
+    segments: tuple[tuple[tuple[float, float], ...], ...] | None = None
 
 
 class UnsafeTileServerError(ValueError):
@@ -215,10 +216,20 @@ def render(request: RouteMapRenderRequest) -> bytes:
         pinned_host=urlparse(sample_url).hostname or "",
         pinned_address=addresses[0],
     )
-    static_map.add_line(Line(list(request.coordinates), request.line_color, request.line_width))
+    lines_to_draw = (
+        [list(segment) for segment in request.segments if len(segment) >= 2]
+        if request.segments
+        else [list(request.coordinates)]
+    )
+    if not lines_to_draw:
+        lines_to_draw = [list(request.coordinates)]
+    for line_coords in lines_to_draw:
+        static_map.add_line(Line(line_coords, request.line_color, request.line_width))
     # The white disc reserves the icon's extent. The play button and the
     # checkered finish are painted on top, in the same place.
-    for coord in (request.coordinates[0], request.coordinates[-1]):
+    start_coord = lines_to_draw[0][0]
+    end_coord = lines_to_draw[-1][-1]
+    for coord in (start_coord, end_coord):
         static_map.add_marker(CircleMarker(coord, request.marker_outer_color, request.marker_outer_radius))
 
     image = static_map.render()
@@ -226,7 +237,7 @@ def render(request: RouteMapRenderRequest) -> bytes:
         _paint_endpoint(
             image,
             static_map,
-            request.coordinates[0],
+            start_coord,
             "start",
             request.start_color,
             request.marker_outer_radius,
@@ -234,7 +245,7 @@ def render(request: RouteMapRenderRequest) -> bytes:
         _paint_endpoint(
             image,
             static_map,
-            request.coordinates[-1],
+            end_coord,
             "finish",
             request.start_color,
             request.marker_outer_radius,

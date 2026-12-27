@@ -260,6 +260,7 @@ def _compute_lap_metrics(
     cad_waypoints: list[dict],
     vel_waypoints: list[dict],
     measured_vel_indices: set[int] | None = None,
+    excluded_wait_time: float = 0.0,
 ) -> LapMetrics:
     """Compute metrics for a single activity lap.
 
@@ -278,6 +279,9 @@ def _compute_lap_metrics(
         measured_vel_indices: Positions of velocity samples that are real
             measurements; average and max speed ignore the others. ``None``
             treats every sample as measured.
+        excluded_wait_time: Seconds of stationary within-segment waits (e.g.
+            red-light stops) inside this lap to exclude from
+            ``total_timer_time``.
 
     Returns:
         Dict with all computed lap metrics.
@@ -342,6 +346,7 @@ def _compute_lap_metrics(
         norm_power = activities_computation.calculate_np(lap_power)
 
     elapsed = (_parse_utc(end_time) - _parse_utc(start_time)).total_seconds()
+    timer_time = max(0.0, elapsed - excluded_wait_time) if excluded_wait_time > 0 else elapsed
 
     return {
         "start_time": start_time,
@@ -350,7 +355,7 @@ def _compute_lap_metrics(
         "end_position_lat": end_point["lat"],
         "end_position_long": end_point["lon"],
         "total_elapsed_time": elapsed,
-        "total_timer_time": elapsed,
+        "total_timer_time": timer_time,
         "total_distance": total_distance * 1000,
         "avg_heart_rate": round(avg_hr) if avg_hr else None,
         "max_heart_rate": round(max_hr) if max_hr else None,
@@ -379,6 +384,7 @@ def generate_activity_laps(
     distance_per_lap_km: float = 1.0,
     measured_vel_indices: set[int] | None = None,
     smoothed_ele_waypoints: list[dict] | None = None,
+    excluded_wait_gaps: set[tuple[str, str]] | None = None,
 ) -> list[LapMetrics]:
     """Split waypoints into distance-based laps and compute metrics.
 
@@ -397,6 +403,9 @@ def generate_activity_laps(
             smooth_elevation_stream). Callers that build laps for several
             segments of one activity pass it to avoid re-smoothing the stream;
             when None, ``ele_waypoints`` is smoothed here.
+        excluded_wait_gaps: Optional set of ``(prev_time, curr_time)`` pairs
+            representing stationary within-segment waits excluded from each
+            lap's ``total_timer_time``.
 
     Returns:
         List of lap dicts with computed metrics.
@@ -406,6 +415,7 @@ def generate_activity_laps(
 
     laps: list[LapMetrics] = []
     current_lap_distance = 0.0
+    current_lap_excluded_wait = 0.0
     lap_start = None
 
     # Smooth the elevation stream once for the whole activity so the per-lap
@@ -423,6 +433,10 @@ def generate_activity_laps(
         ).kilometers
 
         current_lap_distance += segment_distance
+        if excluded_wait_gaps and (prev_point["time"], current_point["time"]) in excluded_wait_gaps:
+            step_delta = (_parse_utc(current_point["time"]) - _parse_utc(prev_point["time"])).total_seconds()
+            if step_delta > 0:
+                current_lap_excluded_wait += step_delta
 
         if lap_start is None:
             lap_start = prev_point
@@ -441,10 +455,12 @@ def generate_activity_laps(
                     cad_waypoints=cad_waypoints,
                     vel_waypoints=vel_waypoints,
                     measured_vel_indices=measured_vel_indices,
+                    excluded_wait_time=current_lap_excluded_wait,
                 )
             )
             lap_start = current_point
             current_lap_distance = 0.0
+            current_lap_excluded_wait = 0.0
 
     if lap_start is not None and current_lap_distance > 0:
         laps.append(
@@ -460,6 +476,7 @@ def generate_activity_laps(
                 cad_waypoints=cad_waypoints,
                 vel_waypoints=vel_waypoints,
                 measured_vel_indices=measured_vel_indices,
+                excluded_wait_time=current_lap_excluded_wait,
             )
         )
 
