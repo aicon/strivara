@@ -7,9 +7,10 @@ strict non-destructive source priority.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from enum import Enum
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -27,6 +28,7 @@ import modules.health.health_steps.schema as health_steps_schema
 import modules.health.health_weight.crud as health_weight_crud
 import modules.health.health_weight.schema as health_weight_schema
 import modules.users.users.crud as users_crud
+import modules.users.users.utils as users_utils
 import modules.users.users_integrations.crud as user_integrations_crud
 from core.database import SessionLocal
 
@@ -56,10 +58,34 @@ def _compute_safe_bmi(weight_kg: float | None, height_m: float | None) -> float 
     return bmi
 
 
+def _resolve_user_zone(user_id: int, db: Session | None = None) -> ZoneInfo:
+    """Resolve the user's configured timezone with safe UTC fallback."""
+    try:
+        if db is not None:
+            zone_name = users_utils.resolve_user_timezone(user_id, db)
+        else:
+            with SessionLocal() as session:
+                zone_name = users_utils.resolve_user_timezone(user_id, session)
+    except Exception:
+        return ZoneInfo("UTC")
+    try:
+        return ZoneInfo(zone_name)
+    except (TypeError, ValueError, ZoneInfoNotFoundError):
+        return ZoneInfo("UTC")
+
+
+def _to_local_date(dt: datetime, user_zone: ZoneInfo) -> date:
+    """Convert an aware datetime to the user's local date; preserve naive civil dates as-is."""
+    if dt.tzinfo is not None:
+        return dt.astimezone(user_zone).date()
+    return dt.date()
+
+
 def _process_steps_records(
     daily_steps: dict[date, int],
     user_id: int,
     db: Session,
+    intervals_by_day: dict[date, list[dict[str, int]]] | None = None,
 ) -> int:
     """Persist fetched daily steps with non-destructive source priority and per-day isolation."""
     processed = 0
@@ -74,9 +100,10 @@ def _process_steps_records(
                 )
                 continue
 
+            google_health_owned = False
             if existing is not None:
                 existing_src = _source_str(existing.source)
-                if existing_src == _GOOGLE_HEALTH_SOURCE:
+                if existing_src in (_GOOGLE_HEALTH_SOURCE, _ACTIVITY_SOURCE):
                     update_payload = health_steps_schema.HealthStepsUpdate(
                         id=existing.id,
                         user_id=user_id,
@@ -86,17 +113,7 @@ def _process_steps_records(
                     )
                     health_steps_crud.edit_health_steps(user_id, update_payload, db)
                     processed += 1
-                elif existing_src == _ACTIVITY_SOURCE:
-                    if steps_count >= (existing.steps or 0):
-                        update_payload = health_steps_schema.HealthStepsUpdate(
-                            id=existing.id,
-                            user_id=user_id,
-                            date=day,
-                            steps=steps_count,
-                            source=health_steps_schema.Source.GOOGLE_HEALTH,
-                        )
-                        health_steps_crud.edit_health_steps(user_id, update_payload, db)
-                        processed += 1
+                    google_health_owned = True
                 else:
                     logger.debug(
                         f"User {user_id}: Keeping existing {existing_src or 'manual'} steps for {day.isoformat()}"
@@ -109,6 +126,10 @@ def _process_steps_records(
                 )
                 health_steps_crud.create_health_steps(user_id, create_payload, db)
                 processed += 1
+                google_health_owned = True
+
+            if google_health_owned and intervals_by_day is not None:
+                health_steps_crud.set_health_steps_intervals(user_id, day, intervals_by_day.get(day, []), db)
         except _DAY_PERSIST_ERRORS as err:
             logger.warning(f"User {user_id}: Skipping Google Health steps for {day.isoformat()}: {err}")
     return processed
@@ -121,11 +142,15 @@ def fetch_and_process_steps_by_dates(
     user_id: int,
     db: Session | None = None,
 ) -> int:
-    """Fetch daily steps from Google Health and upsert with non-destructive source priority.
+    """Fetch daily steps and reconciled intervals from Google Health and upsert safely.
 
     Never overwrites ``manual`` (``source is None`` / ``""`` / ``"manual"``) or
-    ``garmin`` rows. Replaces ``activity`` rows when Google Health provides a
-    full daily total >= the activity sum, and updates existing ``google_health`` rows.
+    ``garmin`` rows. Always promotes ``activity`` rows to ``google_health`` so
+    ``dailyRollUp`` and ``step_intervals`` are cached for time-windowed merging
+    (effective steps still guarantee a ``max(daily_rollup, non_gh_total, merged)``
+    floor), and updates existing ``google_health`` rows.
+    If ``list_step_intervals`` fails (returns ``None`` or raises), previously cached
+    ``step_intervals`` on existing rows are preserved.
 
     When ``db`` is ``None``, HTTP calls complete before a short-lived DB session
     is opened for persistence.
@@ -143,10 +168,21 @@ def fetch_and_process_steps_by_dates(
     daily_steps = client.list_daily_steps(start_date, end_date)
     if not daily_steps:
         return 0
+
+    user_zone = _resolve_user_zone(user_id, db)
+    intervals_by_day: dict[date, list[dict[str, int]]] | None = None
+    try:
+        intervals_by_day = client.list_step_intervals(start_date, end_date, user_zone=user_zone)
+    except Exception as err:
+        logger.warning(
+            f"User {user_id}: Google Health step intervals reconcile failed; keeping cached intervals: {err}"
+        )
+        intervals_by_day = None
+
     if db is not None:
-        return _process_steps_records(daily_steps, user_id, db)
+        return _process_steps_records(daily_steps, user_id, db, intervals_by_day=intervals_by_day)
     with SessionLocal() as session:
-        return _process_steps_records(daily_steps, user_id, session)
+        return _process_steps_records(daily_steps, user_id, session, intervals_by_day=intervals_by_day)
 
 
 def _process_sleep_records(
@@ -487,8 +523,9 @@ def get_user_google_health_health_by_dates(
         logger.error(f"User {user_id}: Google Health health sync init failed: {err}", exc_info=err)
         return None
 
-    start_d = start_date.date()
-    end_d = end_date.date()
+    user_zone = _resolve_user_zone(user_id)
+    start_d = _to_local_date(start_date, user_zone)
+    end_d = _to_local_date(end_date, user_zone)
     logger.info(f"User {user_id}: Started Google Health daily health sync for {start_d} to {end_d}")
 
     counts: dict[str, int] = {"steps": 0, "sleep": 0, "weight": 0}
@@ -523,22 +560,31 @@ def get_user_google_health_health_by_dates(
 def retrieve_google_health_users_health_for_days(days: int) -> None:
     """Sync recent Google Health daily health data for all linked users.
 
-    Invoked by the 4-hourly scheduler job.
+    Invoked by the 4-hourly scheduler job. Resolves each user's local calendar
+    date so users east of UTC (e.g. ``Europe/Budapest`` at 00:30 CET) still sync
+    their current local day instead of stopping at yesterday's UTC date.
 
     Args:
         days: Number of trailing days to synchronize.
     """
     with SessionLocal() as db:
         users = users_crud.get_all_users(db)
+        user_windows: list[tuple[int, date, date]] = []
+        lookback = max(1, days)
+        for user in users:
+            end_day = users_utils.user_local_today(user.id, db)
+            start_day = end_day - timedelta(days=lookback - 1)
+            user_windows.append((user.id, start_day, end_day))
 
-    now = datetime.now(UTC)
-    start_dt = now - timedelta(days=max(1, days))
-
-    for user in users:
+    for user_id, start_day, end_day in user_windows:
         try:
-            get_user_google_health_health_by_dates(start_dt, now, user.id)
+            get_user_google_health_health_by_dates(
+                datetime.combine(start_day, time.min),
+                datetime.combine(end_day, time(23, 59, 59)),
+                user_id,
+            )
         except Exception as err:
             logger.error(
-                f"Error processing Google Health daily data for user {user.id}: {err}",
+                f"Error processing Google Health daily data for user {user_id}: {err}",
                 exc_info=err,
             )

@@ -521,6 +521,7 @@ def get_user_activities_per_timeframe_and_activity_types(
     user_is_owner: bool,
     followee_ids: Sequence[int] | None = None,
     exclude_hidden: bool = False,
+    fallback_timezone: str = "UTC",
 ) -> list[activity_schema.ActivityRead]:
     """Get a user's activities within a date range by types.
 
@@ -536,6 +537,7 @@ def get_user_activities_per_timeframe_and_activity_types(
             by the caller; ``None`` for an owner-only or anonymous read.
         exclude_hidden: When True, hidden activities are excluded
             even for owner requests.
+        fallback_timezone: IANA timezone name used when ``Activity.timezone`` is NULL.
 
     Returns:
         List of activity schemas.
@@ -545,7 +547,12 @@ def get_user_activities_per_timeframe_and_activity_types(
         .where(
             activity_models.Activity.user_id == user_id,
             activity_models.Activity.activity_type.in_(activity_types),
-            *activity_query.local_date_range_conditions(start.date(), end.date(), end_exclusive=False),
+            *activity_query.local_date_range_conditions(
+                start.date(),
+                end.date(),
+                end_exclusive=False,
+                fallback_timezone=fallback_timezone,
+            ),
         )
         .order_by(desc(activity_models.Activity.start_time))
     )

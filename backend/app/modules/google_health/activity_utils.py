@@ -21,6 +21,7 @@ import modules.activities.activity_streams.contracts as activity_streams_contrac
 import modules.google_health.api_client as google_health_api_client
 import modules.google_health.tcx_merge as tcx_merge
 import modules.google_health.utils as google_health_utils
+import modules.users.users.utils as users_utils
 import modules.users.users_integrations.crud as user_integrations_crud
 import modules.users.users_integrations.schema as user_integrations_schema
 from core.database import SessionLocal
@@ -105,6 +106,8 @@ def _build_indoor_parsed_activity(
     user_id: int,
     meta: google_health_api_client.ExerciseMetadata,
     hr_samples: list[tuple[datetime, int]],
+    *,
+    timezone_name: str | None = None,
 ) -> activity_contracts.ParsedActivity | None:
     """Build a canonical :class:`ParsedActivity` from Google Health metadata + HR samples."""
     start_dt = tcx_merge.parse_rfc3339(meta.start_time or "")
@@ -186,7 +189,7 @@ def _build_indoor_parsed_activity(
         distance=distance_m,
         start_time=start_dt,
         end_time=end_dt,
-        timezone=None,
+        timezone=timezone_name,
         total_elapsed_time=elapsed_seconds,
         total_timer_time=timer_seconds,
         elevation_gain=elevation_gain_m,
@@ -224,7 +227,13 @@ def _ingest_indoor_exercise(
     end_dt = tcx_merge.parse_rfc3339(meta.end_time or "")
     hr_samples = client.list_heart_rates_for_interval(start_dt, end_dt)
 
-    parsed = _build_indoor_parsed_activity(user_id, meta, hr_samples)
+    with SessionLocal() as db:
+        try:
+            timezone_name: str | None = users_utils.resolve_user_timezone(user_id, db)
+        except Exception:
+            timezone_name = None
+
+    parsed = _build_indoor_parsed_activity(user_id, meta, hr_samples, timezone_name=timezone_name)
     if parsed is None:
         return None
 

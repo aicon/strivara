@@ -8,8 +8,10 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from datetime import time as dt_time
 from typing import Any
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -275,6 +277,105 @@ def _resolve_tracker_info(
             return ("Google Health", None)
         return (plat, None)
     return (None, None)
+
+
+def _parse_civil_datetime(value: Any, zone: ZoneInfo) -> datetime | None:
+    """Parse a Google Health civil datetime (dict or ISO string) into an aware UTC datetime."""
+    if isinstance(value, dict):
+        try:
+            year = int(value["year"])
+            month = int(value["month"])
+            day = int(value["day"])
+            hour = int(value.get("hours", 0))
+            minute = int(value.get("minutes", 0))
+            second = int(value.get("seconds", 0))
+            return datetime(year, month, day, hour, minute, second, tzinfo=zone).astimezone(UTC)
+        except (KeyError, TypeError, ValueError):
+            return None
+    if isinstance(value, str) and value.strip():
+        raw = value.strip()
+        try:
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=zone)
+        return dt.astimezone(UTC)
+    return None
+
+
+def _parse_step_interval_bounds(
+    interval: dict[str, Any],
+    zone: ZoneInfo,
+) -> tuple[datetime | None, datetime | None]:
+    """Extract UTC ``(start_dt, end_dt)`` from a Google Health ``steps.interval`` dict."""
+    phys_start = _first_present(interval, "physicalStartTime", "physical_start_time", "startTime", "start_time")
+    phys_end = _first_present(interval, "physicalEndTime", "physical_end_time", "endTime", "end_time")
+    start_dt = tcx_merge.parse_rfc3339(str(phys_start)) if isinstance(phys_start, str) and phys_start else None
+    end_dt = tcx_merge.parse_rfc3339(str(phys_end)) if isinstance(phys_end, str) and phys_end else None
+
+    if start_dt is None:
+        civil_start = _first_present(interval, "civilStartTime", "civil_start_time")
+        start_dt = _parse_civil_datetime(civil_start, zone)
+    if end_dt is None:
+        civil_end = _first_present(interval, "civilEndTime", "civil_end_time")
+        end_dt = _parse_civil_datetime(civil_end, zone)
+
+    return start_dt, end_dt
+
+
+def _split_interval_by_local_midnight(
+    start_dt: datetime,
+    end_dt: datetime,
+    count: int,
+    zone: ZoneInfo,
+    start_date: date,
+    end_date: date,
+    by_day: dict[date, list[dict[str, int]]],
+) -> None:
+    """Split a step interval across local midnight boundaries and bucket into ``by_day``.
+
+    Comparisons and clamping run strictly in UTC so autumn DST fold-back intervals
+    (where wall-clock time moves backward within the same ``ZoneInfo``) are never
+    dropped.
+    """
+    cur_start_utc = start_dt.astimezone(UTC)
+    end_utc = end_dt.astimezone(UTC)
+    total_seconds = (end_utc - cur_start_utc).total_seconds()
+    if total_seconds <= 0:
+        return
+
+    segments: list[tuple[date, datetime, datetime, float]] = []
+    while cur_start_utc < end_utc:
+        cur_day = cur_start_utc.astimezone(zone).date()
+        next_midnight_utc = datetime.combine(cur_day + timedelta(days=1), dt_time.min, tzinfo=zone).astimezone(UTC)
+        if next_midnight_utc <= cur_start_utc:
+            next_midnight_utc = datetime.combine(cur_day + timedelta(days=2), dt_time.min, tzinfo=zone).astimezone(UTC)
+        seg_end_utc = min(end_utc, next_midnight_utc)
+        seg_seconds = (seg_end_utc - cur_start_utc).total_seconds()
+        if seg_seconds > 0:
+            segments.append((cur_day, cur_start_utc, seg_end_utc, seg_seconds))
+        cur_start_utc = next_midnight_utc
+
+    if not segments:
+        return
+
+    remaining = count
+    for idx, (seg_day, seg_start_utc, seg_end_utc, seg_seconds) in enumerate(segments):
+        if idx == len(segments) - 1:
+            seg_steps = remaining
+        else:
+            seg_steps = round(count * (seg_seconds / total_seconds))
+            seg_steps = max(0, min(remaining, seg_steps))
+            remaining -= seg_steps
+        if seg_steps > 0 and start_date <= seg_day <= end_date:
+            by_day.setdefault(seg_day, []).append(
+                {
+                    "s": int(seg_start_utc.timestamp()),
+                    "e": int(seg_end_utc.timestamp()),
+                    "n": int(seg_steps),
+                }
+            )
 
 
 def extract_exercise_metadata(point: dict[str, Any]) -> ExerciseMetadata:
@@ -1096,6 +1197,92 @@ class GoogleHealthApiClient:
                     break
             chunk_start = chunk_end_exclusive
         return totals
+
+    def list_step_intervals(
+        self,
+        start_date: date,
+        end_date: date,
+        *,
+        user_zone: ZoneInfo | None = None,
+    ) -> dict[date, list[dict[str, int]]] | None:
+        """Fetch reconciled step intervals over ``[start_date, end_date]`` split by local midnight.
+
+        Uses ``dataTypes/steps/dataPoints:reconcile`` (same ``activity_and_fitness.readonly``
+        scope as ``:dailyRollUp``). Intervals spanning a local midnight boundary are split
+        proportionally so each calendar day receives only its own segment.
+
+        Returns ``None`` on HTTP 403 or API/network errors so callers can distinguish a
+        failed fetch from a successful empty response (``{}``) and avoid overwriting
+        previously cached intervals.
+
+        Args:
+            start_date: Inclusive civil start date.
+            end_date: Inclusive civil end date.
+            user_zone: User's local timezone for midnight splitting (defaults to UTC).
+
+        Returns:
+            Mapping of local calendar date to sorted ``[{"s", "e", "n"}, ...]`` intervals,
+            or ``None`` if the reconcile request failed.
+        """
+        if start_date > end_date:
+            return {}
+
+        zone = user_zone if user_zone is not None else ZoneInfo("UTC")
+        query_start = start_date - timedelta(days=1)
+        end_exclusive = (end_date + timedelta(days=1)).isoformat()
+        filt = (
+            f'steps.interval.civil_start_time >= "{query_start.isoformat()}" AND '
+            f'steps.interval.civil_start_time < "{end_exclusive}"'
+        )
+        points: list[dict[str, Any]] = []
+        page_token: str | None = None
+        while True:
+            params: dict[str, str] = {"pageSize": "5000", "filter": filt}
+            if page_token:
+                params["pageToken"] = page_token
+            url = f"{API_BASE}/users/me/dataTypes/steps/dataPoints:reconcile?{urlencode(params)}"
+            resp = self._get(url)
+            if resp.status_code == 403:
+                logger.warning("Google Health steps:reconcile returned 403; skipping step intervals")
+                return None
+            if resp.status_code >= 400:
+                logger.warning(f"Google Health steps:reconcile failed: {_http_error_detail(resp)}")
+                return None
+            data = resp.json()
+            points.extend(data.get("dataPoints") or [])
+            page_token = data.get("nextPageToken") or None
+            if not page_token:
+                break
+
+        by_day: dict[date, list[dict[str, int]]] = {}
+        for point in points:
+            if not isinstance(point, dict):
+                continue
+            steps_obj = point.get("steps") or {}
+            if not isinstance(steps_obj, dict):
+                continue
+            count = _to_int(_first_present(steps_obj, "count", "countSum", "count_sum"))
+            if count is None or count <= 0:
+                continue
+            interval = steps_obj.get("interval") or {}
+            if not isinstance(interval, dict):
+                continue
+            start_dt, end_dt = _parse_step_interval_bounds(interval, zone)
+            if start_dt is None or end_dt is None or end_dt <= start_dt:
+                continue
+            _split_interval_by_local_midnight(
+                start_dt,
+                end_dt,
+                count,
+                zone,
+                start_date,
+                end_date,
+                by_day,
+            )
+
+        for day_intervals in by_day.values():
+            day_intervals.sort(key=lambda iv: (iv["s"], iv["e"]))
+        return by_day
 
     def list_sleep_sessions(self, start_date: date, end_date: date) -> dict[date, dict[str, Any]]:
         """Fetch and select the main sleep session per calendar day in ``[start_date, end_date]``.

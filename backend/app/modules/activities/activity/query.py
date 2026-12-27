@@ -59,7 +59,7 @@ def name_search_condition(name_search: str):
     )
 
 
-def local_start_time_expression():
+def local_start_time_expression(fallback_timezone: str = "UTC"):
     """``Activity.start_time`` as a naive wall clock in the activity's own timezone.
 
     "Which day did this activity happen on?" is a *local* question: a 07:00 ride
@@ -72,14 +72,17 @@ def local_start_time_expression():
     Converting through the activity's stored IANA ``timezone`` first makes date
     filters and summary buckets match what the athlete actually experienced.
     Activities with no stored timezone (indoor imports that carried no GPS) fall
-    back to UTC.
+    back to ``fallback_timezone`` (defaults to ``"UTC"``).
+
+    Args:
+        fallback_timezone: IANA timezone name used when ``Activity.timezone`` is NULL.
 
     Returns:
         A SQL expression yielding each activity's local wall clock.
     """
     # ``timezone(zone, timestamptz) -> timestamp`` is Postgres' AT TIME ZONE.
     return func.timezone(
-        func.coalesce(activity_models.Activity.timezone, "UTC"),
+        func.coalesce(activity_models.Activity.timezone, fallback_timezone),
         activity_models.Activity.start_time,
     )
 
@@ -89,6 +92,7 @@ def local_date_range_conditions(
     end_date: date | None,
     *,
     end_exclusive: bool,
+    fallback_timezone: str = "UTC",
 ) -> list:
     """Restrict rows to a date range evaluated in each activity's *local* timezone.
 
@@ -102,12 +106,13 @@ def local_date_range_conditions(
         start_date: Inclusive local start of the range, or ``None`` for open-ended.
         end_date: End of the local range, or ``None`` for open-ended.
         end_exclusive: Whether ``end_date`` is excluded from the range.
+        fallback_timezone: IANA timezone name used when ``Activity.timezone`` is NULL.
 
     Returns:
         The conditions to apply to the statement. Empty when both bounds are
         ``None``.
     """
-    local = local_start_time_expression()
+    local = local_start_time_expression(fallback_timezone)
     conditions: list = []
 
     if start_date is not None:

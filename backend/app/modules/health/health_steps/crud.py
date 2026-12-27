@@ -1,3 +1,4 @@
+from datetime import date as date_type
 from typing import overload
 
 from fastapi import HTTPException, status
@@ -352,3 +353,33 @@ def delete_health_steps(user_id: int, health_steps_id: int, db: Session) -> None
     db.delete(db_health_steps)
     # Commit the transaction
     db.commit()
+
+
+@core_decorators.handle_db_errors
+def set_health_steps_intervals(
+    user_id: int,
+    day: date_type,
+    intervals: list[dict[str, int]],
+    db: Session,
+) -> bool:
+    """Persist cached provider step intervals on an existing ``health_steps`` row.
+
+    Args:
+        user_id: Owning user ID.
+        day: Calendar date of the row.
+        intervals: Compact interval list ``[{"s": epoch_s, "e": epoch_e, "n": steps}, ...]``.
+        db: Database session.
+
+    Returns:
+        ``True`` when the matching row was found and updated, ``False`` otherwise.
+    """
+    stmt = select(health_steps_models.HealthSteps).where(
+        health_steps_models.HealthSteps.user_id == user_id,
+        health_steps_models.HealthSteps.date == day,
+    )
+    row = db.execute(stmt).scalar_one_or_none()
+    if row is None:
+        return False
+    row.step_intervals = intervals
+    db.commit()
+    return True

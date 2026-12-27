@@ -29,7 +29,7 @@ def _build_app(mock_db):
 class TestReadHealthDailyStats:
     @patch("modules.health.router.health_weight_crud.get_latest_weight_by_user_id")
     @patch("modules.health.router.health_sleep_crud.get_health_sleep_by_date_and_user_id")
-    @patch("modules.health.router.health_steps_crud.get_latest_steps_by_user_id")
+    @patch("modules.health.router.health_steps_integration.get_latest_effective_steps_for_dashboard")
     @patch("modules.health.router.health_fasting_crud.get_active_fasting_by_user_id")
     @patch("modules.health.router.health_water_crud.get_health_water_by_date_and_user_id")
     @patch("modules.health.router.health_poop_crud.get_health_poop_by_date_and_user_id")
@@ -53,7 +53,7 @@ class TestReadHealthDailyStats:
             avg_skin_temp_deviation=0.1,
         )
         mock_weight.return_value = MagicMock(weight=75.5, bmi=24.5)
-        mock_steps.return_value = MagicMock(steps=8000)
+        mock_steps.return_value = 8000
         mock_fasting.return_value = MagicMock(
             id=1,
             fast_start_time="2024-01-15T08:00:00Z",
@@ -77,7 +77,7 @@ class TestReadHealthDailyStats:
 
     @patch("modules.health.router.health_weight_crud.get_latest_weight_by_user_id")
     @patch("modules.health.router.health_sleep_crud.get_health_sleep_by_date_and_user_id")
-    @patch("modules.health.router.health_steps_crud.get_latest_steps_by_user_id")
+    @patch("modules.health.router.health_steps_integration.get_latest_effective_steps_for_dashboard")
     @patch("modules.health.router.health_fasting_crud.get_active_fasting_by_user_id")
     @patch("modules.health.router.health_water_crud.get_health_water_by_date_and_user_id")
     @patch("modules.health.router.health_poop_crud.get_health_poop_by_date_and_user_id")
@@ -114,7 +114,7 @@ class TestReadHealthDailyStats:
     @patch("modules.health.router.users_crud.get_user_by_id")
     @patch("modules.health.router.health_weight_crud.get_latest_weight_by_user_id")
     @patch("modules.health.router.health_sleep_crud.get_health_sleep_by_date_and_user_id")
-    @patch("modules.health.router.health_steps_crud.get_latest_steps_by_user_id")
+    @patch("modules.health.router.health_steps_integration.get_latest_effective_steps_for_dashboard")
     @patch("modules.health.router.health_fasting_crud.get_active_fasting_by_user_id")
     @patch("modules.health.router.health_water_crud.get_health_water_by_date_and_user_id")
     @patch("modules.health.router.health_poop_crud.get_health_poop_by_date_and_user_id")
@@ -148,7 +148,7 @@ class TestReadHealthDailyStats:
 
     @patch("modules.health.router.health_weight_crud.get_latest_weight_by_user_id")
     @patch("modules.health.router.health_sleep_crud.get_health_sleep_by_date_and_user_id")
-    @patch("modules.health.router.health_steps_crud.get_latest_steps_by_user_id")
+    @patch("modules.health.router.health_steps_integration.get_latest_effective_steps_for_dashboard")
     @patch("modules.health.router.health_fasting_crud.get_active_fasting_by_user_id")
     @patch("modules.health.router.health_water_crud.get_health_water_by_date_and_user_id")
     @patch("modules.health.router.health_poop_crud.get_health_poop_by_date_and_user_id")

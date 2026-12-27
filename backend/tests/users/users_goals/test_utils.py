@@ -220,11 +220,16 @@ class TestCalculateGoalProgressByActivityType:
         assert result.total_activities_number == 2
         assert result.percentage_completed == 40
 
-    @patch("modules.users.users_goals.utils.health_steps_integration.get_daily_steps_in_range", return_value={})
+    @patch(
+        "modules.users.users_goals.utils.health_steps_integration.get_daily_steps_with_intervals_in_range",
+        return_value={},
+    )
     @patch("modules.users.users_goals.utils.activity_integration.list_user_activities_in_timeframe_by_types")
     @patch("modules.users.users_goals.utils.get_start_end_date_by_interval")
     def test_calculate_progress_steps_goal(self, mock_get_dates, mock_get_activities, _mock_daily_steps):
         """Test steps progress sums total_cycles across foot sports when no health_steps row exists."""
+        from datetime import UTC
+
         mock_db = MagicMock(spec=Session)
         mock_goal = MagicMock(spec=user_goals_models.UsersGoal)
         mock_goal.id = 1
@@ -240,9 +245,23 @@ class TestCalculateGoalProgressByActivityType:
         mock_goal.goal_steps = 8000
 
         mock_get_dates.return_value = (datetime(2024, 1, 15), datetime(2024, 1, 15, 23, 59, 59))
-        mock_activity = MagicMock()
-        mock_activity.total_cycles = 2000
-        mock_get_activities.return_value = [mock_activity, MagicMock(total_cycles=2000)]
+        mock_activity = MagicMock(
+            total_cycles=2000,
+            start_time=datetime(2024, 1, 15, 10, 0, tzinfo=UTC),
+            end_time=datetime(2024, 1, 15, 10, 30, tzinfo=UTC),
+            timezone="UTC",
+            google_health_activity_id=None,
+            import_info=None,
+        )
+        mock_activity2 = MagicMock(
+            total_cycles=2000,
+            start_time=datetime(2024, 1, 15, 14, 0, tzinfo=UTC),
+            end_time=datetime(2024, 1, 15, 14, 30, tzinfo=UTC),
+            timezone="UTC",
+            google_health_activity_id=None,
+            import_info=None,
+        )
+        mock_get_activities.return_value = [mock_activity, mock_activity2]
 
         result = user_goals_utils.calculate_goal_progress_by_activity_type(
             mock_goal,
@@ -258,7 +277,7 @@ class TestCalculateGoalProgressByActivityType:
         assert called_types == user_goals_utils._FOOT_ACTIVITY_TYPES
 
     @patch("modules.users.users_goals.utils.users_utils.resolve_user_timezone", return_value="Europe/Budapest")
-    @patch("modules.users.users_goals.utils.health_steps_integration.get_daily_steps_in_range")
+    @patch("modules.users.users_goals.utils.health_steps_integration.get_daily_steps_with_intervals_in_range")
     @patch("modules.users.users_goals.utils.activity_integration.list_user_activities_in_timeframe_by_types")
     @patch("modules.users.users_goals.utils.get_start_end_date_by_interval")
     def test_calculate_progress_steps_goal_uses_google_health_without_double_count(
@@ -290,14 +309,35 @@ class TestCalculateGoalProgressByActivityType:
         # Dec 26 has Garmin row (authoritative), Dec 27 has Google Health row (authoritative),
         # Dec 25 has only an activity-derived row (not authoritative -> uses activity total_cycles).
         mock_daily_steps.return_value = {
-            date_type(2026, 12, 25): (1500, "activity"),
-            date_type(2026, 12, 26): (3000, "garmin"),
-            date_type(2026, 12, 27): (4200, "google_health"),
+            date_type(2026, 12, 25): (1500, "activity", None),
+            date_type(2026, 12, 26): (3000, "garmin", None),
+            date_type(2026, 12, 27): (4200, "google_health", None),
         }
         mock_get_activities.return_value = [
-            MagicMock(total_cycles=1500, start_time=datetime(2026, 12, 25, 10, 0, tzinfo=UTC), timezone=None),
-            MagicMock(total_cycles=900, start_time=datetime(2026, 12, 26, 10, 0, tzinfo=UTC), timezone=None),
-            MagicMock(total_cycles=424, start_time=datetime(2026, 12, 27, 12, 9, tzinfo=UTC), timezone=None),
+            MagicMock(
+                total_cycles=1500,
+                start_time=datetime(2026, 12, 25, 10, 0, tzinfo=UTC),
+                end_time=datetime(2026, 12, 25, 10, 30, tzinfo=UTC),
+                timezone=None,
+                google_health_activity_id=None,
+                import_info=None,
+            ),
+            MagicMock(
+                total_cycles=900,
+                start_time=datetime(2026, 12, 26, 10, 0, tzinfo=UTC),
+                end_time=datetime(2026, 12, 26, 10, 30, tzinfo=UTC),
+                timezone=None,
+                google_health_activity_id=None,
+                import_info=None,
+            ),
+            MagicMock(
+                total_cycles=424,
+                start_time=datetime(2026, 12, 27, 12, 9, tzinfo=UTC),
+                end_time=datetime(2026, 12, 27, 12, 20, tzinfo=UTC),
+                timezone=None,
+                google_health_activity_id="gh-1",
+                import_info={"import_source": "google_health"},
+            ),
         ]
 
         result = user_goals_utils.calculate_goal_progress_by_activity_type(
@@ -311,7 +351,7 @@ class TestCalculateGoalProgressByActivityType:
         assert result.total_steps == 8700
         assert result.percentage_completed == 87
 
-    @patch("modules.users.users_goals.utils.health_steps_integration.get_daily_steps_in_range")
+    @patch("modules.users.users_goals.utils.health_steps_integration.get_daily_steps_with_intervals_in_range")
     @patch("modules.users.users_goals.utils.activity_integration.list_user_activities_in_timeframe_by_types")
     @patch("modules.users.users_goals.utils.get_start_end_date_by_interval")
     def test_calculate_progress_steps_goal_with_no_activities_uses_health_steps(
@@ -338,7 +378,7 @@ class TestCalculateGoalProgressByActivityType:
         mock_goal.goal_steps = 4000
 
         mock_get_dates.return_value = (datetime(2026, 12, 27), datetime(2026, 12, 27, 23, 59, 59))
-        mock_daily_steps.return_value = {date_type(2026, 12, 27): (2500, "google_health")}
+        mock_daily_steps.return_value = {date_type(2026, 12, 27): (2500, "google_health", None)}
         mock_get_activities.return_value = []
 
         result = user_goals_utils.calculate_goal_progress_by_activity_type(
@@ -350,6 +390,131 @@ class TestCalculateGoalProgressByActivityType:
 
         assert result.total_steps == 2500
         assert result.percentage_completed == 62
+
+    @patch("modules.users.users_goals.utils.users_utils.resolve_user_timezone", return_value="Europe/Budapest")
+    @patch("modules.users.users_goals.utils.health_steps_integration.get_daily_steps_with_intervals_in_range")
+    @patch("modules.users.users_goals.utils.activity_integration.list_user_activities_in_timeframe_by_types")
+    @patch("modules.users.users_goals.utils.get_start_end_date_by_interval")
+    def test_calculate_progress_steps_goal_uses_max_of_lagging_gh_and_non_gh_activities(
+        self,
+        mock_get_dates,
+        mock_get_activities,
+        mock_daily_steps,
+        _mock_tz,
+    ):
+        """Lagging Google Health dailyRollUp without intervals falls back to max(GH, non-GH)."""
+        from datetime import UTC
+        from datetime import date as date_type
+
+        mock_db = MagicMock(spec=Session)
+        mock_goal = MagicMock(spec=user_goals_models.UsersGoal)
+        mock_goal.id = 4
+        mock_goal.user_id = 1
+        mock_goal.interval = "daily"
+        mock_goal.activity_type = user_goals_schema.ActivityType.FOOT
+        mock_goal.goal_type = user_goals_schema.GoalType.STEPS
+        mock_goal.goal_calories = None
+        mock_goal.goal_activities_number = None
+        mock_goal.goal_distance = None
+        mock_goal.goal_elevation = None
+        mock_goal.goal_duration = None
+        mock_goal.goal_steps = 10000
+
+        mock_get_dates.return_value = (datetime(2026, 12, 27), datetime(2026, 12, 27, 23, 59, 59))
+        mock_daily_steps.return_value = {date_type(2026, 12, 27): (1859, "google_health", None)}
+        mock_get_activities.return_value = [
+            MagicMock(
+                total_cycles=5252,
+                start_time=datetime(2026, 12, 27, 16, 9, tzinfo=UTC),
+                end_time=datetime(2026, 12, 27, 17, 5, tzinfo=UTC),
+                timezone=None,
+                google_health_activity_id=None,
+                import_info=None,
+            ),
+            MagicMock(
+                total_cycles=285,
+                start_time=datetime(2026, 12, 27, 16, 48, tzinfo=UTC),
+                end_time=datetime(2026, 12, 27, 16, 55, tzinfo=UTC),
+                timezone=None,
+                google_health_activity_id="2563312946513007096",
+                import_info=None,
+            ),
+        ]
+
+        result = user_goals_utils.calculate_goal_progress_by_activity_type(
+            mock_goal,
+            "2026-12-27",
+            mock_db,
+            "monday",
+        )
+
+        # max(1859 GH dailyRollUp, 5252 non-GH walk) = 5252 (GH walk 285 excluded)
+        assert result.total_steps == 5252
+        assert result.percentage_completed == 53
+
+        # Once Google Health catches up to 6690, max(6690, 5252) = 6690 (no double count).
+        mock_daily_steps.return_value = {date_type(2026, 12, 27): (6690, "google_health", None)}
+        result_updated = user_goals_utils.calculate_goal_progress_by_activity_type(
+            mock_goal,
+            "2026-12-27",
+            mock_db,
+            "monday",
+        )
+        assert result_updated.total_steps == 6690
+        assert result_updated.percentage_completed == 67
+
+    @patch("modules.users.users_goals.utils.users_utils.resolve_user_timezone", return_value="Europe/Budapest")
+    @patch("modules.users.users_goals.utils.health_steps_integration.get_daily_steps_with_intervals_in_range")
+    @patch("modules.users.users_goals.utils.activity_integration.list_user_activities_in_timeframe_by_types")
+    @patch("modules.users.users_goals.utils.get_start_end_date_by_interval")
+    def test_calculate_progress_steps_goal_gh_only_activity_uses_daily_rollup(
+        self,
+        mock_get_dates,
+        mock_get_activities,
+        mock_daily_steps,
+        _mock_tz,
+    ):
+        """A Google Health workout is excluded even if its cycles exceed dailyRollUp."""
+        from datetime import UTC
+        from datetime import date as date_type
+
+        mock_db = MagicMock(spec=Session)
+        mock_goal = MagicMock(spec=user_goals_models.UsersGoal)
+        mock_goal.id = 5
+        mock_goal.user_id = 1
+        mock_goal.interval = "daily"
+        mock_goal.activity_type = user_goals_schema.ActivityType.FOOT
+        mock_goal.goal_type = user_goals_schema.GoalType.STEPS
+        mock_goal.goal_calories = None
+        mock_goal.goal_activities_number = None
+        mock_goal.goal_distance = None
+        mock_goal.goal_elevation = None
+        mock_goal.goal_duration = None
+        mock_goal.goal_steps = 1000
+
+        mock_get_dates.return_value = (datetime(2026, 12, 27), datetime(2026, 12, 27, 23, 59, 59))
+        mock_daily_steps.return_value = {date_type(2026, 12, 27): (710, "google_health", None)}
+        # 1200 > 710: non-tautological check that GH activity is genuinely excluded.
+        mock_get_activities.return_value = [
+            MagicMock(
+                total_cycles=1200,
+                start_time=datetime(2026, 12, 27, 12, 9, tzinfo=UTC),
+                end_time=datetime(2026, 12, 27, 12, 30, tzinfo=UTC),
+                timezone=None,
+                google_health_activity_id="gh-walk-1",
+                import_info={"import_source": "google_health"},
+            ),
+        ]
+
+        result = user_goals_utils.calculate_goal_progress_by_activity_type(
+            mock_goal,
+            "2026-12-27",
+            mock_db,
+            "monday",
+        )
+
+        assert result.total_steps == 710
+        assert result.percentage_completed == 71
 
     @patch("modules.users.users_goals.utils.activity_integration.list_user_activities_in_timeframe_by_types")
     @patch("modules.users.users_goals.utils.get_start_end_date_by_interval")

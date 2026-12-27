@@ -212,6 +212,7 @@ def list_user_activities_in_timeframe_by_types(
     db: Session,
     *,
     exclude_hidden: bool = True,
+    fallback_timezone: str = "UTC",
 ) -> list[activity_schema.ActivityRead]:
     """Return a user's own activities of the given types within a window.
 
@@ -225,6 +226,7 @@ def list_user_activities_in_timeframe_by_types(
         end: Inclusive end of the window.
         db: Database session.
         exclude_hidden: Whether to skip activities marked hidden.
+        fallback_timezone: IANA timezone name used when ``Activity.timezone`` is NULL.
 
     Returns:
         The matching activities, empty when there are none.
@@ -237,6 +239,7 @@ def list_user_activities_in_timeframe_by_types(
         db,
         user_is_owner=True,
         exclude_hidden=exclude_hidden,
+        fallback_timezone=fallback_timezone,
     )
 
 

@@ -9,6 +9,7 @@ import core.dependencies as core_dependencies
 import modules.auth.dependencies as auth_dependencies
 import modules.health.constants as health_constants
 import modules.health.health_steps.crud as health_steps_crud
+import modules.health.health_steps.integration_service as health_steps_integration
 import modules.health.health_steps.schema as health_steps_schema
 
 # Define the API router
@@ -79,6 +80,7 @@ def read_health_steps_all_pagination(
     # Get the total count and paginated records from the database
     total = health_steps_crud.get_health_steps_number_by_user_id(token_user_id, db, interval)
     records = health_steps_crud.get_health_steps_by_user_id(token_user_id, db, page_number, num_records, interval)
+    records = health_steps_integration.apply_effective_steps_to_records(token_user_id, records, db)
 
     # Pydantic will convert ORM models to HealthStepsRead via from_attributes=True
     return health_steps_schema.HealthStepsListResponse(

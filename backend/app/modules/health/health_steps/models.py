@@ -1,7 +1,7 @@
 from datetime import date as date_type
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Index, String
+from sqlalchemy import JSON, ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
@@ -58,6 +58,12 @@ class HealthSteps(Base):
         String(250),
         nullable=True,
         comment="Source of the health steps data",
+    )
+    step_intervals: Mapped[list[dict[str, int]] | None] = mapped_column(
+        JSON,
+        nullable=True,
+        default=None,
+        comment="Cached per-interval step counts from provider reconcile (e.g., Google Health)",
     )
 
     # Define a relationship to the Users model

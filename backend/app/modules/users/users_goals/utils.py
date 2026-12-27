@@ -1,7 +1,7 @@
 """User goals utility functions for progress calculation."""
 
-from datetime import UTC, datetime, timedelta
 from datetime import date as date_type
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException, status
@@ -152,6 +152,7 @@ def calculate_goal_progress_by_activity_type(
 
         # Fetch all activities in a single query (exclude hidden to avoid
         # counting duplicate imports from multiple sources)
+        user_zone = _resolve_user_zone(goal.user_id, db)
         activities = activity_integration.list_user_activities_in_timeframe_by_types(
             goal.user_id,
             activity_types,
@@ -159,6 +160,7 @@ def calculate_goal_progress_by_activity_type(
             end_date,
             db,
             exclude_hidden=True,
+            fallback_timezone=user_zone.key,
         )
 
         # Calculate totals based on goal type
@@ -177,6 +179,7 @@ def calculate_goal_progress_by_activity_type(
                 end_date.date(),
                 activities,
                 db,
+                user_zone=user_zone,
             )
             if goal.goal_steps and goal.goal_steps > 0:
                 percentage_completed = (total_steps / goal.goal_steps) * 100
@@ -256,25 +259,8 @@ def _resolve_user_zone(user_id: int, db: Session) -> ZoneInfo:
         return ZoneInfo("UTC")
     try:
         return ZoneInfo(zone_name)
-    except ZoneInfoNotFoundError:
+    except (TypeError, ValueError, ZoneInfoNotFoundError):
         return ZoneInfo("UTC")
-
-
-def _activity_local_date(activity, fallback_zone: ZoneInfo) -> date_type | None:
-    """Return an activity's local calendar date in its own or the user's timezone."""
-    start = getattr(activity, "start_time", None)
-    if not isinstance(start, datetime):
-        return None
-    if start.tzinfo is None:
-        start = start.replace(tzinfo=UTC)
-    zone_name = getattr(activity, "timezone", None)
-    zone = fallback_zone
-    if isinstance(zone_name, str) and zone_name:
-        try:
-            zone = ZoneInfo(zone_name)
-        except ZoneInfoNotFoundError:
-            zone = fallback_zone
-    return start.astimezone(zone).date()
 
 
 def _calculate_steps_total(
@@ -283,35 +269,22 @@ def _calculate_steps_total(
     end_day: date_type,
     activities: list,
     db: Session,
+    *,
+    user_zone: ZoneInfo | None = None,
 ) -> int:
-    """Sum daily steps over ``[start_day, end_day]`` without double counting.
-
-    For any calendar day ``d`` that has a device/manual ``health_steps`` row
-    (``source != "activity"``, e.g. ``google_health``, ``garmin``, or manual
-    ``None``), only that row's ``steps`` count is used. On days without such a
-    row, the visible foot-sport activities' ``total_cycles`` are summed instead.
-    """
-    daily_rows = health_steps_integration.get_daily_steps_in_range(user_id, start_day, end_day, db)
-    authoritative_days = {
-        day: steps
-        for day, (steps, source) in daily_rows.items()
-        if steps is not None and (source or "").strip().lower() != "activity"
-    }
-    total_steps = sum(authoritative_days.values())
-    if not activities:
-        return total_steps
-
-    user_zone = _resolve_user_zone(user_id, db) if authoritative_days else ZoneInfo("UTC")
-    for activity in activities:
-        cycles = activity.total_cycles or 0
-        if cycles <= 0:
-            continue
-        if authoritative_days:
-            activity_day = _activity_local_date(activity, user_zone)
-            if activity_day is not None and activity_day in authoritative_days:
-                continue
-        total_steps += cycles
-    return total_steps
+    """Sum effective daily steps over ``[start_day, end_day]`` via the shared steps service."""
+    zone = user_zone if user_zone is not None else _resolve_user_zone(user_id, db)
+    daily_rows = health_steps_integration.get_daily_steps_with_intervals_in_range(user_id, start_day, end_day, db)
+    effective_by_day = health_steps_integration.calculate_effective_steps_by_day(
+        user_id,
+        start_day,
+        end_day,
+        db,
+        activities=activities,
+        daily_rows=daily_rows,
+        user_zone=zone,
+    )
+    return sum(effective_by_day.values())
 
 
 def get_start_end_date_by_interval(

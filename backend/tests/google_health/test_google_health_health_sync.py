@@ -249,8 +249,8 @@ class TestGoogleHealthSourcePriority:
         client.list_daily_steps.return_value = {
             date(2026, 4, 1): 9000,  # manual -> skip
             date(2026, 4, 2): 9100,  # garmin -> skip
-            date(2026, 4, 3): 8500,  # activity (4000) -> replace
-            date(2026, 4, 4): 3000,  # activity (5000) -> keep activity since < existing
+            date(2026, 4, 3): 8500,  # activity (4000) -> promote to google_health
+            date(2026, 4, 4): 3000,  # activity (5000) -> promote to google_health so intervals are cached
             date(2026, 4, 5): 11000,  # google_health -> update
             date(2026, 4, 6): 7500,  # empty -> create
         }
@@ -267,10 +267,10 @@ class TestGoogleHealthSourcePriority:
         count = gh_health_utils.fetch_and_process_steps_by_dates(
             client, date(2026, 4, 1), date(2026, 4, 6), 1, MagicMock()
         )
-        assert count == 3
-        assert mock_crud.edit_health_steps.call_count == 2
+        assert count == 4
+        assert mock_crud.edit_health_steps.call_count == 3
         edited_ids = [call.args[1].id for call in mock_crud.edit_health_steps.call_args_list]
-        assert edited_ids == [3, 5]
+        assert edited_ids == [3, 4, 5]
         assert mock_crud.create_health_steps.call_count == 1
         assert mock_crud.create_health_steps.call_args.args[1].date == date(2026, 4, 6)
         assert mock_crud.create_health_steps.call_args.args[1].source == "google_health"

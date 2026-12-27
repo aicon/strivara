@@ -16,7 +16,7 @@ import modules.auth.dependencies as auth_dependencies
 import modules.health.health_fasting.crud as health_fasting_crud
 import modules.health.health_poop.crud as health_poop_crud
 import modules.health.health_sleep.crud as health_sleep_crud
-import modules.health.health_steps.crud as health_steps_crud
+import modules.health.health_steps.integration_service as health_steps_integration
 import modules.health.health_water.crud as health_water_crud
 import modules.health.health_weight.crud as health_weight_crud
 import modules.health.health_weight.utils as health_weight_utils
@@ -66,7 +66,8 @@ def read_health_daily_stats(
     Raises:
         HTTPException: If the user lacks required 'health:read' scope.
     """
-    today = str(users_utils.user_local_today(token_user_id, db))
+    local_today = users_utils.user_local_today(token_user_id, db)
+    today = str(local_today)
 
     # Get today's sleep
     today_sleep = health_sleep_crud.get_health_sleep_by_date_and_user_id(token_user_id, today, db)
@@ -74,9 +75,14 @@ def read_health_daily_stats(
     # Get latest weight (most recent record)
     latest_weight = health_weight_crud.get_latest_weight_by_user_id(token_user_id, db)
 
-    # Latest stored day. Today's row is often missing until the watch syncs,
-    # and an empty today was hiding yesterday's count as "no data".
-    latest_steps = health_steps_crud.get_latest_steps_by_user_id(token_user_id, db)
+    # Latest effective daily steps (uses today if today has a row or foot-sport
+    # activity; otherwise falls back to the latest stored day with the same
+    # effective merge logic used by goals and the steps view).
+    latest_steps = health_steps_integration.get_latest_effective_steps_for_dashboard(
+        token_user_id,
+        db,
+        today=local_today,
+    )
 
     # Get active fasting or most recent
     active_fasting = health_fasting_crud.get_active_fasting_by_user_id(token_user_id, db)
@@ -117,9 +123,9 @@ def read_health_daily_stats(
         )
 
     steps_data = None
-    if latest_steps:
+    if latest_steps is not None:
         steps_data = health_schema.HealthStepsDashboard(
-            steps=latest_steps.steps,
+            steps=latest_steps,
         )
 
     fasting_data = None
