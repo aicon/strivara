@@ -1,12 +1,19 @@
 """Process-local registry for installed activity package contributors."""
 
+import core.logger as core_logger
 import modules.activities.contributors as activities_contributors
+
+logger = core_logger.get_logger(__name__)
 
 _activity_ingestion: dict[str, activities_contributors.ActivityIngestionContributor] = {}
 _file_ingestion: dict[str, activities_contributors.FileIngestionContributor] = {}
 _profile_activity: dict[str, activities_contributors.ProfileActivityContributor] = {}
 _profile_global: dict[str, activities_contributors.ProfileGlobalContributor] = {}
 _thumbnail_url_resolver: activities_contributors.ThumbnailUrlResolver | None = None
+_gps_activity_ids_resolver: activities_contributors.GpsActivityIdsResolver | None = None
+_parsed_gps_checker: activities_contributors.ParsedGpsChecker | None = None
+_warned_missing_gps_activity_ids_resolver = False
+_warned_missing_parsed_gps_checker = False
 
 
 def register_activity_ingestion(contributor: activities_contributors.ActivityIngestionContributor) -> None:
@@ -140,11 +147,59 @@ def resolve_thumbnail_url(key: str | None, activity_id: int) -> str | None:
     return _thumbnail_url_resolver(key, activity_id)
 
 
+def register_gps_activity_resolvers(
+    stored_resolver: activities_contributors.GpsActivityIdsResolver,
+    parsed_checker: activities_contributors.ParsedGpsChecker,
+) -> None:
+    """Install resolvers that detect valid GPS streams without inverting package deps."""
+    global _gps_activity_ids_resolver, _parsed_gps_checker
+    global _warned_missing_gps_activity_ids_resolver, _warned_missing_parsed_gps_checker
+    _gps_activity_ids_resolver = stored_resolver
+    _parsed_gps_checker = parsed_checker
+    _warned_missing_gps_activity_ids_resolver = False
+    _warned_missing_parsed_gps_checker = False
+
+
+def stored_activities_with_gps(activity_ids: list[int], db) -> set[int]:
+    """Return which stored activity IDs carry valid GPS waypoints."""
+    global _warned_missing_gps_activity_ids_resolver
+    if not activity_ids:
+        return set()
+    if _gps_activity_ids_resolver is None:
+        if not _warned_missing_gps_activity_ids_resolver:
+            logger.warning(
+                "GpsActivityIdsResolver is not registered; falling back to empty set for GPS detection"
+            )
+            _warned_missing_gps_activity_ids_resolver = True
+        return set()
+    return _gps_activity_ids_resolver(activity_ids, db)
+
+
+def parsed_activity_has_gps(streams) -> bool:
+    """Return whether a parsed activity's streams carry valid GPS waypoints."""
+    global _warned_missing_parsed_gps_checker
+    if not streams:
+        return False
+    if _parsed_gps_checker is None:
+        if not _warned_missing_parsed_gps_checker:
+            logger.warning(
+                "ParsedGpsChecker is not registered; falling back to False for GPS detection"
+            )
+            _warned_missing_parsed_gps_checker = True
+        return False
+    return _parsed_gps_checker(streams)
+
+
 def clear() -> None:
     """Remove every installed contributor."""
-    global _thumbnail_url_resolver
+    global _thumbnail_url_resolver, _gps_activity_ids_resolver, _parsed_gps_checker
+    global _warned_missing_gps_activity_ids_resolver, _warned_missing_parsed_gps_checker
     _activity_ingestion.clear()
     _file_ingestion.clear()
     _profile_activity.clear()
     _profile_global.clear()
     _thumbnail_url_resolver = None
+    _gps_activity_ids_resolver = None
+    _parsed_gps_checker = None
+    _warned_missing_gps_activity_ids_resolver = False
+    _warned_missing_parsed_gps_checker = False

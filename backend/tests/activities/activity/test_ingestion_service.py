@@ -416,17 +416,25 @@ class TestRecordedActivityMatches:
 
         assert ingestion_service.recorded_activity_matches(self._activity(), self._activity(name="Other file"))
 
-    def test_a_start_inside_the_window_matches(self):
+    def test_a_start_inside_the_window_with_no_overlap_does_not_match(self):
         import modules.activities.activity.ingestion_service as ingestion_service
 
+        # 27s duration shifted by 45s -> 0% overlap, so positive durations do not match.
         shifted = self._activity(start_time="2026-11-18T19:01:45Z", end_time="2026-11-18T19:02:12Z")
-        assert ingestion_service.recorded_activity_matches(self._activity(), shifted)
+        assert not ingestion_service.recorded_activity_matches(self._activity(), shifted)
 
-    def test_a_start_on_the_60_second_boundary_matches(self):
+    def test_a_start_on_the_60_second_boundary_matches_when_duration_missing(self):
         import modules.activities.activity.ingestion_service as ingestion_service
 
-        shifted = self._activity(start_time="2026-11-18T19:02:00Z", end_time="2026-11-18T19:02:27Z")
-        assert ingestion_service.recorded_activity_matches(self._activity(), shifted)
+        # Missing/zero duration falls back to ±60s start window.
+        left = self._activity(total_elapsed_time=0.0, total_timer_time=0.0, end_time="2026-11-18T19:01:00Z")
+        shifted = self._activity(
+            start_time="2026-11-18T19:02:00Z",
+            end_time="2026-11-18T19:02:00Z",
+            total_elapsed_time=0.0,
+            total_timer_time=0.0,
+        )
+        assert ingestion_service.recorded_activity_matches(left, shifted)
 
     def test_the_same_instant_in_another_offset_matches(self):
         import modules.activities.activity.ingestion_service as ingestion_service
@@ -440,41 +448,29 @@ class TestRecordedActivityMatches:
         shifted = self._activity(start_time="2026-11-18T19:02:01Z", end_time="2026-11-18T19:02:28Z")
         assert not ingestion_service.recorded_activity_matches(self._activity(), shifted)
 
-    def test_duration_on_the_30_second_boundary_matches(self):
+    def test_overlap_at_sixty_percent_matches(self):
         import modules.activities.activity.ingestion_service as ingestion_service
 
-        longer = self._activity(total_elapsed_time=57.0, end_time="2026-11-18T19:01:57Z")
-        assert ingestion_service.recorded_activity_matches(self._activity(), longer)
+        # Both 100s long, shifted by 40s -> 60s overlap / 100s = 0.60.
+        left = self._activity(total_elapsed_time=100.0, end_time="2026-11-18T19:02:40Z")
+        right = self._activity(
+            start_time="2026-11-18T19:01:40Z",
+            end_time="2026-11-18T19:03:20Z",
+            total_elapsed_time=100.0,
+        )
+        assert ingestion_service.recorded_activity_matches(left, right)
 
-    def test_duration_past_the_30_second_boundary_does_not_match(self):
+    def test_overlap_below_sixty_percent_does_not_match(self):
         import modules.activities.activity.ingestion_service as ingestion_service
 
-        longer = self._activity(total_elapsed_time=57.1, end_time="2026-11-18T19:01:57Z")
-        assert not ingestion_service.recorded_activity_matches(self._activity(), longer)
-
-    def test_duration_on_the_ten_percent_boundary_matches(self):
-        import modules.activities.activity.ingestion_service as ingestion_service
-
-        original = self._activity(total_elapsed_time=3600.0, distance=10000, end_time="2026-11-18T20:01:00Z")
-        boundary = self._activity(total_elapsed_time=4000.0, distance=10000, end_time="2026-11-18T20:07:40Z")
-        assert ingestion_service.recorded_activity_matches(original, boundary)
-
-    def test_distance_on_the_100_metre_boundary_matches(self):
-        import modules.activities.activity.ingestion_service as ingestion_service
-
-        assert ingestion_service.recorded_activity_matches(self._activity(distance=0), self._activity(distance=100))
-
-    def test_distance_past_the_100_metre_boundary_does_not_match(self):
-        import modules.activities.activity.ingestion_service as ingestion_service
-
-        assert not ingestion_service.recorded_activity_matches(self._activity(distance=0), self._activity(distance=101))
-
-    def test_distance_on_the_five_percent_boundary_matches(self):
-        import modules.activities.activity.ingestion_service as ingestion_service
-
-        original = self._activity(distance=3800, total_elapsed_time=3600.0)
-        boundary = self._activity(distance=4000, total_elapsed_time=3600.0)
-        assert ingestion_service.recorded_activity_matches(original, boundary)
+        # Both 100s long, shifted by 41s -> 59s overlap / 100s = 0.59.
+        left = self._activity(total_elapsed_time=100.0, end_time="2026-11-18T19:02:40Z")
+        right = self._activity(
+            start_time="2026-11-18T19:01:41Z",
+            end_time="2026-11-18T19:03:21Z",
+            total_elapsed_time=100.0,
+        )
+        assert not ingestion_service.recorded_activity_matches(left, right)
 
     def test_a_missing_sport_does_not_match(self):
         from types import SimpleNamespace
@@ -491,7 +487,7 @@ class TestRecordedActivityMatches:
         )
         assert not ingestion_service.recorded_activity_matches(incoming, stored)
 
-    def test_a_missing_distance_does_not_match(self):
+    def test_a_missing_distance_still_matches_by_overlap(self):
         from types import SimpleNamespace
 
         import modules.activities.activity.ingestion_service as ingestion_service
@@ -500,65 +496,40 @@ class TestRecordedActivityMatches:
         incoming = SimpleNamespace(
             activity_type=stored.activity_type,
             start_time=stored.start_time,
+            end_time=stored.end_time,
             total_elapsed_time=stored.total_elapsed_time,
             total_timer_time=stored.total_timer_time,
             distance=None,
         )
-        assert not ingestion_service.recorded_activity_matches(incoming, stored)
+        assert ingestion_service.recorded_activity_matches(incoming, stored)
 
-    def test_an_invalid_duration_does_not_match(self):
+    def test_an_invalid_duration_falls_back_to_start_window(self):
         from types import SimpleNamespace
 
         import modules.activities.activity.ingestion_service as ingestion_service
 
         stored = self._activity()
-        incoming = SimpleNamespace(
+        incoming_near = SimpleNamespace(
             activity_type=stored.activity_type,
             start_time=stored.start_time,
+            end_time=stored.start_time,
             total_elapsed_time=float("nan"),
             total_timer_time=None,
             distance=stored.distance,
         )
-        assert not ingestion_service.recorded_activity_matches(incoming, stored)
+        assert ingestion_service.recorded_activity_matches(incoming_near, stored)
 
     def test_a_different_sport_does_not_match(self):
         import modules.activities.activity.ingestion_service as ingestion_service
 
         assert not ingestion_service.recorded_activity_matches(self._activity(), self._activity(activity_type=1))
 
-    def test_a_different_duration_does_not_match(self):
+    def test_contained_activity_matches_regardless_of_distance(self):
         import modules.activities.activity.ingestion_service as ingestion_service
 
-        longer = self._activity(total_elapsed_time=80.0, end_time="2026-11-18T19:02:20Z")
-        assert not ingestion_service.recorded_activity_matches(self._activity(), longer)
-
-    def test_a_long_activity_matches_within_ten_percent(self):
-        import modules.activities.activity.ingestion_service as ingestion_service
-
-        close = self._activity(total_elapsed_time=3900.0, distance=10000, end_time="2026-11-18T20:06:00Z")
-        original = self._activity(total_elapsed_time=3600.0, distance=10000, end_time="2026-11-18T20:01:00Z")
-        assert ingestion_service.recorded_activity_matches(original, close)
-
-    def test_a_long_activity_outside_ten_percent_does_not_match(self):
-        import modules.activities.activity.ingestion_service as ingestion_service
-
-        far = self._activity(total_elapsed_time=4200.0, distance=10000, end_time="2026-11-18T20:11:00Z")
-        original = self._activity(total_elapsed_time=3600.0, distance=10000, end_time="2026-11-18T20:01:00Z")
-        assert not ingestion_service.recorded_activity_matches(original, far)
-
-    def test_distance_within_five_percent_matches(self):
-        import modules.activities.activity.ingestion_service as ingestion_service
-
-        original = self._activity(distance=10000, total_elapsed_time=3600.0)
-        close = self._activity(distance=10400, total_elapsed_time=3600.0)
-        assert ingestion_service.recorded_activity_matches(original, close)
-
-    def test_distance_outside_both_bands_does_not_match(self):
-        import modules.activities.activity.ingestion_service as ingestion_service
-
-        original = self._activity(distance=10000, total_elapsed_time=3600.0)
-        far = self._activity(distance=10600, total_elapsed_time=3600.0)
-        assert not ingestion_service.recorded_activity_matches(original, far)
+        original = self._activity(distance=10000, total_elapsed_time=3600.0, end_time="2026-11-18T20:01:00Z")
+        shorter = self._activity(distance=5000, total_elapsed_time=2400.0, end_time="2026-11-18T19:41:00Z")
+        assert ingestion_service.recorded_activity_matches(original, shorter)
 
     def test_timer_time_is_used_when_elapsed_time_is_missing(self):
         import modules.activities.activity.ingestion_service as ingestion_service
@@ -567,11 +538,11 @@ class TestRecordedActivityMatches:
         right = self._activity(total_elapsed_time=None, total_timer_time=27.0)
         assert ingestion_service.recorded_activity_matches(left, right)
 
-    def test_a_missing_duration_does_not_match(self):
+    def test_a_missing_duration_falls_back_to_start_window(self):
         import modules.activities.activity.ingestion_service as ingestion_service
 
-        left = self._activity(total_elapsed_time=None, total_timer_time=None)
-        assert not ingestion_service.recorded_activity_matches(left, self._activity())
+        left = self._activity(total_elapsed_time=None, total_timer_time=None, end_time="2026-11-18T19:01:00Z")
+        assert ingestion_service.recorded_activity_matches(left, self._activity())
 
 
 class TestCrossSourceDuplicate:
@@ -604,7 +575,7 @@ class TestCrossSourceDuplicate:
             total_elapsed_time=parsed.activity.total_elapsed_time,
             total_timer_time=parsed.activity.total_timer_time,
         )
-        mock_crud.list_user_activities_starting_near.return_value = [existing]
+        mock_crud.list_user_activities_overlapping.return_value = [existing]
         mock_crud.create_activity = MagicMock()
 
         result = ingestion_service.store_parsed_activity(parsed, MagicMock())
@@ -619,7 +590,7 @@ class TestCrossSourceDuplicate:
         import modules.activities.activity.ingestion_service as ingestion_service
 
         existing = self._parsed().activity.model_copy(update={"activity_type": 1})
-        mock_crud.list_user_activities_starting_near.return_value = [existing]
+        mock_crud.list_user_activities_overlapping.return_value = [existing]
         created = MagicMock(id=8, user_id=3, is_hidden=False)
         mock_crud.create_activity = MagicMock(return_value=created)
 

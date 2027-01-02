@@ -269,6 +269,10 @@ def configure_activity_contributors() -> None:
         activity_exercise_titles_integration.profile_global_contributor()
     )
     activities_contributor_registry.register_thumbnail_url_resolver(activity_thumbnail_integration.thumbnail_url)
+    activities_contributor_registry.register_gps_activity_resolvers(
+        activity_streams_integration.stored_activities_with_gps,
+        activity_streams_integration.streams_have_gps,
+    )
 
 
 def register_bus_subscribers(events: EventBusProvider) -> None:

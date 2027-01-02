@@ -72,6 +72,45 @@ def google_health_config(
         scopes=list(google_health_utils.OAUTH_SCOPES),
         missing_sleep_scope="sleep" in missing_scopes,
         missing_scopes=missing_scopes,
+        sync_activities=(
+            user_integrations.google_health_sync_activities if user_integrations is not None else True
+        ),
+        sync_health=(
+            user_integrations.google_health_sync_health if user_integrations is not None else True
+        ),
+    )
+
+
+@router.put(
+    "/sync-settings",
+    response_model=google_health_schema.GoogleHealthSyncSettings,
+)
+def google_health_update_sync_settings(
+    payload: google_health_schema.GoogleHealthSyncSettings,
+    _validate_access_token: Annotated[
+        Callable,
+        Depends(auth_dependencies.validate_access_token),
+    ],
+    _check_scopes: Annotated[
+        Callable,
+        Security(auth_dependencies.check_scopes, scopes=["profile"]),
+    ],
+    token_user_id: Annotated[
+        int,
+        Depends(auth_dependencies.get_sub_from_access_token),
+    ],
+    db: Annotated[Session, Depends(core_database.get_db)],
+) -> google_health_schema.GoogleHealthSyncSettings:
+    """Update automatic background sync preferences for Google Health."""
+    updated = user_integrations_crud.set_user_google_health_sync_settings(
+        token_user_id,
+        sync_activities=payload.sync_activities,
+        sync_health=payload.sync_health,
+        db=db,
+    )
+    return google_health_schema.GoogleHealthSyncSettings(
+        sync_activities=updated.google_health_sync_activities,
+        sync_health=updated.google_health_sync_health,
     )
 
 

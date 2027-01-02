@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.database import Base
@@ -140,6 +140,18 @@ class UsersIntegrations(Base):
         default=None,
         nullable=True,
         comment="Space-separated Google Health OAuth scopes granted by the user",
+    )
+    google_health_sync_activities: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=True,
+        server_default=true(),
+        comment="Whether automatic Google Health activity sync is enabled",
+    )
+    google_health_sync_health: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=True,
+        server_default=true(),
+        comment="Whether automatic Google Health daily health data sync is enabled",
     )
 
     # Define a relationship to the Users model

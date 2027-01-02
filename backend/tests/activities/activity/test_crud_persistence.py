@@ -166,12 +166,17 @@ class TestCrossSourceDuplicate:
         assert [item.id for item in found] == [first.id]
 
     @patch("modules.activities.activity.ingestion_service.activity_event_publishers")
-    def test_a_different_duration_is_stored_visible(self, _publishers, db):
+    def test_a_non_overlapping_activity_is_stored_visible(self, _publishers, db):
         import modules.activities.activity.ingestion_service as ingestion_service
 
         first = activity_crud.create_activity(_core(), db)
         parsed = activity_contracts.ParsedActivity(
-            activity=_core(name="A different outing", total_elapsed_time=120.0),
+            activity=_core(
+                name="A different outing",
+                start_time="2026-07-28T12:00:00",
+                end_time="2026-07-28T13:00:00",
+                total_elapsed_time=3600.0,
+            ),
             source=activity_contracts.ImportSource(kind="upload"),
         )
 

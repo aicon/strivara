@@ -28,6 +28,11 @@ def _sync_recent_daily_steps_best_effort(user_id: int, window_end: datetime) -> 
                 zone_name = "UTC"
         if user_integrations is None or not user_integrations.google_health_token:
             return
+        if not user_integrations.google_health_sync_health:
+            logger.debug(
+                f"User {user_id}: Skipping best-effort Google Health daily steps sync (sync_health disabled)"
+            )
+            return
         client = google_health_activity_utils.build_client_for_user(user_id, user_integrations)
         if client is None:
             return
@@ -50,26 +55,42 @@ def _fetch_window(
     user_id: int,
     window_start: datetime,
     window_end: datetime,
+    *,
+    is_auto_refresh: bool | None = None,
 ) -> activity_ingestion_integration.ProviderRefreshSummary | None:
     """Fetch and store a user's Google Health activities in the given window.
 
-    Automatic hourly refreshes from ``activity_ingestion`` pass a 1-day rolling
-    window (non-midnight timestamps). For Google Health, widen that automatic
-    window to the 7-day default lookback so delayed Fitbit/cloud TCX exports are
-    picked up automatically while explicit manual date ranges stay exact and
-    allow re-importing previously deleted exercises (``include_deleted=True``).
+    Automatic hourly refreshes pass ``is_auto_refresh=True`` from
+    ``activity_ingestion``. For backwards compatibility with direct callers
+    that omit ``is_auto_refresh``, falls back to checking the rolling 1-day
+    non-midnight window shape. Automatic refreshes widen the window to the
+    7-day default lookback so delayed Fitbit/cloud TCX exports are picked up,
+    while explicit manual date ranges stay exact and allow re-importing
+    previously deleted exercises (``include_deleted=True``).
 
     Args:
         user_id: The user whose Google Health account to pull from.
         window_start: Inclusive start of the window.
         window_end: Inclusive end of the window.
+        is_auto_refresh: Explicit flag distinguishing scheduled refreshes from
+            manual date-range syncs; ``None`` falls back to window heuristic.
 
     Returns:
         A :class:`ProviderRefreshSummary`, or ``None`` when Google Health is not linked.
     """
-    is_auto_refresh = (
-        window_end - window_start <= timedelta(days=1, minutes=5) and window_start.time() != datetime.min.time()
-    )
+    if is_auto_refresh is None:
+        is_auto_refresh = (
+            window_end - window_start <= timedelta(days=1, minutes=5)
+            and window_start.time() != datetime.min.time()
+        )
+    if is_auto_refresh:
+        with SessionLocal() as db:
+            user_integrations = user_integrations_crud.get_user_integrations_by_user_id(user_id, db)
+        if user_integrations is None or not user_integrations.google_health_sync_activities:
+            logger.info(
+                f"User {user_id}: Skipping automatic Google Health activity sync (sync_activities disabled)"
+            )
+            return None
     effective_start = (
         window_end - timedelta(days=google_health_activity_utils.DEFAULT_LOOKBACK_DAYS)
         if is_auto_refresh
@@ -87,17 +108,17 @@ def _fetch_window(
 
 
 def _linked_user_ids(after_id: int, limit: int) -> list[int]:
-    """Page through the users who have linked Google Health.
+    """Page through users with Google Health linked and automatic activity sync enabled.
 
     Args:
         after_id: Return only users with an id greater than this.
         limit: Maximum number of user ids to return.
 
     Returns:
-        The linked user ids, ascending.
+        The eligible user ids, ascending.
     """
     with SessionLocal() as db:
-        return user_integrations_crud.list_user_ids_with_google_health_linked(after_id, limit, db)
+        return user_integrations_crud.list_user_ids_with_google_health_activity_sync_enabled(after_id, limit, db)
 
 
 def register_activity_provider() -> None:

@@ -14,10 +14,15 @@ import PrivacyView from '@/views/PrivacyView.vue'
 const fetchGoogleHealthConfigMock = vi.fn<() => Promise<GoogleHealthConfig>>()
 const completeGoogleHealthLinkMock = vi.fn<(state: string, code: string) => Promise<void>>()
 const retrieveGoogleHealthHealthMock = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+const updateGoogleHealthSyncSettingsMock = vi
+  .fn<(input: { syncActivities: boolean; syncHealth: boolean }) => Promise<{ syncActivities: boolean; syncHealth: boolean }>>()
+  .mockImplementation(async (input) => input)
 
 vi.mock('@/features/integrations/services/googleHealth', () => ({
   fetchGoogleHealthConfig: () => fetchGoogleHealthConfigMock(),
   setGoogleHealthClient: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+  updateGoogleHealthSyncSettings: (input: { syncActivities: boolean; syncHealth: boolean }) =>
+    updateGoogleHealthSyncSettingsMock(input),
   authorizeGoogleHealth: vi
     .fn<() => Promise<{ authorizationUrl: string; state: string }>>()
     .mockResolvedValue({ authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth', state: 'st' }),
@@ -208,6 +213,59 @@ describe('GoogleHealthCard', () => {
       startDate: '2026-04-01',
       endDate: '2026-04-10',
     })
+  })
+
+  it('displays active auto-sync summary and saves updated sync settings', async () => {
+    fetchGoogleHealthConfigMock.mockResolvedValue({
+      hasServerClient: true,
+      hasUserClient: false,
+      redirectUri: 'https://strivara.example.com/google-health/callback',
+      scopes: [],
+      syncActivities: true,
+      syncHealth: false,
+    })
+    const wrapper = mount(GoogleHealthCard, {
+      props: { linked: true },
+      global: {
+        plugins: [i18n, VueQueryPlugin],
+        stubs: {
+          GoogleHealthSyncSettingsDialog: {
+            name: 'GoogleHealthSyncSettingsDialog',
+            props: ['open', 'syncActivities', 'syncHealth', 'pending'],
+            emits: ['submit', 'update:open'],
+            template:
+              '<button class="sync-save-stub" @click="$emit(\'submit\', { syncActivities: false, syncHealth: false })" />',
+          },
+        },
+      },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Activities')
+    expect(wrapper.text()).not.toContain('· Activities')
+
+    await wrapper.find('.sync-save-stub').trigger('click')
+    await flushPromises()
+    expect(updateGoogleHealthSyncSettingsMock).toHaveBeenCalledWith({
+      syncActivities: false,
+      syncHealth: false,
+    })
+    expect(wrapper.text()).toContain('Auto-sync off')
+    expect(wrapper.text()).not.toContain('· Auto-sync off')
+  })
+
+  it('hides auto-sync indicator when fetchGoogleHealthConfig fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fetchGoogleHealthConfigMock.mockRejectedValue(new Error('network error'))
+    const wrapper = mount(GoogleHealthCard, {
+      props: { linked: true },
+      global: { plugins: [i18n, VueQueryPlugin] },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Connected')
+    expect(wrapper.text()).not.toContain('Activities')
+    expect(wrapper.text()).not.toContain('Health data')
+    expect(errorSpy).toHaveBeenCalled()
+    errorSpy.mockRestore()
   })
 })
 

@@ -1,6 +1,6 @@
 """Pydantic schemas for Google Health integration endpoints."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 
 class GoogleHealthClient(BaseModel):
@@ -8,6 +8,13 @@ class GoogleHealthClient(BaseModel):
 
     client_id: str | None = Field(default=None, max_length=256)
     client_secret: str | None = Field(default=None, max_length=256)
+
+
+class GoogleHealthSyncSettings(BaseModel):
+    """Per-user automatic Google Health background sync preferences."""
+
+    sync_activities: StrictBool
+    sync_health: StrictBool
 
 
 class GoogleHealthConfigResponse(BaseModel):
@@ -19,6 +26,8 @@ class GoogleHealthConfigResponse(BaseModel):
     scopes: list[str]
     missing_sleep_scope: bool = False
     missing_scopes: list[str] = Field(default_factory=list)
+    sync_activities: bool = True
+    sync_health: bool = True
 
 
 class GoogleHealthAuthorizeResponse(BaseModel):

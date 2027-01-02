@@ -102,6 +102,22 @@ class TestSyncLinkedProviders:
         with pytest.raises(core_exceptions.ProcessingError):
             refresh_entry_service.sync_linked_providers(7, provider="garminconnect")
 
+    def test_explicit_is_auto_refresh_is_forwarded_to_fetch_window(self):
+        seen: list[bool | None] = []
+
+        def _fetch(user_id, window_start, window_end, *, is_auto_refresh=None):
+            seen.append(is_auto_refresh)
+            return []
+
+        provider_registry.register(provider_registry.ActivityProvider("a", _fetch, lambda _a, _l: []))
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+        end = start + timedelta(days=1)
+
+        refresh_entry_service.sync_linked_providers(7, start, end, is_auto_refresh=True)
+        refresh_entry_service.sync_linked_providers(7, start, end, is_auto_refresh=False)
+
+        assert seen == [True, False]
+
 
 class TestRegistry:
     def test_re_registering_a_name_replaces_rather_than_duplicates(self):
@@ -128,18 +144,38 @@ class TestGoogleHealthOnlyRefresh:
     """``POST /activities/refresh`` fans out over every registered provider."""
 
     def test_google_health_alone_is_synced_without_other_providers(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
         import modules.activities.activity_ingestion.contracts as ingestion_contracts
 
         google_health_provider_registry.register_activity_provider()
         window_end = datetime(2026, 1, 10, 12, 30, tzinfo=UTC)
         window_start = window_end - timedelta(days=1)
+        fake_db = MagicMock()
+        fake_db.__enter__.return_value = fake_db
+        fake_db.__exit__.return_value = False
 
-        with patch.object(
-            google_health_activity_utils,
-            "get_user_google_health_activities_by_dates_summary",
-            return_value=ingestion_contracts.ProviderRefreshSummary(created=["gh1"], skipped_duplicates=[]),
-        ) as fetch:
-            result = refresh_entry_service.sync_linked_providers(7, window_start, window_end)
+        with (
+            patch.object(google_health_provider_registry, "SessionLocal", return_value=fake_db),
+            patch.object(
+                google_health_provider_registry.user_integrations_crud,
+                "get_user_integrations_by_user_id",
+                return_value=SimpleNamespace(
+                    google_health_sync_activities=True,
+                    google_health_sync_health=False,
+                    google_health_token="tok",
+                ),
+            ),
+            patch.object(
+                google_health_activity_utils,
+                "get_user_google_health_activities_by_dates_summary",
+                return_value=ingestion_contracts.ProviderRefreshSummary(created=["gh1"], skipped_duplicates=[]),
+            ) as fetch,
+        ):
+            result = refresh_entry_service.sync_linked_providers(
+                7, window_start, window_end, is_auto_refresh=True
+            )
 
         assert [p.name for p in provider_registry.registered()] == ["google_health"]
         assert result == ["gh1"]
@@ -148,12 +184,24 @@ class TestGoogleHealthOnlyRefresh:
         assert fetch.call_args.kwargs["include_deleted"] is False
 
     def test_unlinked_google_health_returns_nothing_without_failing(self):
+        from unittest.mock import MagicMock
 
         google_health_provider_registry.register_activity_provider()
+        fake_db = MagicMock()
+        fake_db.__enter__.return_value = fake_db
+        fake_db.__exit__.return_value = False
 
-        with patch.object(
-            google_health_activity_utils,
-            "get_user_google_health_activities_by_dates_summary",
-            return_value=None,
+        with (
+            patch.object(google_health_provider_registry, "SessionLocal", return_value=fake_db),
+            patch.object(
+                google_health_provider_registry.user_integrations_crud,
+                "get_user_integrations_by_user_id",
+                return_value=None,
+            ),
+            patch.object(
+                google_health_activity_utils,
+                "get_user_google_health_activities_by_dates_summary",
+                return_value=None,
+            ),
         ):
             assert refresh_entry_service.sync_linked_providers(7) == []

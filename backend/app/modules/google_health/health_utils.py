@@ -27,7 +27,6 @@ import modules.health.health_steps.crud as health_steps_crud
 import modules.health.health_steps.schema as health_steps_schema
 import modules.health.health_weight.crud as health_weight_crud
 import modules.health.health_weight.schema as health_weight_schema
-import modules.users.users.crud as users_crud
 import modules.users.users.utils as users_utils
 import modules.users.users_integrations.crud as user_integrations_crud
 from core.database import SessionLocal
@@ -557,24 +556,35 @@ def get_user_google_health_health_by_dates(
     return counts
 
 
-def retrieve_google_health_users_health_for_days(days: int) -> None:
-    """Sync recent Google Health daily health data for all linked users.
+_HEALTH_SYNC_BATCH_SIZE = 200
 
-    Invoked by the 4-hourly scheduler job. Resolves each user's local calendar
-    date so users east of UTC (e.g. ``Europe/Budapest`` at 00:30 CET) still sync
-    their current local day instead of stopping at yesterday's UTC date.
+
+def retrieve_google_health_users_health_for_days(days: int) -> None:
+    """Sync recent Google Health daily health data for all linked users with health sync enabled.
+
+    Invoked by the 4-hourly scheduler job. Queries eligible user IDs directly in
+    batches (avoiding an N+1 scan over all users) and resolves each user's local
+    calendar date so users east of UTC (e.g. ``Europe/Budapest`` at 00:30 CET)
+    still sync their current local day instead of stopping at yesterday's UTC date.
 
     Args:
         days: Number of trailing days to synchronize.
     """
+    user_windows: list[tuple[int, date, date]] = []
+    lookback = max(1, days)
     with SessionLocal() as db:
-        users = users_crud.get_all_users(db)
-        user_windows: list[tuple[int, date, date]] = []
-        lookback = max(1, days)
-        for user in users:
-            end_day = users_utils.user_local_today(user.id, db)
-            start_day = end_day - timedelta(days=lookback - 1)
-            user_windows.append((user.id, start_day, end_day))
+        after_id = 0
+        while True:
+            user_ids = user_integrations_crud.list_user_ids_with_google_health_health_sync_enabled(
+                after_id, _HEALTH_SYNC_BATCH_SIZE, db
+            )
+            if not user_ids:
+                break
+            after_id = user_ids[-1]
+            for user_id in user_ids:
+                end_day = users_utils.user_local_today(user_id, db)
+                start_day = end_day - timedelta(days=lookback - 1)
+                user_windows.append((user_id, start_day, end_day))
 
     for user_id, start_day, end_day in user_windows:
         try:

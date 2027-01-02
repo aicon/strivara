@@ -82,3 +82,37 @@ def test_run_refresh_job_records_skipped_duplicates():
             "timezone": "Europe/Budapest",
         }
     ]
+
+
+def test_run_refresh_job_passes_explicit_is_auto_refresh_based_on_scope():
+    fake_db = MagicMock()
+    fake_db.__enter__.return_value = fake_db
+    fake_db.__exit__.return_value = False
+    start = datetime(2026, 12, 20, 0, 0, tzinfo=UTC)
+    end = datetime(2026, 12, 27, 23, 59, 59, tzinfo=UTC)
+
+    with (
+        patch.object(ingestion_service.core_database, "SessionLocal", return_value=fake_db),
+        patch.object(ingestion_service.activity_ingestion_crud, "mark_processing", return_value=True),
+        patch.object(ingestion_service.activity_ingestion_crud, "mark_completed"),
+        patch.object(
+            ingestion_service.activity_ingestion_refresh_entry_service,
+            "sync_linked_providers_summary",
+            return_value=ingestion_contracts.ProviderRefreshSummary(created=[], skipped_duplicates=[]),
+        ) as mock_sync,
+    ):
+        with patch.object(
+            ingestion_service.activity_ingestion_crud,
+            "get_refresh_scope",
+            return_value=(1, None, None, None),
+        ):
+            ingestion_service.run_refresh_job("job-auto", MagicMock())
+        assert mock_sync.call_args.kwargs["is_auto_refresh"] is True
+
+        with patch.object(
+            ingestion_service.activity_ingestion_crud,
+            "get_refresh_scope",
+            return_value=(1, "google_health", start, end),
+        ):
+            ingestion_service.run_refresh_job("job-manual", MagicMock())
+        assert mock_sync.call_args.kwargs["is_auto_refresh"] is False

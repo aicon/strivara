@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronDown } from '@lucide/vue'
 
-import type { DateRange, GoogleHealthClientInput } from '@/features/integrations/types'
+import type {
+  DateRange,
+  GoogleHealthClientInput,
+  GoogleHealthSyncSettings,
+} from '@/features/integrations/types'
 
 import GoogleHealthConnectDialog from '@/features/integrations/components/GoogleHealthConnectDialog.vue'
+import GoogleHealthSyncSettingsDialog from '@/features/integrations/components/GoogleHealthSyncSettingsDialog.vue'
 import RetrieveRangeDialog from '@/features/integrations/components/RetrieveRangeDialog.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -27,7 +32,9 @@ import {
 } from '@/features/integrations/composables/useIntegrations'
 import {
   authorizeGoogleHealth,
+  fetchGoogleHealthConfig,
   setGoogleHealthClient,
+  updateGoogleHealthSyncSettings,
 } from '@/features/integrations/services/googleHealth'
 
 const props = withDefaults(
@@ -74,10 +81,74 @@ const healthMutation = useRetrieveGoogleHealthHealthMutation()
 const unlinkMutation = useUnlinkGoogleHealthMutation()
 
 const isConnectOpen = ref(false)
+const isSyncSettingsOpen = ref(false)
 const isActivitiesOpen = ref(false)
 const isHealthOpen = ref(false)
 const isUnlinkOpen = ref(false)
 const isConnecting = ref(false)
+const isSavingSyncSettings = ref(false)
+const configLoaded = ref(false)
+const configError = ref(false)
+const syncActivities = ref(true)
+const syncHealth = ref(true)
+
+const activeAutoSyncText = computed(() => {
+  const parts: string[] = []
+  if (syncActivities.value) {
+    parts.push(t('settings.integrations.googleHealth.autoSyncActivitiesShort'))
+  }
+  if (syncHealth.value) {
+    parts.push(t('settings.integrations.googleHealth.autoSyncHealthShort'))
+  }
+  if (parts.length === 0) {
+    return t('settings.integrations.googleHealth.autoSyncOff')
+  }
+  return parts.join(', ')
+})
+
+watch(
+  () => props.linked,
+  async (linked) => {
+    if (!linked) {
+      configLoaded.value = false
+      configError.value = false
+      syncActivities.value = true
+      syncHealth.value = true
+      return
+    }
+    configLoaded.value = false
+    configError.value = false
+    try {
+      const cfg = await fetchGoogleHealthConfig()
+      syncActivities.value = cfg.syncActivities ?? true
+      syncHealth.value = cfg.syncHealth ?? true
+      configLoaded.value = true
+    } catch (err) {
+      // Avoid showing misleading default sync labels when config cannot be loaded.
+      console.error('Failed to load Google Health config:', err)
+      configLoaded.value = false
+      configError.value = true
+    }
+  },
+  { immediate: true },
+)
+
+async function onSaveSyncSettings(settings: GoogleHealthSyncSettings): Promise<void> {
+  isSavingSyncSettings.value = true
+  try {
+    const saved = await updateGoogleHealthSyncSettings(settings)
+    syncActivities.value = saved.syncActivities
+    syncHealth.value = saved.syncHealth
+    configLoaded.value = true
+    configError.value = false
+    isSyncSettingsOpen.value = false
+    toasts.success(t('settings.integrations.googleHealth.syncSettingsSaved'))
+  } catch {
+    toasts.error(t('settings.integrations.googleHealth.syncSettingsError'))
+  } finally {
+    isSavingSyncSettings.value = false
+  }
+}
 
 /**
  * Optionally saves per-user OAuth client credentials, requests an authorization
@@ -142,6 +213,12 @@ function confirmUnlink(): void {
           <Badge v-if="props.linked" variant="secondary">
             {{ t('settings.integrations.connected') }}
           </Badge>
+          <span
+            v-if="props.linked && configLoaded && !configError"
+            class="text-hint inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-xs"
+          >
+            {{ activeAutoSyncText }}
+          </span>
           <Badge v-if="props.linked && hasMissingScopes" variant="warning">
             {{ t('settings.integrations.googleHealth.missingScopesBadge') }}
           </Badge>
@@ -181,6 +258,9 @@ function confirmUnlink(): void {
             {{ t('settings.integrations.googleHealth.retrieveHealth') }}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
+          <DropdownMenuItem @select="isSyncSettingsOpen = true">
+            {{ t('settings.integrations.googleHealth.syncSettings') }}
+          </DropdownMenuItem>
           <DropdownMenuItem @select="isConnectOpen = true">
             {{ t('settings.integrations.relink') }}
           </DropdownMenuItem>
@@ -199,6 +279,14 @@ function confirmUnlink(): void {
       v-model:open="isConnectOpen"
       :pending="isConnecting"
       @submit="connectGoogleHealth"
+    />
+
+    <GoogleHealthSyncSettingsDialog
+      v-model:open="isSyncSettingsOpen"
+      :sync-activities="syncActivities"
+      :sync-health="syncHealth"
+      :pending="isSavingSyncSettings"
+      @submit="onSaveSyncSettings"
     />
 
     <RetrieveRangeDialog

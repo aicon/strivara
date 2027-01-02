@@ -1,10 +1,12 @@
 """Public persistence and derivation operations for activity streams."""
 
+import math
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 import modules.activities.activity.schema as activity_schema
+import modules.activities.activity_streams.constants as activity_streams_constants
 import modules.activities.activity_streams.contracts as activity_streams_contracts
 import modules.activities.activity_streams.crud as activity_streams_crud
 import modules.activities.activity_streams.schema as activity_streams_schema
@@ -150,6 +152,53 @@ def get_stream_for_derivation(
         One unmasked stream for an internal derived artifact.
     """
     return activity_streams_crud.get_activity_stream_by_type(activity_id, stream_type, db)
+
+
+def _is_valid_coordinate(value: object, *, min_value: float, max_value: float) -> bool:
+    """Return True when value is a finite real number (excluding bool) within bounds."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    number = float(value)
+    return math.isfinite(number) and min_value <= number <= max_value
+
+
+def has_valid_gps_waypoints(waypoints: object) -> bool:
+    """Return True when waypoints contain at least one valid numeric lat/lon pair.
+
+    Rejects empty lists, ``None``, booleans, NaN/Inf, and out-of-range
+    coordinates so malformed or blank ``STREAM_TYPE_MAP`` entries never count
+    as GPS data.
+    """
+    if not isinstance(waypoints, (list, tuple)):
+        return False
+    for point in waypoints:
+        if not isinstance(point, dict):
+            continue
+        if _is_valid_coordinate(point.get("lat"), min_value=-90.0, max_value=90.0) and _is_valid_coordinate(
+            point.get("lon"), min_value=-180.0, max_value=180.0
+        ):
+            return True
+    return False
+
+
+def streams_have_gps(streams: Any) -> bool:
+    """Return True when a parsed streams collection includes valid GPS coordinates."""
+    if not streams:
+        return False
+    for stream in streams:
+        stream_type = getattr(stream, "stream_type", None)
+        waypoints = getattr(stream, "stream_waypoints", None)
+        if stream_type == activity_streams_constants.STREAM_TYPE_MAP and has_valid_gps_waypoints(waypoints):
+            return True
+    return False
+
+
+def stored_activities_with_gps(activity_ids: list[int], db: Session) -> set[int]:
+    """Return which stored activity IDs carry valid GPS trackpoints."""
+    if not activity_ids:
+        return set()
+    gps_map = get_gps_waypoints_for_activities(activity_ids, db)
+    return {aid for aid, waypoints in gps_map.items() if has_valid_gps_waypoints(waypoints)}
 
 
 def get_gps_waypoints_for_activities(activity_ids: list[int], db: Session) -> dict[int, list]:

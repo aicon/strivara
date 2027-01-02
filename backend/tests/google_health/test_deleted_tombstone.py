@@ -212,12 +212,23 @@ def test_provider_registry_sets_include_deleted_flag():
     auto_start = now - timedelta(days=1)
     manual_start = datetime(2026, 12, 20, 0, 0, tzinfo=UTC)
     manual_end = datetime(2026, 12, 27, 23, 59, 59, tzinfo=UTC)
+    fake_db = MagicMock()
+    fake_db.__enter__.return_value = fake_db
+    fake_db.__exit__.return_value = False
 
-    with patch.object(
-        gh_provider_registry.google_health_activity_utils,
-        "get_user_google_health_activities_by_dates_summary",
-        return_value=None,
-    ) as mock_sync:
+    with (
+        patch.object(gh_provider_registry, "SessionLocal", return_value=fake_db),
+        patch.object(
+            gh_provider_registry.user_integrations_crud,
+            "get_user_integrations_by_user_id",
+            return_value=SimpleNamespace(google_health_sync_activities=True),
+        ),
+        patch.object(
+            gh_provider_registry.google_health_activity_utils,
+            "get_user_google_health_activities_by_dates_summary",
+            return_value=None,
+        ) as mock_sync,
+    ):
         gh_provider_registry._fetch_window(1, auto_start, now)
         assert mock_sync.call_args.kwargs["include_deleted"] is False
 

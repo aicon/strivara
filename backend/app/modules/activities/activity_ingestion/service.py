@@ -373,10 +373,15 @@ def run_refresh_job(job_id: str, storage: platform_providers.StorageProvider) ->
             return
         db.commit()
     owner, provider, window_start, window_end = scope
+    is_auto_refresh = window_start is None and window_end is None
 
     try:
         summary = activity_ingestion_refresh_entry_service.sync_linked_providers_summary(
-            owner, window_start, window_end, provider=provider
+            owner,
+            window_start,
+            window_end,
+            provider=provider,
+            is_auto_refresh=is_auto_refresh,
         )
     except Exception:
         if not activity_ingestion_dispatch_service.worker_retries():

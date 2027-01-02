@@ -96,6 +96,8 @@ class Activity(Base):
         # no-op. NULL dedup_keys stay unconstrained (Postgres treats NULLs as
         # distinct), so activities with no stable identity are unaffected.
         Index("uq_activities_user_dedup_key", "user_id", "dedup_key", unique=True),
+        # Speeds up time-overlap deduplication queries scoped by user and sport.
+        Index("idx_activities_user_type_start_time", "user_id", "activity_type", "start_time"),
     )
 
     id: Mapped[int] = mapped_column(

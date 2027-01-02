@@ -11,7 +11,10 @@ session per unit of work, so no database transaction is held across a provider
 round trip.
 """
 
+import inspect
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import core.exceptions as core_exceptions
 import core.logger as core_logger
@@ -25,12 +28,34 @@ logger = core_logger.get_logger(__name__)
 _REFRESH_WINDOW = timedelta(days=1)
 
 
+def _call_fetch_window(
+    fetch_window: Callable[..., Any],
+    user_id: int,
+    window_start: datetime,
+    window_end: datetime,
+    *,
+    is_auto_refresh: bool,
+) -> Any:
+    """Invoke a provider's fetch_window, passing ``is_auto_refresh`` when accepted."""
+    try:
+        params = inspect.signature(fetch_window).parameters
+        accepts_flag = "is_auto_refresh" in params or any(
+            param.kind == inspect.Parameter.VAR_KEYWORD for param in params.values()
+        )
+    except (TypeError, ValueError):
+        accepts_flag = False
+    if accepts_flag:
+        return fetch_window(user_id, window_start, window_end, is_auto_refresh=is_auto_refresh)
+    return fetch_window(user_id, window_start, window_end)
+
+
 def sync_linked_providers_summary(
     user_id: int,
     window_start: datetime | None = None,
     window_end: datetime | None = None,
     *,
     provider: str | None = None,
+    is_auto_refresh: bool | None = None,
 ) -> activity_ingestion_contracts.ProviderRefreshSummary:
     """Fetch a window of activities from linked providers, tracking created vs duplicates.
 
@@ -39,6 +64,8 @@ def sync_linked_providers_summary(
         window_start: Start of the window; defaults to a day before ``window_end``.
         window_end: End of the window; defaults to now.
         provider: Sync only this provider; ``None`` syncs every registered one.
+        is_auto_refresh: Explicit flag for scheduled vs manual refreshes. When
+            omitted, inferred as ``window_start is None and window_end is None``.
 
     Returns:
         :class:`ProviderRefreshSummary` containing created rows and skipped duplicates.
@@ -47,6 +74,7 @@ def sync_linked_providers_summary(
         ProcessingError: When a named provider is not registered in this process,
             or when any provider's fetch raised.
     """
+    auto_refresh = (window_start is None and window_end is None) if is_auto_refresh is None else is_auto_refresh
     end = window_end or datetime.now(UTC)
     start = window_start or end - _REFRESH_WINDOW
 
@@ -73,7 +101,13 @@ def sync_linked_providers_summary(
     first_failure: Exception | None = None
     for candidate in providers:
         try:
-            produced = candidate.fetch_window(user_id, start, end)
+            produced = _call_fetch_window(
+                candidate.fetch_window,
+                user_id,
+                start,
+                end,
+                is_auto_refresh=auto_refresh,
+            )
         except Exception as err:
             logger.error(
                 "Provider refresh failed; continuing with the remaining providers",
@@ -111,6 +145,7 @@ def sync_linked_providers(
     window_end: datetime | None = None,
     *,
     provider: str | None = None,
+    is_auto_refresh: bool | None = None,
 ) -> list[activity_schema.ActivityRead]:
     """Fetch a window of activities from the user's linked providers.
 
@@ -125,6 +160,8 @@ def sync_linked_providers(
         window_start: Start of the window; defaults to a day before ``window_end``.
         window_end: End of the window; defaults to now.
         provider: Sync only this provider; ``None`` syncs every registered one.
+        is_auto_refresh: Explicit flag for scheduled vs manual refreshes. When
+            omitted, inferred as ``window_start is None and window_end is None``.
 
     Returns:
         The activities the providers produced, in registration order.
@@ -135,4 +172,10 @@ def sync_linked_providers(
             complete the job having synced nothing), or when any provider's
             fetch raised.
     """
-    return sync_linked_providers_summary(user_id, window_start, window_end, provider=provider).created
+    return sync_linked_providers_summary(
+        user_id,
+        window_start,
+        window_end,
+        provider=provider,
+        is_auto_refresh=is_auto_refresh,
+    ).created

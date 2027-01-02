@@ -1045,6 +1045,73 @@ def list_user_activities_starting_near(
     return [activity_serializers.to_read_schema(activity) for activity in activities]
 
 
+def list_user_activities_overlapping(
+    user_id: int,
+    activity_type: int,
+    start_time: datetime,
+    end_time: datetime,
+    db: Session,
+    *,
+    start_window_seconds: int = 60,
+) -> list[activity_schema.ActivityRead]:
+    """List a user's visible activities of one sport that overlap a time interval.
+
+    Uses a dialect-independent SQL pre-filter that catches rows whose stored
+    ``end_time`` may disagree with ``start_time + total_elapsed_time`` (any row
+    starting before ``end_time`` that either ends after ``start_time`` or began
+    within the preceding 24 hours). Also includes activities whose start falls
+    within ``±start_window_seconds`` of ``start_time`` so zero/missing-duration
+    records still have candidates for the fallback matching rule. Hidden rows
+    (``is_hidden=True``) are excluded so an archived/hidden record can never
+    silently block a new visible import. Exact overlap is evaluated in Python
+    via ``_activity_interval``.
+
+    Args:
+        user_id: Owner user ID.
+        activity_type: Sport type code the candidates must share.
+        start_time: Interval start, timezone-aware UTC.
+        end_time: Interval end, timezone-aware UTC.
+        db: Database session.
+        start_window_seconds: Half-width of the fallback start-time window in seconds.
+
+    Returns:
+        Visible matching candidate activities ordered by oldest id first.
+        Empty when none match the pre-filter.
+    """
+    if start_time.tzinfo is None:
+        start_time = start_time.replace(tzinfo=UTC)
+    if end_time.tzinfo is None:
+        end_time = end_time.replace(tzinfo=UTC)
+    window = timedelta(seconds=start_window_seconds)
+    lookback = start_time - timedelta(hours=24)
+    stmt = (
+        select(activity_models.Activity)
+        .where(
+            activity_models.Activity.user_id == user_id,
+            activity_models.Activity.activity_type == activity_type,
+            activity_models.Activity.is_hidden.is_(False),
+            or_(
+                and_(
+                    activity_models.Activity.start_time < end_time,
+                    or_(
+                        activity_models.Activity.end_time > start_time,
+                        activity_models.Activity.start_time >= lookback,
+                    ),
+                ),
+                and_(
+                    activity_models.Activity.start_time >= start_time - window,
+                    activity_models.Activity.start_time <= start_time + window,
+                ),
+            ),
+        )
+        .order_by(activity_models.Activity.id.asc())
+    )
+    activities = db.scalars(stmt).all()
+    if not activities:
+        return []
+    return [activity_serializers.to_read_schema(activity) for activity in activities]
+
+
 def get_activity_by_dedup_key(dedup_key: str, user_id: int, db: Session) -> activity_schema.ActivityRead | None:
     """Get a user's activity by its idempotency dedup key.
 
@@ -1816,7 +1883,13 @@ def clear_deleted_provider_external_id(user_id: int, provider: str, external_id:
     db.flush()
 
 
-def delete_activity(activity_id: int, user_id: int, db: Session) -> None:
+def delete_activity(
+    activity_id: int,
+    user_id: int,
+    db: Session,
+    *,
+    record_tombstone: bool = True,
+) -> None:
     """Stage the deletion of an activity owned by ``user_id``.
 
     Ownership is part of the ``WHERE`` clause rather than a precondition the
@@ -1826,13 +1899,16 @@ def delete_activity(activity_id: int, user_id: int, db: Session) -> None:
     indistinguishable from "no such activity" so it does not disclose the
     existence of another user's activity.
 
-    When the deleted row came from Google Health, a tombstone is staged in the
-    same transaction so automatic and quick refreshes do not re-import it.
+    When the deleted row came from Google Health and ``record_tombstone`` is
+    True, a tombstone is staged in the same transaction so automatic and quick
+    refreshes do not re-import it.
 
     Args:
         activity_id: Activity ID.
         user_id: ID of the user that must own the activity.
         db: Database session.
+        record_tombstone: When False, skip recording a deleted-provider tombstone
+            (used when a GPS activity or longer recording supersedes a weaker one).
 
     Raises:
         NotFoundError: When the activity is missing or not owned by ``user_id``.
@@ -1849,9 +1925,26 @@ def delete_activity(activity_id: int, user_id: int, db: Session) -> None:
     if row is None:
         # Nothing matched, so nothing was staged; the 404 needs no rollback.
         raise core_exceptions.NotFoundError(f"Activity with id {activity_id} not found")
+    # SQLite connections do not enforce ON DELETE CASCADE unless PRAGMA foreign_keys=ON.
+    # Clean up dependent child tables explicitly so dedup replacements never leave orphan
+    # streams or child records behind.
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "sqlite":
+        for table_name in (
+            "activities_streams",
+            "activity_laps",
+            "activity_media",
+            "activity_sets",
+            "activity_workout_steps",
+        ):
+            table = activity_models.Base.metadata.tables.get(table_name)
+            if table is not None and "activity_id" in table.c:
+                db.execute(sa_delete(table).where(table.c.activity_id == activity_id))
     (google_health_activity_id,) = row
-    if google_health_activity_id:
+    if record_tombstone and google_health_activity_id:
         record_deleted_provider_activity(user_id, "google_health", str(google_health_activity_id), db)
+    else:
+        db.flush()
 
 
 def delete_all_strava_activities_for_user(user_id: int, db: Session) -> list[int]:

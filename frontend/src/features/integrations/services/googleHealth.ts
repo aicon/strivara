@@ -3,6 +3,7 @@ import type {
   GoogleHealthAuthorizeResult,
   GoogleHealthClientInput,
   GoogleHealthConfig,
+  GoogleHealthSyncSettings,
 } from '@/features/integrations/types'
 
 import { apiFetch } from '@/services/http'
@@ -14,6 +15,13 @@ interface GoogleHealthConfigDto {
   scopes: string[]
   missing_sleep_scope?: boolean
   missing_scopes?: string[]
+  sync_activities?: boolean
+  sync_health?: boolean
+}
+
+interface GoogleHealthSyncSettingsDto {
+  sync_activities: boolean
+  sync_health: boolean
 }
 
 interface GoogleHealthAuthorizeDto {
@@ -40,6 +48,27 @@ export async function fetchGoogleHealthConfig(): Promise<GoogleHealthConfig> {
     scopes: dto.scopes,
     missingSleepScope: missingSleepScope || missingScopes.includes('sleep'),
     missingScopes,
+    syncActivities: dto.sync_activities ?? true,
+    syncHealth: dto.sync_health ?? true,
+  }
+}
+
+/**
+ * Updates the user's automatic background sync preferences for Google Health.
+ */
+export async function updateGoogleHealthSyncSettings(
+  input: GoogleHealthSyncSettings,
+): Promise<GoogleHealthSyncSettings> {
+  const dto = await apiFetch<GoogleHealthSyncSettingsDto>('/google-health/sync-settings', {
+    method: 'PUT',
+    body: JSON.stringify({
+      sync_activities: input.syncActivities,
+      sync_health: input.syncHealth,
+    }),
+  })
+  return {
+    syncActivities: dto.sync_activities,
+    syncHealth: dto.sync_health,
   }
 }
 

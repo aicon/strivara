@@ -94,6 +94,14 @@ class UsersIntegrationsBase(BaseModel):
         max_length=1024,
         description="Space-separated Google Health OAuth scopes granted by the user",
     )
+    google_health_sync_activities: StrictBool = Field(
+        default=True,
+        description="Whether automatic Google Health activity sync is enabled",
+    )
+    google_health_sync_health: StrictBool = Field(
+        default=True,
+        description="Whether automatic Google Health daily health data sync is enabled",
+    )
 
     model_config = ConfigDict(
         from_attributes=True,

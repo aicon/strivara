@@ -130,6 +130,20 @@ class ThumbnailUrlResolver(Protocol):
         """
 
 
+class GpsActivityIdsResolver(Protocol):
+    """Return which stored activity IDs carry valid GPS trackpoints."""
+
+    def __call__(self, activity_ids: list[int], db: Session) -> set[int]:
+        """Return the subset of ``activity_ids`` with valid GPS waypoints."""
+
+
+class ParsedGpsChecker(Protocol):
+    """Return whether a parsed activity's streams carry valid GPS trackpoints."""
+
+    def __call__(self, streams: Any) -> bool:
+        """Return True when ``streams`` contains a valid GPS map stream."""
+
+
 @dataclass(frozen=True, slots=True)
 class ActivityIngestionContributor:
     """Package contribution for one parsed activity component."""

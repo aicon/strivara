@@ -462,7 +462,7 @@ def unlink_garminconnect_account(user_id: int, db: Session) -> None:
 
 
 def list_user_ids_with_google_health_linked(after_id: int, limit: int, db: Session) -> list[int]:
-    """List the users who have linked Google Health, ascending, a page at a time.
+    """List all users who have a linked Google Health token, ascending, a page at a time.
 
     Args:
         after_id: Return only users with an id greater than this.
@@ -477,6 +477,58 @@ def list_user_ids_with_google_health_linked(after_id: int, limit: int, db: Sessi
         .where(
             user_integrations_models.UsersIntegrations.user_id > after_id,
             user_integrations_models.UsersIntegrations.google_health_token.is_not(None),
+        )
+        .order_by(user_integrations_models.UsersIntegrations.user_id)
+        .limit(limit)
+    )
+    return list(db.scalars(stmt).all())
+
+
+def list_user_ids_with_google_health_activity_sync_enabled(
+    after_id: int, limit: int, db: Session
+) -> list[int]:
+    """List users with Google Health linked and automatic activity sync enabled.
+
+    Args:
+        after_id: Return only users with an id greater than this.
+        limit: Maximum number of user ids to return.
+        db: SQLAlchemy database session.
+
+    Returns:
+        User ids with a stored Google Health token and activity sync enabled, ascending.
+    """
+    stmt = (
+        select(user_integrations_models.UsersIntegrations.user_id)
+        .where(
+            user_integrations_models.UsersIntegrations.user_id > after_id,
+            user_integrations_models.UsersIntegrations.google_health_token.is_not(None),
+            user_integrations_models.UsersIntegrations.google_health_sync_activities.is_(True),
+        )
+        .order_by(user_integrations_models.UsersIntegrations.user_id)
+        .limit(limit)
+    )
+    return list(db.scalars(stmt).all())
+
+
+def list_user_ids_with_google_health_health_sync_enabled(
+    after_id: int, limit: int, db: Session
+) -> list[int]:
+    """List users with Google Health linked and automatic daily health sync enabled.
+
+    Args:
+        after_id: Return only users with an id greater than this.
+        limit: Maximum number of user ids to return.
+        db: SQLAlchemy database session.
+
+    Returns:
+        User ids with a stored Google Health token and daily health sync enabled, ascending.
+    """
+    stmt = (
+        select(user_integrations_models.UsersIntegrations.user_id)
+        .where(
+            user_integrations_models.UsersIntegrations.user_id > after_id,
+            user_integrations_models.UsersIntegrations.google_health_token.is_not(None),
+            user_integrations_models.UsersIntegrations.google_health_sync_health.is_(True),
         )
         .order_by(user_integrations_models.UsersIntegrations.user_id)
         .limit(limit)
@@ -587,6 +639,58 @@ def link_google_health_account(
 
 
 @core_decorators.handle_db_errors
+def set_user_google_health_sync_settings(
+    user_id: int,
+    *,
+    sync_activities: bool,
+    sync_health: bool,
+    db: Session,
+) -> user_integrations_schema.UsersIntegrationsRead:
+    """Upsert automatic Google Health sync preferences for a user.
+
+    Consistent with ``GET /google-health/config``, creates the
+    ``UsersIntegrations`` row with the requested flags if it does not yet exist.
+
+    Args:
+        user_id: The ID of the user.
+        sync_activities: Whether automatic background activity sync is enabled.
+        sync_health: Whether automatic background daily health sync is enabled.
+        db: SQLAlchemy database session.
+
+    Returns:
+        The created or updated UsersIntegrationsRead schema.
+    """
+    stmt = select(user_integrations_models.UsersIntegrations).where(
+        user_integrations_models.UsersIntegrations.user_id == user_id
+    )
+    db_user_integrations = db.execute(stmt).scalar_one_or_none()
+    if db_user_integrations is None:
+        db_user_integrations = user_integrations_models.UsersIntegrations(
+            user_id=user_id,
+            google_health_sync_activities=sync_activities,
+            google_health_sync_health=sync_health,
+        )
+        db.add(db_user_integrations)
+        try:
+            db.commit()
+        except IntegrityError:
+            # Handle concurrent creation race by rolling back and updating the winner.
+            db.rollback()
+            db_user_integrations = _get_user_integrations_model_by_user_id_or_404(user_id, db)
+            db_user_integrations.google_health_sync_activities = sync_activities
+            db_user_integrations.google_health_sync_health = sync_health
+            db.commit()
+        db.refresh(db_user_integrations)
+        return _transform_users_integrations(db_user_integrations)
+
+    db_user_integrations.google_health_sync_activities = sync_activities
+    db_user_integrations.google_health_sync_health = sync_health
+    db.commit()
+    db.refresh(db_user_integrations)
+    return _transform_users_integrations(db_user_integrations)
+
+
+@core_decorators.handle_db_errors
 def unlink_google_health_account(
     user_id: int,
     db: Session,
@@ -594,6 +698,9 @@ def unlink_google_health_account(
     clear_client: bool = True,
 ) -> None:
     """Unlink a Google Health account by clearing OAuth tokens and state.
+
+    Resets automatic sync preferences back to ``True`` so a future reconnect
+    starts from the default enabled state.
 
     Args:
         user_id: The ID of the user to unlink.
@@ -608,6 +715,8 @@ def unlink_google_health_account(
     db_user_integrations.google_health_refresh_token = None
     db_user_integrations.google_health_token_expires_at = None
     db_user_integrations.google_health_scopes = None
+    db_user_integrations.google_health_sync_activities = True
+    db_user_integrations.google_health_sync_health = True
     if clear_client:
         db_user_integrations.google_health_client_id = None
         db_user_integrations.google_health_client_secret = None

@@ -21,6 +21,12 @@ export interface GoogleHealthClientInput {
   clientSecret: string
 }
 
+/** Per-user automatic Google Health background sync preferences. */
+export interface GoogleHealthSyncSettings {
+  syncActivities: boolean
+  syncHealth: boolean
+}
+
 /** Server-provided configuration for connecting Google Health. */
 export interface GoogleHealthConfig {
   hasServerClient: boolean
@@ -29,6 +35,8 @@ export interface GoogleHealthConfig {
   scopes: string[]
   missingSleepScope?: boolean
   missingScopes?: string[]
+  syncActivities?: boolean
+  syncHealth?: boolean
 }
 
 /** Result of requesting a Google Health OAuth2 authorization URL. */

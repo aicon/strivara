@@ -7,7 +7,7 @@ persists its contributed components, and publishes ``activity.created``.
 
 import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -37,13 +37,11 @@ class ParsedActivityStoreResult:
     activity: activity_schema.ActivityRead
     already_stored: bool
 
-# A second recording of the same outing. All four have to hold; any miss keeps
-# both activities, so two real outings that merely start close together stay.
+# Fallback start-time window used only when either recording lacks a positive
+# duration. Otherwise, same-sport recordings match when their overlap covers at
+# least OVERLAP_MATCH_RATIO of the shorter duration.
 START_MATCH_WINDOW_SECONDS = 60
-DURATION_MATCH_ABSOLUTE_SECONDS = 30
-DURATION_MATCH_RATIO = 0.10
-DISTANCE_MATCH_ABSOLUTE_METERS = 100
-DISTANCE_MATCH_RATIO = 0.05
+OVERLAP_MATCH_RATIO = 0.60
 
 
 def _derive_dedup_key(
@@ -127,38 +125,127 @@ def _valid_measure(value: object) -> float | None:
 
 
 def _duration_seconds(activity: activity_schema.ActivityBase) -> float | None:
-    """Return one recording's duration, preferring elapsed time.
+    """Return one recording's positive duration, preferring elapsed time.
 
     Args:
         activity: The recording to read.
 
     Returns:
-        Elapsed seconds when that value is usable, otherwise timer seconds, or
-        None when neither is a usable duration.
+        Positive elapsed seconds when usable, otherwise positive timer seconds,
+        or None when neither is a positive duration.
     """
     elapsed = _valid_measure(activity.total_elapsed_time)
-    if elapsed is not None:
+    if elapsed is not None and elapsed > 0:
         return elapsed
-    return _valid_measure(activity.total_timer_time)
+    timer = _valid_measure(activity.total_timer_time)
+    if timer is not None and timer > 0:
+        return timer
+    return None
 
 
-def _within_limit(left: float, right: float, absolute: float, ratio: float) -> bool:
-    """Return whether the difference stays inside the absolute or relative cap.
+def _activity_interval(
+    activity: activity_schema.ActivityBase,
+) -> tuple[datetime, datetime, float | None] | None:
+    """Return ``(start_utc, end_utc, duration_seconds)`` for an activity.
 
-    The cap is ``max(absolute, ratio * longer)``, so a value sitting on either
-    boundary still counts.
+    Uses ``total_elapsed_time`` (falling back to ``total_timer_time``) to compute
+    the end time from ``start_time``. When neither is positive, falls back to
+    ``end_time`` if it is after ``start_time``.
 
     Args:
-        left: First measurement.
-        right: Second measurement.
-        absolute: Absolute cap (seconds or metres).
-        ratio: Fraction of the longer measurement.
+        activity: The recording to inspect.
 
     Returns:
-        True when the absolute difference is at most that cap.
+        The UTC interval and positive duration (or None if missing/zero), or
+        None when ``start_time`` is missing or invalid.
     """
-    longer = max(left, right)
-    return abs(left - right) <= max(absolute, ratio * longer)
+    start = core_timezone.to_utc_aware(activity.start_time)
+    if start is None:
+        return None
+    duration = _duration_seconds(activity)
+    if duration is not None and duration > 0:
+        return start, start + timedelta(seconds=duration), duration
+    end_raw = getattr(activity, "end_time", None)
+    end = core_timezone.to_utc_aware(end_raw) if isinstance(end_raw, datetime) else None
+    if end is not None and end > start:
+        return start, end, (end - start).total_seconds()
+    return start, start, None
+
+
+def _parsed_activity_has_gps(parsed: activity_contracts.ParsedActivity) -> bool:
+    """Return whether an incoming parsed activity carries valid GPS trackpoints.
+
+    Delegates through ``contributor_registry`` so ``activity`` never imports
+    ``activity_streams`` (avoiding a package import cycle).
+
+    Args:
+        parsed: The canonical parsed activity.
+
+    Returns:
+        True when its streams include a ``STREAM_TYPE_MAP`` stream with at least
+        one valid numeric lat/lon coordinate pair.
+    """
+    streams = parsed.components.get("streams")
+    return activities_contributor_registry.parsed_activity_has_gps(streams)
+
+
+def _stored_activities_with_gps(activity_ids: list[int], db: Session) -> set[int]:
+    """Return which stored activity IDs carry valid GPS trackpoints.
+
+    Delegates through ``contributor_registry`` so ``activity`` never imports
+    ``activity_streams`` (avoiding a package import cycle).
+
+    Args:
+        activity_ids: Stored activity IDs to check.
+        db: Database session.
+
+    Returns:
+        Set of IDs that have a ``STREAM_TYPE_MAP`` stream with at least one
+        valid numeric lat/lon coordinate pair.
+    """
+    return activities_contributor_registry.stored_activities_with_gps(activity_ids, db)
+
+
+def _is_better_non_gps(
+    incoming: activity_schema.ActivityBase,
+    existing: activity_schema.ActivityBase,
+) -> bool:
+    """Return whether an incoming GPS-less activity supersedes an existing one.
+
+    Longer duration wins; on equal duration, greater distance wins.
+
+    Args:
+        incoming: The candidate replacement activity.
+        existing: The currently stored GPS-less activity.
+
+    Returns:
+        True when ``incoming`` should replace ``existing``.
+    """
+    incoming_duration = _duration_seconds(incoming) or 0.0
+    existing_duration = _duration_seconds(existing) or 0.0
+    if incoming_duration > existing_duration:
+        return True
+    if incoming_duration < existing_duration:
+        return False
+    incoming_distance = _valid_measure(incoming.distance) or 0.0
+    existing_distance = _valid_measure(existing.distance) or 0.0
+    return incoming_distance > existing_distance
+
+
+def _best_non_gps(candidates: list[activity_schema.ActivityRead]) -> activity_schema.ActivityRead:
+    """Return the strongest GPS-less activity from a non-empty list.
+
+    Args:
+        candidates: Matching GPS-less stored activities.
+
+    Returns:
+        The candidate with the longest duration (tie-broken by distance).
+    """
+    best = candidates[0]
+    for candidate in candidates[1:]:
+        if _is_better_non_gps(candidate, best):
+            best = candidate
+    return best
 
 
 def _dedup_key_kind(dedup_key: str) -> str:
@@ -180,76 +267,90 @@ def recorded_activity_matches(
     incoming: activity_schema.ActivityBase,
     existing: activity_schema.ActivityBase,
 ) -> bool:
-    """Return whether two recordings are the same outing.
+    """Return whether two recordings represent the same activity.
 
-    Every condition has to hold: the same sport code, a start at most
-    :data:`START_MATCH_WINDOW_SECONDS` apart in UTC, a duration within
-    ``max(30s, 10% of the longer duration)``, and a distance within
-    ``max(100m, 5% of the longer distance)``. A missing or invalid sport,
-    duration, distance, or start is not a match, so the recording is stored.
+    Requires the same positive sport code and valid start times. When both
+    recordings have a positive duration, they match iff their intervals overlap
+    (``existing_start < new_end`` and ``existing_end > new_start``) and
+    ``overlap_seconds / min_duration >= OVERLAP_MATCH_RATIO`` (60%). If either
+    duration is missing or zero, falls back to the ±60s start-time window.
 
     Args:
         incoming: The activity about to be stored.
         existing: An activity already stored for the same user.
 
     Returns:
-        True when every condition holds.
+        True when the recordings match.
     """
     incoming_sport = _valid_sport(incoming.activity_type)
     existing_sport = _valid_sport(existing.activity_type)
     if incoming_sport is None or existing_sport is None or incoming_sport != existing_sport:
         return False
-    incoming_start = core_timezone.to_utc_aware(incoming.start_time)
-    existing_start = core_timezone.to_utc_aware(existing.start_time)
-    if incoming_start is None or existing_start is None:
+    incoming_interval = _activity_interval(incoming)
+    existing_interval = _activity_interval(existing)
+    if incoming_interval is None or existing_interval is None:
         return False
-    if abs((incoming_start - existing_start).total_seconds()) > START_MATCH_WINDOW_SECONDS:
+    new_start, new_end, new_duration = incoming_interval
+    existing_start, existing_end, existing_duration = existing_interval
+
+    if new_duration is None or new_duration <= 0 or existing_duration is None or existing_duration <= 0:
+        return abs((new_start - existing_start).total_seconds()) <= START_MATCH_WINDOW_SECONDS
+
+    if not (existing_start < new_end and existing_end > new_start):
         return False
-    incoming_duration = _duration_seconds(incoming)
-    existing_duration = _duration_seconds(existing)
-    if incoming_duration is None or existing_duration is None:
-        return False
-    if not _within_limit(incoming_duration, existing_duration, DURATION_MATCH_ABSOLUTE_SECONDS, DURATION_MATCH_RATIO):
-        return False
-    incoming_distance = _valid_measure(incoming.distance)
-    existing_distance = _valid_measure(existing.distance)
-    if incoming_distance is None or existing_distance is None:
-        return False
-    return _within_limit(incoming_distance, existing_distance, DISTANCE_MATCH_ABSOLUTE_METERS, DISTANCE_MATCH_RATIO)
+
+    overlap_seconds = (min(new_end, existing_end) - max(new_start, existing_start)).total_seconds()
+    min_duration = min(new_duration, existing_duration)
+    return (overlap_seconds / min_duration) >= OVERLAP_MATCH_RATIO
 
 
-def _matching_stored_activity(
+def _matching_stored_activities(
     activity: activity_schema.ActivityBase,
     db: Session,
-) -> activity_schema.ActivityRead | None:
-    """Return the stored activity this recording duplicates, if there is one.
+) -> list[activity_schema.ActivityRead]:
+    """Return all visible stored activities that overlap/match this recording.
 
     Args:
         activity: The activity about to be stored.
         db: Database session.
 
     Returns:
-        The existing activity to keep, or None when this recording should be stored.
+        Matching visible existing activities, ordered by id. Empty when none match.
     """
-    start = activity.start_time if isinstance(activity.start_time, datetime) else None
     user_id = activity.user_id if isinstance(activity.user_id, int) else None
-    activity_type = activity.activity_type if isinstance(activity.activity_type, int) else None
-    if start is None or user_id is None or activity_type is None:
-        return None
-    aware_start = core_timezone.to_utc_aware(start)
-    if aware_start is None:
-        return None
-    nearby = activity_crud.list_user_activities_starting_near(
+    activity_type = _valid_sport(activity.activity_type)
+    if user_id is None or activity_type is None:
+        return []
+    interval = _activity_interval(activity)
+    if interval is None:
+        return []
+    start_utc, end_utc, _duration = interval
+    candidates = activity_crud.list_user_activities_overlapping(
         user_id,
         activity_type,
-        aware_start,
-        START_MATCH_WINDOW_SECONDS,
+        start_utc,
+        end_utc,
         db,
+        start_window_seconds=START_MATCH_WINDOW_SECONDS,
     )
-    for candidate in nearby:
-        if recorded_activity_matches(activity, candidate):
-            return candidate
-    return None
+    return [candidate for candidate in candidates if recorded_activity_matches(activity, candidate)]
+
+
+def _matching_stored_activity(
+    activity: activity_schema.ActivityBase,
+    db: Session,
+) -> activity_schema.ActivityRead | None:
+    """Return the first stored activity this recording duplicates, if any.
+
+    Args:
+        activity: The activity about to be stored.
+        db: Database session.
+
+    Returns:
+        The first matching existing activity, or None when none match.
+    """
+    matches = _matching_stored_activities(activity, db)
+    return matches[0] if matches else None
 
 
 def _restore_dedup_key(
@@ -453,19 +554,66 @@ def store_parsed_activity_result(
                 )
                 return ParsedActivityStoreResult(activity=existing, already_stored=False)
 
-        # A different file or provider of the same outing has a different dedup
-        # key. Skip it only when sport, start, duration and distance all agree.
-        # The existing row is left as it is.
-        existing_recording = _matching_stored_activity(parsed.activity, db)
-        if existing_recording is not None:
-            logger.info(
-                "Skipped activity import because a similar activity is already stored",
-                extra=core_logger.context(
-                    match="similarity",
-                    activity_id=existing_recording.id,
-                ),
-            )
-            return ParsedActivityStoreResult(activity=existing_recording, already_stored=True)
+        # Time-overlap collision resolution with GPS priority (no data/HR merge):
+        # - Existing GPS + New non-GPS -> keep existing GPS, skip new.
+        # - Existing non-GPS + New GPS -> delete overlapping non-GPS row(s), store new GPS.
+        # - Existing non-GPS + New non-GPS -> keep longer (tie-break: greater distance).
+        # - Existing GPS + New GPS -> keep existing GPS, skip new.
+        matching = _matching_stored_activities(parsed.activity, db)
+        if matching:
+            gps_ids = _stored_activities_with_gps([item.id for item in matching], db)
+            matching_gps = [item for item in matching if item.id in gps_ids]
+            matching_non_gps = [item for item in matching if item.id not in gps_ids]
+            incoming_has_gps = _parsed_activity_has_gps(parsed)
+
+            if matching_gps:
+                # When one or more visible overlapping GPS records already exist
+                # (even alongside legacy overlapping GPS-less records), reject the
+                # incoming record without modifying or deleting any existing rows.
+                winner = matching_gps[0]
+                logger.info(
+                    "Skipped activity import because an overlapping GPS activity is already stored",
+                    extra=core_logger.context(
+                        match="overlap_gps_kept",
+                        activity_id=winner.id,
+                        incoming_has_gps=incoming_has_gps,
+                    ),
+                )
+                return ParsedActivityStoreResult(activity=winner, already_stored=True)
+
+            if incoming_has_gps:
+                for candidate in matching_non_gps:
+                    activity_crud.delete_activity(candidate.id, parsed.activity.user_id, db, record_tombstone=False)
+                    activity_event_publishers.publish_activity_deleted(candidate.id, parsed.activity.user_id, db)
+                logger.info(
+                    "Replaced overlapping GPS-less activity records with incoming GPS activity",
+                    extra=core_logger.context(
+                        match="overlap_gps_replaced_non_gps",
+                        deleted_count=len(matching_non_gps),
+                    ),
+                )
+            else:
+                best_existing = _best_non_gps(matching_non_gps)
+                if _is_better_non_gps(parsed.activity, best_existing):
+                    for candidate in matching_non_gps:
+                        activity_crud.delete_activity(candidate.id, parsed.activity.user_id, db, record_tombstone=False)
+                        activity_event_publishers.publish_activity_deleted(candidate.id, parsed.activity.user_id, db)
+                    logger.info(
+                        "Replaced overlapping GPS-less activity with longer/farther GPS-less activity",
+                        extra=core_logger.context(
+                            match="overlap_non_gps_replaced",
+                            deleted_count=len(matching_non_gps),
+                        ),
+                    )
+                else:
+                    logger.info(
+                        "Skipped activity import because a better or equal overlapping GPS-less activity is already stored",
+                        extra=core_logger.context(
+                            match="overlap_non_gps_kept",
+                            activity_id=best_existing.id,
+                        ),
+                    )
+                    return ParsedActivityStoreResult(activity=best_existing, already_stored=True)
 
         created_activity = activity_crud.create_activity(parsed.activity, db, dedup_key=dedup_key)
 
@@ -562,5 +710,10 @@ def store_parsed_activity_result(
         # session stays clean for the caller (bulk import reuses one session).
         # Caught only to clean up — this layer never constructs the error, and
         # never decides its status.
+        db.rollback()
+        raise
+    except Exception:
+        # Ensure any unexpected error during delete + insert rolls back the
+        # transaction atomically so replaced rows are never lost on failure.
         db.rollback()
         raise
